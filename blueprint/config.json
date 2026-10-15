@@ -22,7 +22,7 @@
       "audit": "manual",
       "independentReview": "when-sensitive",
       "check": "manual",
-      "tryGuide": "when-testable"
+      "tryGuide": "manual"
     },
     "continuous": {
       "audit": "manual",
