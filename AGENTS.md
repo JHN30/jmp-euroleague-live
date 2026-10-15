@@ -322,7 +322,8 @@ checks do not make the Blueprint unusable.
 
 ## Commands
 
-- Dev server (replay of recorded game 48): `npm run dev` (http://localhost:3000)
+- Dev server (finished game playback of recorded game 48, no socket): `npm run dev` (http://localhost:3000)
+- Dev server, shared Socket.IO replay of game 48 (tests the live delivery path): `npm run dev -- --replay`
 - Dev server, live games: `npm run dev -- --live --season E2026 --games 54 --interval 10`
   (server arguments go after `--`; writes `logs/` and `recordings/` unless `--no-log` /
   `--no-record`)

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import type { GameState } from "../shared/model.ts";
-import { pick, type GameSummary } from "./lib/format.ts";
+import type { GameListing, GameState } from "../shared/model.ts";
+import { pick } from "./lib/format.ts";
 
+// Created without connecting; only live and replay games open the connection. Finished games are played from a download.
 const socket = io({ autoConnect: false });
-type WatchAck = { ok?: boolean; error?: string; games?: GameSummary[] };
+type WatchAck = { ok?: boolean; error?: string; games?: GameListing[] };
 // Server pings every 25s and allows 20s for the reply; silence beyond this means the connection is dead even if it looks open.
 const STALL_MS = 60_000,
   ACK_MS = 5_000;
@@ -13,15 +14,17 @@ const reconnect = () => {
   socket.connect();
 };
 
-/** Connection, subscription, and snapshot state for the selected game. */
+/** The server's game list, plus connection, subscription, and snapshot state for a selected live or replay game. */
 export function useGameFeed() {
   const [game, setGame] = useState<GameState | null>(null);
-  const [games, setGames] = useState<GameSummary[]>([]);
+  const [games, setGames] = useState<GameListing[]>([]);
   const [key, setKey] = useState("");
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
   const [received, setReceived] = useState<number | null>(null);
   const heard = useRef(Date.now());
+  const listing = games.find((g) => g.key === key);
+  const pushed = !!listing && listing.mode !== "playback";
 
   useEffect(() => {
     let active = true;
@@ -30,7 +33,7 @@ export function useGameFeed() {
         if (!r.ok) throw Error("Cannot load games");
         return r.json();
       })
-      .then((list: GameState[]) => {
+      .then((list: GameListing[]) => {
         if (active) {
           setGames(list);
           setKey(pick(list));
@@ -39,13 +42,20 @@ export function useGameFeed() {
       .catch((e) => {
         if (active) setError(String(e));
       });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!pushed) return;
     const onConnect = () => {
       heard.current = Date.now();
       setConnected(true);
     };
     const onDisconnect = () => setConnected(false);
     const onError = () => setConnected(false);
-    const onGames = (list: GameSummary[]) => {
+    const onGames = (list: GameListing[]) => {
       setGames(list);
       setKey(pick(list));
     };
@@ -59,18 +69,18 @@ export function useGameFeed() {
     socket.io.on("ping", onPing);
     socket.connect();
     return () => {
-      active = false;
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
       socket.off("connect_error", onError);
       socket.off("games", onGames);
       socket.io.off("ping", onPing);
       socket.disconnect();
+      setConnected(false);
     };
-  }, []);
+  }, [pushed]);
 
   useEffect(() => {
-    if (!key) return;
+    if (!key || !pushed) return;
     setGame(null);
     // An unanswered watch while "connected" means a half-open socket (sleep, network change): force a fresh connection.
     const watch = () =>
@@ -118,12 +128,12 @@ export function useGameFeed() {
       window.removeEventListener("online", resume);
       clearInterval(timer);
     };
-  }, [key]);
+  }, [key, pushed]);
 
   const control = (command: unknown) =>
     socket.emit("replay-control", command, (a: { error?: string }) => {
       if (a?.error) setError(a.error);
     });
 
-  return { game, games, key, setKey, connected, error, received, control };
+  return { game: pushed ? game : null, games, key, setKey, listing, connected, error, received, control };
 }

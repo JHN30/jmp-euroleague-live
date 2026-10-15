@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { usePlayback } from "./playback.ts";
 import { useGameFeed } from "./socket.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
 import { Footer } from "./components/Footer.tsx";
@@ -9,12 +10,19 @@ import { ReplayLab } from "./components/ReplayLab.tsx";
 import { Scoreboard } from "./components/Scoreboard.tsx";
 import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
-import { alertClass, selectClass } from "./lib/styles.ts";
+import { alertClass, focusRing, selectClass } from "./lib/styles.ts";
 
 const STALE_MS = 90_000;
+// A finished game's timeline carries game data only, so playback has no Source health.
+const playbackTabs: TabName[] = ["Overview", "Box score", "Play-by-play"];
 
 export function App() {
-  const { game, games, key, setKey, connected, error, received, control } = useGameFeed();
+  const feed = useGameFeed();
+  const { games, key, setKey, connected, received } = feed;
+  const playback = usePlayback(feed.listing);
+  const game = playback.active ? playback.game : feed.game;
+  const error = playback.active ? playback.error || feed.error : feed.error;
+  const control = playback.active ? playback.control : feed.control;
   const [tab, setTab] = useState<TabName>("Overview");
   const [team, setTeam] = useState(0);
   const [period, setPeriod] = useState("All periods");
@@ -31,20 +39,29 @@ export function App() {
     setPeriod("All periods");
   }, [key]);
 
-  const replay = game?.replay;
-  const reference = game?.mode === "replay" ? (replay?.position ?? now) : now;
+  const view: TabName = playback.active && tab === "Source health" ? "Overview" : tab;
+  const replay = playback.active ? playback.replay : game?.replay;
+  const reference = game && game.mode !== "live" ? (replay?.position ?? now) : now;
   const headerValidAt = game?.sources.header.validAt;
   const stale = !!headerValidAt && reference - Date.parse(headerValidAt) > STALE_MS;
 
   return (
     <div className="app-shell">
-      <Header connected={connected} received={received} now={now} />
+      <Header connected={connected} received={received} now={now} playback={playback.active} />
       <main className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6 p-3 sm:p-5 lg:p-8">
         <PageHeading game={game} />
         {error && (
-          <p role="alert" className={alertClass.warning}>
+          <div role="alert" className={`${alertClass.warning} flex flex-wrap items-center gap-x-4 gap-y-2`}>
             {error}
-          </p>
+            {playback.active && playback.error && (
+              <button
+                className={`rounded-field border border-warning/50 px-3 py-1 text-xs font-bold hover:bg-warning/15 ${focusRing}`}
+                onClick={playback.retry}
+              >
+                Try again
+              </button>
+            )}
+          </div>
         )}
         {games.length > 1 && (
           <label className="flex items-center gap-3">
@@ -59,7 +76,11 @@ export function App() {
           </label>
         )}
         {!game ? (
-          <section className="panel p-8 text-center text-sm text-base-content/60">Loading game state…</section>
+          !(playback.active && playback.error) && (
+            <section className="panel p-8 text-center text-sm text-base-content/60">
+              {playback.loading ? "Downloading game timeline…" : "Loading game state…"}
+            </section>
+          )
         ) : (
           <>
             {game.halted && (
@@ -69,13 +90,20 @@ export function App() {
               </p>
             )}
             <Scoreboard game={game} reference={reference} stale={stale} />
-            {replay && <ReplayLab replay={replay} connected={connected} control={control} />}
+            {replay && (
+              <ReplayLab
+                replay={replay}
+                ready={playback.active || connected}
+                shared={!playback.active}
+                control={control}
+              />
+            )}
             <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
-              <Tabs current={tab} onChange={setTab} />
-              <TabPanel current={tab}>
-                {tab === "Overview" && <OverviewTab game={game} />}
-                {tab === "Box score" && <BoxScoreTab game={game} team={team} onTeam={setTeam} />}
-                {tab === "Play-by-play" && (
+              <Tabs current={view} onChange={setTab} names={playback.active ? playbackTabs : undefined} />
+              <TabPanel current={view}>
+                {view === "Overview" && <OverviewTab game={game} />}
+                {view === "Box score" && <BoxScoreTab game={game} team={team} onTeam={setTeam} />}
+                {view === "Play-by-play" && (
                   <PlayByPlayTab
                     game={game}
                     period={period}
@@ -84,7 +112,7 @@ export function App() {
                     onScoring={setScoring}
                   />
                 )}
-                {tab === "Source health" && <SourceHealthTab game={game} reference={reference} now={now} />}
+                {view === "Source health" && <SourceHealthTab game={game} reference={reference} now={now} />}
               </TabPanel>
             </div>
             <Footer game={game} />

@@ -10,7 +10,7 @@ export function Footer({ game }: { game: GameState }) {
         JMP<span className="ml-1 text-[0.65rem] tracking-widest text-primary">LIVE</span>
       </b>
       <span>
-        {game.mode === "replay" ? "Recorded source data · not a live broadcast" : "EuroLeague Live API · experimental demo"}{" "}
+        {game.mode === "live" ? "EuroLeague Live API · experimental demo" : "Recorded source data · not a live broadcast"}{" "}
         · {game.season} / {game.game}
       </span>
       <span className="sm:ml-auto">Standalone research demo</span>

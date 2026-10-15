@@ -11,7 +11,15 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:3000**. The default is a paused replay of your E2026 / game 48 recording. It opens at an in-game moment. Use Play, the timeline, speed controls, Pregame, Tip-off, and Final state. All displayed game information comes from your captures; replay makes no EuroLeague requests. Replay controls are shared across connected viewers.
+Open **http://localhost:3000**. The default is **finished game playback** of your E2026 / game 48 recording. The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no Socket.IO connection, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so playback has no Source health tab.
+
+To test the live delivery path with the same recording, use the shared replay. The server plays the recording and pushes it over Socket.IO, with controls shared by every connected viewer and a full Source health tab:
+
+```powershell
+npm run dev -- --replay
+```
+
+`--live` and `--replay` cannot be combined.
 
 For a build intended for a local game test:
 
@@ -20,7 +28,7 @@ npm run build
 npm start
 ```
 
-`npm test` runs data/pipeline tests, real local Socket.IO transport tests, and headless-browser tests of the React app. Run `npm run build` first: the replay transport test and the restart browser test use the compiled frontend. Live-mode tests spawn the real server with `tests/support/mock-upstream.ts`, which answers the seven endpoints from the recording, so no test contacts EuroLeague. Browser tests use an installed Chrome, Edge, or Chromium (or `CHROME_PATH`) and are skipped when none is found.
+`npm test` runs data/pipeline tests, real local Socket.IO transport tests, and headless-browser tests of the React app. Run `npm run build` first: the shared-replay transport test and the restart browser test use the compiled frontend. Live-mode tests spawn the real server with `tests/support/mock-upstream.ts`, which answers the seven endpoints from the recording, so no test contacts EuroLeague. Browser tests use an installed Chrome, Edge, or Chromium (or `CHROME_PATH`) and are skipped when none is found.
 
 ## Follow an actual game
 
@@ -47,7 +55,7 @@ Server arguments must follow `--`; `npm run dev --interval 10` would hand the fl
 
 ### Terminal log
 
-In live mode everything printed to the terminal is also written to `logs/<season>_<games>_<UTC start time>.log` (for example `logs/E2026_54-55_2026-10-16T16-45-00-000Z.log`). Each line is written to disk as it is printed, so the file is complete while the server runs and after Ctrl+C or a crash. The path is printed at startup. `--no-log` turns this off; replay mode does not write a log. The `logs/` folder is git-ignored.
+In live mode everything printed to the terminal is also written to `logs/<season>_<games>_<UTC start time>.log` (for example `logs/E2026_54-55_2026-10-16T16-45-00-000Z.log`). Each line is written to disk as it is printed, so the file is complete while the server runs and after Ctrl+C or a crash. The path is printed at startup. `--no-log` turns this off; playback and replay modes do not write a log. The `logs/` folder is git-ignored.
 
 ### Recording
 
@@ -75,7 +83,7 @@ Live runs measure their own cost. Every 60 seconds (`--resource-interval <second
 2026-10-16T17:01:00.000Z RESOURCES rss 85.2MB heap 31.0/45.6MB cpu 1.8% loop p99 12ms max 30ms | upstream 34 req 412.5kB | viewers 2 | written log 6.1kB rec 220.3kB (12 snapshots)
 ```
 
-Stopping the server with Ctrl+C prints a whole-run summary: duration, total requests and bytes, average CPU, peak memory, worst event loop delay, and total log and recording size. Both lines go to the terminal and the log file. Replay mode prints neither.
+Stopping the server with Ctrl+C prints a whole-run summary: duration, total requests and bytes, average CPU, peak memory, worst event loop delay, and total log and recording size. Both lines go to the terminal and the log file. Playback and replay modes print neither.
 
 A game selector appears when multiple games are configured. Socket subscriptions are game-specific; changing games and reconnecting receive a full authoritative state. The command supports up to 12 games. The server listens on `127.0.0.1` and is intended for local use. Port is configurable with `--port 3001`.
 
@@ -107,10 +115,12 @@ Intervals are experimental configuration, **not a statement of upstream permitte
 server/adapters.ts   Raw live JSON → normalized models
 server/state.ts      Endpoint retention, health, phase derivation
 server/live.ts       Fetching, timeout, centralized scheduler, backoff
-server/replay.ts     Deterministic replay and seeking
-server/index.ts      Express app (/api/games, Vite in dev, dist/ in production), Socket.IO rooms, CLI
-shared/model.ts      Typed state contract
-src/                 React interface
+server/replay.ts     Deterministic shared replay and seeking (--replay)
+server/timeline.ts   Recording → compact playback timeline (data changes, list patches for plays and shots)
+server/routes/games.ts  /api/games listing and /api/games/:season/:game/timeline
+server/index.ts      Express app (Vite in dev, dist/ in production), Socket.IO rooms, CLI
+shared/model.ts      Typed state, listing, and timeline contracts
+src/                 React interface (src/playback.ts plays a downloaded timeline; src/socket.ts follows pushed games)
 data/E2026-48.json.gz  Recording fixture (gzip JSON)
 tests/               Recorded data, failures, OT, and transport checks
 ```

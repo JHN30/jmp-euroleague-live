@@ -8,9 +8,9 @@ import { root, startServer, type RunningServer } from "./support/server.ts";
 type Reply = { status: number; headers: Record<string, string | string[] | undefined>; body: string };
 
 // fetch() normalizes "..", so traversal attempts go out as raw request paths.
-const raw = (server: RunningServer, path: string) =>
+const raw = (server: RunningServer, path: string, headers: Record<string, string> = {}) =>
   new Promise<Reply>((resolve, reject) => {
-    const req = request({ host: "127.0.0.1", port: server.port, path, method: "GET" }, (res) => {
+    const req = request({ host: "127.0.0.1", port: server.port, path, method: "GET", headers }, (res) => {
       let body = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => (body += chunk));
@@ -21,6 +21,58 @@ const raw = (server: RunningServer, path: string) =>
   });
 
 const built = existsSync(join(root, "dist/index.html"));
+const timeline = "/api/games/E2026/48/timeline";
+
+test("playback timeline: cacheable, gzip on request, ETag revalidation, 400 and 404", { timeout: 30000 }, async () => {
+  const server = await startServer(["--no-log", "--no-record", "--production"]);
+  try {
+    const gz = await raw(server, timeline, { "Accept-Encoding": "gzip, deflate" });
+    assert.equal(gz.status, 200);
+    assert.match(String(gz.headers["content-type"]), /^application\/json/);
+    assert.equal(gz.headers["content-encoding"], "gzip");
+    assert.equal(gz.headers["cache-control"], "public, max-age=3600");
+    assert.match(String(gz.headers.vary), /Accept-Encoding/);
+    const plain = await raw(server, timeline);
+    assert.equal(plain.status, 200);
+    assert.equal(plain.headers["content-encoding"], undefined);
+    const body = JSON.parse(plain.body);
+    assert.equal(body.key, "E2026:48");
+    assert.ok(body.frames.length > 100 && body.start < body.open && body.open < body.end);
+    assert.ok(Number(gz.headers["content-length"]) < Number(plain.headers["content-length"]) / 10);
+    const etag = String(plain.headers.etag);
+    assert.ok(etag);
+    const again = await raw(server, timeline, { "If-None-Match": etag });
+    assert.equal(again.status, 304);
+    assert.equal(again.body, "");
+    for (const path of ["/api/games/2026/48/timeline", "/api/games/E2026/48x/timeline", "/api/games/E2026/12345/timeline"]) {
+      const bad = await raw(server, path);
+      assert.equal(bad.status, 400, path);
+      assert.deepEqual(JSON.parse(bad.body), { error: "Invalid game" });
+    }
+    const unknown = await raw(server, "/api/games/E2026/49/timeline");
+    assert.equal(unknown.status, 404);
+    assert.deepEqual(JSON.parse(unknown.body), { error: "No playback for this game" });
+  } finally {
+    await server.stop();
+  }
+});
+
+test("--replay and --live list their games and serve no timeline; both together is an error", { timeout: 30000 }, async () => {
+  for (const args of [["--replay"], ["--live", "--games", "48", "--interval", "3"]]) {
+    const server = await startServer(["--no-log", "--no-record", "--production", ...args], {
+      env: { MOCK_UPSTREAM_PATTERN: "same" },
+    });
+    try {
+      const games = JSON.parse((await raw(server, "/api/games")).body);
+      assert.equal(games[0].mode, args[0].slice(2));
+      assert.equal(games[0].data, undefined);
+      assert.equal((await raw(server, timeline)).status, 404);
+    } finally {
+      await server.stop();
+    }
+  }
+  await assert.rejects(startServer(["--no-log", "--live", "--replay"]), /Use either --live or --replay/);
+});
 
 test("production HTTP contract: API, static files, 404, traversal", { skip: !built && "run npm run build first", timeout: 30000 }, async () => {
   const server = await startServer(["--no-log", "--no-record", "--production"]);
@@ -32,7 +84,10 @@ test("production HTTP contract: API, static files, 404, traversal", { skip: !bui
     assert.equal(api.headers["x-powered-by"], undefined);
     const games = JSON.parse(api.body);
     assert.equal(games.length, 1);
-    assert.equal(games[0].mode, "replay");
+    assert.deepEqual(Object.keys(games[0]).sort(), ["game", "header", "key", "mode", "phase", "season"]);
+    assert.equal(games[0].mode, "playback");
+    assert.equal(games[0].phase, "final");
+    assert.deepEqual(games[0].header.score, [100, 82]);
 
     const page = await raw(server, "/");
     assert.equal(page.status, 200);

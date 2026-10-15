@@ -9,7 +9,15 @@ export type Shot = {id:string;team:string;player:string;action:string;x:number|n
 export type Comparison = {label:string;home:number;away:number}[];
 export type EndpointData = {header:Header;boxscore:TeamBox[];playbyplay:{plays:Play[];actualPeriod:number;ended:boolean};points:Shot[];evolution:{minutes:number[];home:number[];away:number[]};comparison:Comparison;shootinggraphic:Comparison};
 export type SourceState = {status:'waiting'|'ok'|'empty'|'error'|'blocked';checkedAt:string|null;validAt:string|null;changedAt:string|null;error:string|null;httpStatus:number|null;failures:number;nextCheckAt:string|null};
-export type GameState = {key:string;season:string;game:string;mode:'replay'|'live';revision:number;sourceTime:string;phase:'waiting'|'pregame'|'in-progress'|'finalizing'|'final';sources:Record<Endpoint,SourceState>;data:Partial<EndpointData>;halted:boolean;replay?:{start:number;end:number;position:number;playing:boolean;speed:number}};
+export type GameState = {key:string;season:string;game:string;mode:GameMode;revision:number;sourceTime:string;phase:'waiting'|'pregame'|'in-progress'|'finalizing'|'final';sources:Record<Endpoint,SourceState>;data:Partial<EndpointData>;halted:boolean;replay?:{start:number;end:number;position:number;playing:boolean;speed:number}};
+export type GameMode = 'live'|'replay'|'playback';
+export type GameListing = {key:string;season:string;game:string;mode:GameMode;phase:GameState['phase'];header?:Header};
+/** The next list is previous.slice(0, keep).concat(add); keep is the common prefix, so upstream corrections are covered. */
+export type ListPatch<T> = {keep:number;add:T[]};
+export type TimelineChange = {header?:Header;boxscore?:TeamBox[];evolution?:EndpointData['evolution'];comparison?:Comparison;shootinggraphic?:Comparison;playbyplay?:{plays:ListPatch<Play>;actualPeriod:number;ended:boolean};points?:ListPatch<Shot>};
+/** at: epoch ms, ascending. Only game data changes; source health is not part of a timeline. */
+export type TimelineFrame = {at:number;phase:GameState['phase'];changes:TimelineChange};
+export type Timeline = {key:string;season:string;game:string;start:number;end:number;open:number;frames:TimelineFrame[]};
 export type RecordingEvent = {at:number;endpoint:Endpoint;httpStatus:number;error?:string;data?:unknown};
 export type Recording = {season:string;game:string;events:RecordingEvent[]};
 export const emptySource = ():SourceState => ({status:'waiting',checkedAt:null,validAt:null,changedAt:null,error:null,httpStatus:null,failures:0,nextCheckAt:null});

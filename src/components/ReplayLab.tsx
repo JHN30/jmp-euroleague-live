@@ -4,13 +4,16 @@ import { focusRing, selectClass } from "../lib/styles.ts";
 
 type Replay = NonNullable<GameState["replay"]>;
 
+/** Playback controls: shared by every viewer in --replay mode, or this viewer's own for a downloaded finished game. */
 export function ReplayLab({
   replay: r,
-  connected,
+  ready,
+  shared,
   control,
 }: {
   replay: Replay;
-  connected: boolean;
+  ready: boolean;
+  shared: boolean;
   control: (command: unknown) => void;
 }) {
   const shortcut = `text-xs font-semibold text-base-content/70 hover:text-primary ${focusRing}`;
@@ -19,14 +22,14 @@ export function ReplayLab({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <b className="text-sm font-bold text-primary">↻ Replay lab</b>
         <span className="order-3 w-full text-xs text-base-content/65 sm:order-none sm:w-auto">
-          Hapoel–Beşiktaş · 14 Oct 2026 · shared playback
+          Hapoel–Beşiktaş · 14 Oct 2026 · {shared ? "shared playback" : "your own playback"}
         </span>
         <time className="ml-auto text-sm font-bold tabular-nums">{stamp(r.position)}</time>
       </div>
       <div className="mt-4 flex items-center gap-3 sm:gap-5">
         <button
           className={`min-w-[5.5rem] rounded-field bg-primary px-4 py-2 text-sm font-bold text-primary-content hover:brightness-110 disabled:cursor-wait disabled:opacity-50 ${focusRing}`}
-          disabled={!connected}
+          disabled={!ready}
           onClick={() => control({ action: r.playing ? "pause" : "play" })}
         >
           {r.playing ? "Ⅱ Pause" : "▶ Play"}

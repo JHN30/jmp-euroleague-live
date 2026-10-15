@@ -3,14 +3,15 @@ import {gunzipSync} from 'node:zlib';
 import {GameStore} from './state.ts';
 import type {Recording} from '../shared/model.ts';
 export const loadRecording = (path:string):Recording => JSON.parse(gunzipSync(readFileSync(path)).toString('utf8'));
+// Open on a recorded in-game moment. Seeking to the beginning exercises empty pregame bodies.
+export const openAt=(r:Recording)=>Math.max(r.events[0].at,Math.min(r.events.at(-1)!.at,Date.parse('2026-10-14T16:20:00Z')));
 export class Replay {
  store:GameStore;position:number;start:number;end:number;index=0;playing=false;speed=60;
  constructor(public recording:Recording){
   if(!recording.events.length)throw Error('Recording has no events');
   this.store=new GameStore(recording.season,recording.game,'replay');
   this.start=recording.events[0].at;this.end=recording.events.at(-1)!.at;this.position=this.start;
-  // Open on a recorded in-game moment. Seeking to the beginning exercises empty pregame bodies.
-  this.seek(Math.min(this.end,Date.parse('2026-10-14T16:20:00Z')));
+  this.seek(openAt(recording));
  }
  seek(at:number){
   this.position=Math.max(this.start,Math.min(this.end,at));this.index=0;

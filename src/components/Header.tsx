@@ -2,7 +2,17 @@ import type { GameState } from "../../shared/model.ts";
 import { focusRing } from "../lib/styles.ts";
 import { Dot } from "./ui.tsx";
 
-export function Header({ connected, received, now }: { connected: boolean; received: number | null; now: number }) {
+export function Header({
+  connected,
+  received,
+  now,
+  playback,
+}: {
+  connected: boolean;
+  received: number | null;
+  now: number;
+  playback: boolean;
+}) {
   return (
     <header className="sticky top-0 z-30 border-b border-base-300 bg-base-100/85 backdrop-blur">
       <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-3 py-3 sm:px-5 lg:px-8">
@@ -18,11 +28,24 @@ export function Header({ connected, received, now }: { connected: boolean; recei
         <div
           className="flex items-center gap-2 text-right text-xs text-base-content/70"
           data-testid="connection"
-          title="Time since this browser last received game state from the server"
+          title={
+            playback
+              ? "This finished game was downloaded once and plays in your browser; no live connection is used"
+              : "Time since this browser last received game state from the server"
+          }
         >
-          <Dot tone={connected ? "live" : "warn"} />
-          {connected ? "Connected" : "Reconnecting…"}
-          {connected && received ? ` · updated ${Math.max(0, Math.round((now - received) / 1000))}s ago` : ""}
+          {playback ? (
+            <>
+              <Dot tone="idle" />
+              Playback · downloaded
+            </>
+          ) : (
+            <>
+              <Dot tone={connected ? "live" : "warn"} />
+              {connected ? "Connected" : "Reconnecting…"}
+              {connected && received ? ` · updated ${Math.max(0, Math.round((now - received) / 1000))}s ago` : ""}
+            </>
+          )}
         </div>
       </div>
     </header>
@@ -40,7 +63,7 @@ export function PageHeading({ game }: { game: GameState | null }) {
         <p className="mt-2 text-sm text-base-content/65">Every possession. Every number. One place.</p>
       </div>
       <div className="flex shrink-0 items-center gap-2 rounded-field border border-primary/30 bg-primary/5 px-3 py-2 text-[0.65rem] font-extrabold uppercase tracking-widest text-primary">
-        {game?.mode === "live" ? "Live feed" : "Recorded replay"}
+        {game?.mode === "live" ? "Live feed" : game?.mode === "playback" ? "Finished game" : "Recorded replay"}
         <span className="hidden border-l border-primary/30 pl-2 text-base-content/60 sm:inline">
           {game?.season ?? "E2026"}
         </span>

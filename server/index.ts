@@ -6,11 +6,14 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { Server } from "socket.io";
 import { Replay, loadRecording } from "./replay.ts";
 import { GameStore } from "./state.ts";
+import { finishedGame } from "./timeline.ts";
+import { gamesRouter } from "./routes/games.ts";
+import type { GameListing } from "../shared/model.ts";
 import { Poller, describeSchedule, timestamp } from "./live.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
-const flags = new Set(["--live", "--production", "--no-log", "--no-record"]),
+const flags = new Set(["--live", "--replay", "--production", "--no-log", "--no-record"]),
   options = new Set(["--season", "--games", "--interval", "--port", "--record-dir", "--resource-interval"]);
 // `npm run dev --interval 10` (no `--`) hands the flag to npm, not the server, which would then run on defaults.
 for (const name of [...flags, ...options]) {
@@ -30,8 +33,13 @@ for (let i = 0, args = process.argv.slice(2); i < args.length; i++) {
   } else throw Error(`Unknown argument ${args[i]}. Use --live --season E2026 --games 49,50 --interval 10 --port 3000`);
 }
 const arg = (name: string, fallback: string) => parsed.get(name) ?? fallback;
+// Three modes: playback (default; a finished game downloaded once and played in the browser), --replay (the same
+// recording pushed over Socket.IO with shared controls, a test tool for the live path), and --live.
 const live = parsed.has("--live"),
+  replaying = parsed.has("--replay"),
   production = parsed.has("--production");
+if (live && replaying) throw Error("Use either --live or --replay, not both");
+const mode = live ? "LIVE" : replaying ? "REPLAY" : "PLAYBACK";
 const season = arg("--season", "E2026"),
   games = arg("--games", "48").split(",");
 const intervalSeconds = Number(arg("--interval", "30")),
@@ -60,7 +68,11 @@ const log = (line: string) => {
     monitor?.addLogBytes(Buffer.byteLength(text));
   }
 };
-const replay = live ? null : new Replay(loadRecording(resolve(root, "data/E2026-48.json.gz")));
+const recording = live ? null : loadRecording(resolve(root, "data/E2026-48.json.gz"));
+const replay = recording && replaying ? new Replay(recording) : null;
+const finished = new Map(
+  recording && !replaying ? [finishedGame(recording)].map((g) => [g.listing.key, g] as const) : [],
+);
 const stores = live ? games.map((g) => new GameStore(season, g, "live")) : [];
 // Live runs also record observations.csv and changed raw snapshots per game, in the research-monitor format.
 const recordDir = resolve(root, arg("--record-dir", "recordings"));
@@ -76,11 +88,20 @@ const recorders = new Map(
 );
 const currentStores = () => (replay ? [replay.store] : stores);
 const find = (key: string) => currentStores().find((s) => s.state.key === key);
+const listings = (): GameListing[] => [
+  ...currentStores().map(({ state: s }) => ({
+    key: s.key,
+    season: s.season,
+    game: s.game,
+    mode: s.mode,
+    phase: s.phase,
+    header: s.data.header,
+  })),
+  ...[...finished.values()].map((g) => g.listing),
+];
 const app = express();
 app.disable("x-powered-by");
-app.get("/api/games", (_req, res) => {
-  res.set("Cache-Control", "no-store").json(currentStores().map((s) => s.state));
-});
+app.use("/api", gamesRouter(listings, finished));
 // Dev serves the app through Vite; production serves the built files from dist/. Vite is created after the HTTP server
 // (its HMR socket shares that server), so it is read per request.
 app.use((req, res, next) => (vite ? vite.middlewares(req, res, next) : next()));
@@ -105,11 +126,9 @@ const io = new Server(server, {
     cb(null, allowed);
   },
 });
-const summaries = () =>
-  currentStores().map((s) => ({ key: s.state.key, header: s.state.data.header, phase: s.state.phase }));
 const broadcast = (store: GameStore) => {
   io.to(store.state.key).emit("snapshot", store.state);
-  io.emit("games", summaries());
+  io.emit("games", listings());
 };
 io.on("connection", (socket) => {
   log(`${timestamp()} socket ${socket.id} connected via ${socket.conn.transport.name} (${io.engine.clientsCount} open)`);
@@ -118,7 +137,7 @@ io.on("connection", (socket) => {
     const store = typeof key === "string" ? find(key) : undefined;
     if (!store) {
       log(`${timestamp()} socket ${socket.id} watch ${String(key)} rejected: unknown game`);
-      ack?.({ error: "Unknown game", games: summaries() });
+      ack?.({ error: "Unknown game", games: listings() });
       return;
     }
     for (const room of socket.rooms) if (room !== socket.id) socket.leave(room);
@@ -131,7 +150,7 @@ io.on("connection", (socket) => {
   });
   socket.on("replay-control", (command: unknown, ack?: (x: unknown) => void) => {
     try {
-      if (!replay) throw Error("Replay is unavailable in live mode");
+      if (!replay) throw Error("Shared replay controls need the --replay mode");
       replay.control(command);
       broadcast(replay.store);
       ack?.({ ok: true });
@@ -159,7 +178,9 @@ const poller = live
   : null;
 let resourceTimer: NodeJS.Timeout | null = null;
 server.listen(port, "127.0.0.1", () => {
-  log(`JMP Live · ${live ? "LIVE" : "REPLAY"} · ${production ? "production" : "dev"} · http://localhost:${port}`);
+  log(`JMP Live · ${mode} · ${production ? "production" : "dev"} · http://localhost:${port}`);
+  for (const g of finished.values())
+    log(`Playback ${g.listing.key}: timeline ${(g.body.length / 1e3).toFixed(0)} kB, ${(g.gzip.length / 1e3).toFixed(0)} kB gzip`);
   if (poller) {
     log(`Games ${stores.map((s) => s.state.key).join(", ")} · --interval ${intervalSeconds}s`);
     log(`Schedule: ${describeSchedule(interval)}`);

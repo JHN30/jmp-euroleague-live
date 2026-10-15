@@ -52,6 +52,34 @@ test('dev React app updates every tab and Source health from live polling withou
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
+test('a finished game downloads once and plays in the browser without a socket',{skip,timeout:90000},async()=>{
+ // The default mode is playback; dev mode runs it through Vite and React StrictMode as `npm run dev` does.
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+  const loads=browser.state.navigations;
+  const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
+  assert.match(await browser.evaluate<string>(text('[data-testid=footer]')),/E2026 \/ 48/);
+  assert.equal(await browser.evaluate<string>(text('[data-testid=connection]')),'Playback · downloaded');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Overview','Box score','Play-by-play']);
+  const button=(label:string)=>`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(label)})).click(),true`;
+  const moment=`document.querySelector('[data-testid=score]').textContent+'|'+document.querySelector('time').textContent`;
+  const before=await browser.evaluate<string>(moment);
+  await browser.evaluate(button('Play'));
+  await waitFor<string>(browser,moment,v=>v.split('|')[1]!==before.split('|')[1],10000,'playback to advance');
+  await browser.evaluate(button('Final state'));
+  await waitFor<string>(browser,text('[data-testid=score]'),v=>/^100:82FINAL/.test(v),10000,'final score');
+  const requests=await browser.evaluate<string[]>(`performance.getEntriesByType('resource').map(e=>e.name)`);
+  assert.equal(requests.filter(r=>r.includes('/timeline')).length,1,'timeline downloaded once');
+  assert.deepEqual(requests.filter(r=>r.includes('/socket.io')),[]);
+  assert.doesNotMatch(server.output(),/socket \S+ connected/);
+  assert.equal(browser.state.navigations,loads,'page must not reload');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
 test('an open page follows a server restart with a different game, without a refresh',{skip:skip||(!existsSync(join(root,'dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
  // Production mode: no Vite client, which would otherwise reload the page on restart and hide this path.
  const port=randomPort(),args=['--live','--no-log','--no-record','--interval','3','--production'];

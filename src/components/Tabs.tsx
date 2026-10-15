@@ -4,10 +4,18 @@ const tabNames = ["Overview", "Box score", "Play-by-play", "Source health"] as c
 export type TabName = (typeof tabNames)[number];
 const tabId = (name: TabName) => `tab-${name.toLowerCase().replace(/\W+/g, "-")}`;
 
-export function Tabs({ current, onChange }: { current: TabName; onChange: (name: TabName) => void }) {
+export function Tabs({
+  current,
+  onChange,
+  names = tabNames,
+}: {
+  current: TabName;
+  onChange: (name: TabName) => void;
+  names?: readonly TabName[];
+}) {
   return (
     <nav className="tab-strip tab-level-1" role="tablist" aria-label="Game views" data-testid="tabs">
-      {tabNames.map((t) => (
+      {names.map((t) => (
         <button
           key={t}
           id={tabId(t)}

@@ -1,6 +1,4 @@
-import type { GameState, Header } from "../../shared/model.ts";
-
-export type GameSummary = { key: string; header?: Header; phase: GameState["phase"] };
+import type { GameState } from "../../shared/model.ts";
 
 export const phaseLabels: Record<GameState["phase"], string> = {
   waiting: "Awaiting feed",
@@ -26,5 +24,5 @@ export const relative = (time: string | null, now: number) => {
 
 // Keep the selected game when the server still offers it; otherwise follow the server's current list
 // (for example after a restart with other --games).
-export const pick = (list: GameSummary[]) => (current: string) =>
+export const pick = (list: { key: string }[]) => (current: string) =>
   list.some((g) => g.key === current) ? current : (list[0]?.key ?? "");

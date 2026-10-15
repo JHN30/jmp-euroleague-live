@@ -57,7 +57,7 @@ export function Scoreboard({ game, reference, stale }: { game: GameState; refere
             {h?.clock && game.phase !== "final" ? ` · ${h.clock}` : ""}
           </div>
           <small className="mt-1 block text-[0.65rem] text-base-content/60 sm:text-xs">
-            {game.mode === "replay" ? "Recorded clock" : "Clock as reported"}
+            {game.mode === "live" ? "Clock as reported" : "Recorded clock"}
             {stale && <span className="text-warning"> · Feed delayed</span>}
           </small>
         </div>
@@ -65,10 +65,16 @@ export function Scoreboard({ game, reference, stale }: { game: GameState; refere
       </div>
       <div className="flex flex-col gap-1 border-t border-base-300 bg-base-200/50 px-4 py-3 text-xs text-base-content/65 sm:flex-row sm:justify-between sm:px-5">
         <span>{h?.venue || "Waiting for the live feed to initialize"}</span>
-        <span>
-          Last valid response <b className="font-semibold text-base-content">{stamp(latestValid)}</b>
-          {game.mode === "live" ? ` · ${clockAge(latestValid, reference)}` : ""}
-        </span>
+        {game.mode === "playback" ? (
+          <span>
+            Recorded at <b className="font-semibold text-base-content">{stamp(game.sourceTime)}</b>
+          </span>
+        ) : (
+          <span>
+            Last valid response <b className="font-semibold text-base-content">{stamp(latestValid)}</b>
+            {game.mode === "live" ? ` · ${clockAge(latestValid, reference)}` : ""}
+          </span>
+        )}
       </div>
     </section>
   );
