@@ -17,7 +17,9 @@ export type ListPatch<T> = {keep:number;add:T[]};
 export type TimelineChange = {header?:Header;boxscore?:TeamBox[];evolution?:EndpointData['evolution'];comparison?:Comparison;shootinggraphic?:Comparison;playbyplay?:{plays:ListPatch<Play>;actualPeriod:number;ended:boolean};points?:ListPatch<Shot>};
 /** at: epoch ms, ascending. Only game data changes; source health is not part of a timeline. */
 export type TimelineFrame = {at:number;phase:GameState['phase'];changes:TimelineChange};
-export type Timeline = {key:string;season:string;game:string;start:number;end:number;open:number;frames:TimelineFrame[]};
+/** What changed since revision `from`; a viewer holding another revision re-watches for a full snapshot. */
+export type GameUpdate = {key:string;from:number;revision:number;sourceTime:string;sources?:Partial<Record<Endpoint,SourceState>>;data?:TimelineChange;phase?:GameState['phase'];halted?:boolean;replay?:GameState['replay']};
+export type Timeline ={key:string;season:string;game:string;start:number;end:number;open:number;frames:TimelineFrame[]};
 export type RecordingEvent = {at:number;endpoint:Endpoint;httpStatus:number;error?:string;data?:unknown};
 export type Recording = {season:string;game:string;events:RecordingEvent[]};
 export const emptySource = ():SourceState => ({status:'waiting',checkedAt:null,validAt:null,changedAt:null,error:null,httpStatus:null,failures:0,nextCheckAt:null});

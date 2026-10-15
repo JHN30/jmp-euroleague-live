@@ -1,7 +1,5 @@
-import { emptySource, endpoints, type GameState, type ListPatch, type Timeline, type TimelineFrame } from "../../shared/model.ts";
-
-const applyPatch = <T>(previous: T[] | undefined, patch: ListPatch<T>) =>
-  (previous ?? []).slice(0, patch.keep).concat(patch.add);
+import { emptySource, endpoints, type GameState, type Timeline, type TimelineFrame } from "../../shared/model.ts";
+import { applyChanges } from "./changes.ts";
 
 /** The playback state before the first frame: no data, waiting, and no source health. */
 export const initialState = (timeline: Timeline): GameState => ({
@@ -19,16 +17,13 @@ export const initialState = (timeline: Timeline): GameState => ({
 
 /** Returns the state after one frame; the input is not modified. */
 export function applyFrame(state: GameState, frame: TimelineFrame): GameState {
-  const { playbyplay, points, ...whole } = frame.changes;
-  const data = { ...state.data, ...whole };
-  if (playbyplay)
-    data.playbyplay = {
-      plays: applyPatch(state.data.playbyplay?.plays, playbyplay.plays),
-      actualPeriod: playbyplay.actualPeriod,
-      ended: playbyplay.ended,
-    };
-  if (points) data.points = applyPatch(state.data.points, points);
-  return { ...state, data, phase: frame.phase, revision: state.revision + 1, sourceTime: new Date(frame.at).toISOString() };
+  return {
+    ...state,
+    data: applyChanges(state.data, frame.changes),
+    phase: frame.phase,
+    revision: state.revision + 1,
+    sourceTime: new Date(frame.at).toISOString(),
+  };
 }
 
 /** Number of frames at or before a position. */

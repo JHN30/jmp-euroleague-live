@@ -7,6 +7,7 @@ import { Server } from "socket.io";
 import { Replay, loadRecording } from "./replay.ts";
 import { GameStore } from "./state.ts";
 import { finishedGame } from "./timeline.ts";
+import { diffState } from "./changes.ts";
 import { gamesRouter } from "./routes/games.ts";
 import type { GameListing } from "../shared/model.ts";
 import { Poller, describeSchedule, timestamp } from "./live.ts";
@@ -126,9 +127,31 @@ const io = new Server(server, {
     cb(null, allowed);
   },
 });
+// Viewers get the full state once on watch, then only what changed since the last state delivered to the game's room.
+// Nothing is sent when nothing changed; the game list goes to every socket only when it differs from the last one sent.
+const delivered = new Map(currentStores().map((s) => [s.state.key, structuredClone(s.state)]));
+let listed = JSON.stringify(listings());
+const sendGames = () => {
+  const now = JSON.stringify(listings());
+  if (now !== listed) {
+    listed = now;
+    io.emit("games", JSON.parse(now));
+  }
+};
 const broadcast = (store: GameStore) => {
+  const previous = delivered.get(store.state.key);
+  const update = previous ? diffState(previous, store.state) : null;
+  if (previous && !update) return;
+  delivered.set(store.state.key, structuredClone(store.state));
+  if (update) io.to(store.state.key).emit("update", update);
+  else io.to(store.state.key).emit("snapshot", store.state);
+  sendGames();
+};
+// A shared replay seek rebuilds the store and restarts its revisions, so control changes resend the full state.
+const resend = (store: GameStore) => {
+  delivered.set(store.state.key, structuredClone(store.state));
   io.to(store.state.key).emit("snapshot", store.state);
-  io.emit("games", listings());
+  sendGames();
 };
 io.on("connection", (socket) => {
   log(`${timestamp()} socket ${socket.id} connected via ${socket.conn.transport.name} (${io.engine.clientsCount} open)`);
@@ -152,7 +175,7 @@ io.on("connection", (socket) => {
     try {
       if (!replay) throw Error("Shared replay controls need the --replay mode");
       replay.control(command);
-      broadcast(replay.store);
+      resend(replay.store);
       ack?.({ ok: true });
     } catch (e) {
       ack?.({ error: e instanceof Error ? e.message : String(e) });

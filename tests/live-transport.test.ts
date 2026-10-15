@@ -2,17 +2,21 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {io} from 'socket.io-client';
-import type {GameState} from '../shared/model.ts';
+import type {GameState,GameUpdate} from '../shared/model.ts';
+import {applyUpdate} from '../src/lib/changes.ts';
 import {startServer} from './support/server.ts';
 // Fetch log line: timestamp, game, endpoint, HTTP status, duration, bytes, outcome, next delay.
 const fetchLine=/^\d{4}-\d\d-\d\dT[\d:.]+Z E2026:48\s+(\w+)\s+HTTP (\d{3}|---)\s+\d+ms\s+\d+B (baseline|changed|unchanged|empty|error|blocked)\s+next (\d+\.\d)s/gm;
-test('live polling delivers successive snapshots, including health-only updates, and logs every fetch',{timeout:60000},async()=>{
+test('live polling sends one snapshot then only changes, including health-only updates, and logs every fetch',{timeout:60000},async()=>{
  // change, same, empty per endpoint: data changes, a valid unchanged response, then an empty body that must not erase data.
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,same,empty'}});
  // Default transports (HTTP long-polling, then WebSocket upgrade), as in the browser.
  const socket=io(server.base,{reconnection:false});
  try{
-  const snapshots:GameState[]=[];socket.on('snapshot',(s:GameState)=>snapshots.push(s));
+  // `snapshots` holds the viewer's state after the join snapshot and after every applied update.
+  const snapshots:GameState[]=[],updates:GameUpdate[]=[];let full=0;
+  socket.on('snapshot',(s:GameState)=>{full++;snapshots.push(s);});
+  socket.on('update',(u:GameUpdate)=>{updates.push(u);const next=applyUpdate(snapshots.at(-1)??null,u);assert.ok(next,`update ${u.revision} did not apply`);snapshots.push(next);});
   let games:unknown[]=[];socket.on('games',(g:unknown[])=>{games=g;});
   await new Promise<void>((resolve,reject)=>{socket.once('connect',()=>resolve());socket.once('connect_error',reject);});
   const ack=await socket.timeout(3000).emitWithAck('watch','E2026:48');assert.equal(ack.ok,true);
@@ -30,6 +34,15 @@ test('live polling delivers successive snapshots, including health-only updates,
   assert.ok(empty,'no empty Header observed');assert.ok(empty.data.header);assert.notEqual(empty.sources.header.validAt,empty.sources.header.checkedAt);
   assert.ok(Date.parse(empty.sources.header.nextCheckAt!)>Date.parse(empty.sources.header.checkedAt!));
   assert.ok(games.length===1);
+  assert.equal(full,1,'one full snapshot, on watch');
+  const healthOnly=updates.filter(u=>!u.data);
+  assert.ok(healthOnly.length>0&&healthOnly.every(u=>Object.keys(u.sources!).length===1&&JSON.stringify(u).length<1000),'health-only updates carry one source, no data, under 1 kB');
+  // The state rebuilt from updates equals a fresh full snapshot. Socket.IO keeps order, so every update sent before the
+  // re-watch snapshot has been applied when it arrives; the listener above has just pushed it, so the rebuilt state is at(-2).
+  const fresh=new Promise<[GameState,GameState]>(resolve=>socket.once('snapshot',(s:GameState)=>resolve([snapshots.at(-2)!,s])));
+  const [[rebuilt,state]]=await Promise.all([fresh,socket.timeout(3000).emitWithAck('watch','E2026:48')]);
+  assert.equal(rebuilt.revision,state.revision,'viewer was not at the revision the server reports');
+  assert.deepEqual(rebuilt,state);
   const lines=[...server.output().matchAll(fetchLine)];
   assert.ok(lines.length>=14,`expected fetch log lines, got:\n${server.output()}`);
   assert.deepEqual(new Set(lines.map(l=>l[3])),new Set(['baseline','changed','unchanged','empty']));
@@ -49,7 +62,12 @@ test('an access restriction stops all polling, is pushed to viewers, and is logg
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,429'}});
  const socket=io(server.base,{reconnection:false});
  try{
-  const halted=new Promise<GameState>(resolve=>socket.on('snapshot',(s:GameState)=>{if(s.halted)resolve(s);}));
+  // The viewer's state: the watch snapshot with every update applied.
+  let viewer:GameState|null=null;
+  const halted=new Promise<GameState>(resolve=>{
+   const seen=(s:GameState|null)=>{viewer=s;if(s?.halted)resolve(s);};
+   socket.on('snapshot',seen);socket.on('update',(u:GameUpdate)=>seen(applyUpdate(viewer,u)));
+  });
   await new Promise<void>(resolve=>socket.once('connect',()=>resolve()));
   await socket.timeout(3000).emitWithAck('watch','E2026:48');
   const state=await halted;

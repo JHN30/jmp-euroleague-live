@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import type { GameListing, GameState } from "../shared/model.ts";
+import type { GameListing, GameState, GameUpdate } from "../shared/model.ts";
+import { applyUpdate } from "./lib/changes.ts";
 import { pick } from "./lib/format.ts";
 
 // Created without connecting; only live and replay games open the connection. Finished games are played from a download.
@@ -97,12 +98,30 @@ export function useGameFeed() {
           }
         }
       });
+    // The full state arrives once per watch; after that only changes. `current` mirrors the rendered state so an
+    // update can be checked against it synchronously.
+    let current: GameState | null = null,
+      resyncing = false;
+    const show = (s: GameState) => {
+      current = s;
+      heard.current = Date.now();
+      setReceived(Date.now());
+      setGame(s);
+      setError("");
+    };
     const snapshot = (s: GameState) => {
-      if (s.key === key) {
-        heard.current = Date.now();
-        setReceived(Date.now());
-        setGame(s);
-        setError("");
+      if (s.key !== key) return;
+      resyncing = false;
+      show(s);
+    };
+    const update = (u: GameUpdate) => {
+      if (u.key !== key || resyncing) return;
+      const next = applyUpdate(current, u);
+      if (next) show(next);
+      else {
+        // Built on a revision this page does not hold (a missed update): ask once for the full state again.
+        resyncing = true;
+        watch();
       }
     };
     // Frozen or background tabs can miss updates while the socket still reports connected. Resubscribing on resume
@@ -114,6 +133,7 @@ export function useGameFeed() {
       if (socket.connected && Date.now() - heard.current > STALL_MS) reconnect();
     };
     socket.on("snapshot", snapshot);
+    socket.on("update", update);
     socket.on("connect", watch);
     if (socket.connected) watch();
     document.addEventListener("visibilitychange", resume);
@@ -122,6 +142,7 @@ export function useGameFeed() {
     const timer = setInterval(check, 5000);
     return () => {
       socket.off("snapshot", snapshot);
+      socket.off("update", update);
       socket.off("connect", watch);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("pageshow", resume);
