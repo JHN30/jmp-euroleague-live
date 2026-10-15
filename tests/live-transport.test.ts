@@ -1,0 +1,108 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {setTimeout as delay} from 'node:timers/promises';
+import {io} from 'socket.io-client';
+import type {GameState} from '../shared/model.ts';
+import {startServer} from './support/server.ts';
+// Fetch log line: timestamp, game, endpoint, HTTP status, duration, bytes, outcome, next delay.
+const fetchLine=/^\d{4}-\d\d-\d\dT[\d:.]+Z E2026:48\s+(\w+)\s+HTTP (\d{3}|---)\s+\d+ms\s+\d+B (baseline|changed|unchanged|empty|error|blocked)\s+next (\d+\.\d)s/gm;
+test('live polling delivers successive snapshots, including health-only updates, and logs every fetch',{timeout:60000},async()=>{
+ // change, same, empty per endpoint: data changes, a valid unchanged response, then an empty body that must not erase data.
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,same,empty'}});
+ // Default transports (HTTP long-polling, then WebSocket upgrade), as in the browser.
+ const socket=io(server.base,{reconnection:false});
+ try{
+  const snapshots:GameState[]=[];socket.on('snapshot',(s:GameState)=>snapshots.push(s));
+  let games:unknown[]=[];socket.on('games',(g:unknown[])=>{games=g;});
+  await new Promise<void>((resolve,reject)=>{socket.once('connect',()=>resolve());socket.once('connect_error',reject);});
+  const ack=await socket.timeout(3000).emitWithAck('watch','E2026:48');assert.equal(ack.ok,true);
+  const headers=()=>snapshots.map(s=>s.sources.header);
+  for(let i=0;i<150&&new Set(headers().map(h=>h.checkedAt)).size<5;i++)await delay(100);
+  const checks=[...new Map(headers().map(h=>[h.checkedAt,h])).values()];
+  assert.ok(checks.length>=5,`expected five Header checks within 15s at --interval 3, saw ${checks.length}`);
+  // Revisions only move forward on one connection.
+  for(let i=1;i<snapshots.length;i++)assert.ok(snapshots[i].revision>snapshots[i-1].revision);
+  // A valid but unchanged response refreshes checkedAt and validAt and leaves changedAt alone.
+  assert.ok(checks.some((h,i)=>i>0&&h.status==='ok'&&h.validAt===h.checkedAt&&h.changedAt===checks[i-1].changedAt),'no health-only Header update observed');
+  assert.ok(checks.some((h,i)=>i>0&&h.changedAt===h.checkedAt&&h.changedAt!==checks[i-1].changedAt),'no Header data change observed');
+  // An empty body updates checkedAt only and keeps the last valid score.
+  const empty=snapshots.find(s=>s.sources.header.status==='empty')!;
+  assert.ok(empty,'no empty Header observed');assert.ok(empty.data.header);assert.notEqual(empty.sources.header.validAt,empty.sources.header.checkedAt);
+  assert.ok(Date.parse(empty.sources.header.nextCheckAt!)>Date.parse(empty.sources.header.checkedAt!));
+  assert.ok(games.length===1);
+  const lines=[...server.output().matchAll(fetchLine)];
+  assert.ok(lines.length>=14,`expected fetch log lines, got:\n${server.output()}`);
+  assert.deepEqual(new Set(lines.map(l=>l[3])),new Set(['baseline','changed','unchanged','empty']));
+  // Core endpoints are scheduled at the interval, supplementary at twice it, and an empty body doubles the delay.
+  assert.ok(lines.some(l=>l[1]==='header'&&l[3]!=='empty'&&l[4]==='3.0'));
+  assert.ok(lines.some(l=>l[1]==='points'&&l[3]!=='empty'&&l[4]==='6.0'));
+  assert.ok(lines.some(l=>l[1]==='header'&&l[3]==='empty'&&l[4]==='6.0'));
+  assert.match(server.output(),/--interval 3s/);
+  assert.match(server.output(),/socket \S+ connected via polling/);
+  assert.match(server.output(),/socket \S+ watching E2026:48 at revision \d+/);
+  socket.disconnect();
+  for(let i=0;i<30&&!/disconnected: client namespace disconnect/.test(server.output());i++)await delay(100);
+  assert.match(server.output(),/socket \S+ disconnected: client namespace disconnect/);
+ }finally{socket.disconnect();await server.stop();}
+});
+test('an access restriction stops all polling, is pushed to viewers, and is logged',{timeout:30000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,429'}});
+ const socket=io(server.base,{reconnection:false});
+ try{
+  const halted=new Promise<GameState>(resolve=>socket.on('snapshot',(s:GameState)=>{if(s.halted)resolve(s);}));
+  await new Promise<void>(resolve=>socket.once('connect',()=>resolve()));
+  await socket.timeout(3000).emitWithAck('watch','E2026:48');
+  const state=await halted;
+  assert.equal(state.sources.header.status,'blocked');assert.ok(state.data.header,'last valid Header retained');
+  assert.ok(Object.values(state.sources).every(s=>s.nextCheckAt===null));
+  for(let i=0;i<20&&!/ACCESS RESTRICTED/.test(server.output());i++)await delay(100);
+  assert.match(server.output(),/HTTP 429 .* blocked\s+next —/);
+  assert.match(server.output(),/ACCESS RESTRICTED: HTTP 429 from E2026:48 header\. All polling stopped/);
+  const fetches=()=>server.output().match(/ HTTP (\d{3}|---) /g)?.length;
+  const before=fetches();await delay(3500);assert.equal(fetches(),before,'no requests after the restriction');
+ }finally{socket.disconnect();await server.stop();}
+});
+test('live mode writes the terminal log to logs/ as it runs, complete even when the process is killed',{timeout:30000},async()=>{
+ const {readFileSync,rmSync}=await import('node:fs');
+ const server=await startServer(['--live','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,same'}});
+ let file='';
+ try{
+  for(let i=0;i<50&&[...server.output().matchAll(fetchLine)].length<3;i++)await delay(100);
+  file=server.output().match(/^Logging to (.+\.log)$/m)?.[1]??'';
+  assert.match(file,/[\\/]logs[\\/]E2026_48_\d{4}-\d\d-\d\dT[\d-]+Z\.log$/);
+ }finally{await server.stop();}
+ try{
+  // stop() terminates the process abruptly on Windows; every line printed before that must already be on disk.
+  const saved=readFileSync(file,'utf8');
+  assert.ok(saved.startsWith('JMP Live · LIVE'));
+  assert.ok([...saved.matchAll(fetchLine)].length>=3);
+  assert.ok(server.output().replace(/\r/g,'').startsWith(saved.replace(/\r/g,'').split('\n').slice(0,4).join('\n')));
+ }finally{if(file)rmSync(file,{force:true});}
+});
+test('live mode records observations.csv and changed raw snapshots in the research-monitor format',{timeout:30000},async()=>{
+ const {mkdtempSync,readFileSync,readdirSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'jmp-record-'));
+ // change, same, empty: a new raw body, an identical one, then an empty body (a CSV row, no snapshot).
+ const server=await startServer(['--live','--no-log','--record-dir',dir,'--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,same,empty'}});
+ try{
+  for(let i=0;i<120&&[...server.output().matchAll(fetchLine)].filter(l=>l[1]==='header').length<4;i++)await delay(100);
+ }finally{await server.stop();}
+ try{
+  const folder=join(dir,'monitor-E2026-48-live-only');
+  assert.match(server.output(),/Recording to .*monitor-E2026-48-live-only/);
+  const [head,...rows]=readFileSync(join(folder,'observations.csv'),'utf8').trim().split('\n');
+  assert.equal(head,'timestamp,endpoint,http_status,response_ms,changed,first_observation,seconds_since_change,bytes,age,etag,cache_control,error');
+  const cells=rows.map(r=>JSON.parse(`[${r}]`) as string[]);
+  assert.equal(cells.length,[...server.output().matchAll(fetchLine)].length,'one CSV row per request');
+  const header=cells.filter(c=>c[1]==='live_header');
+  assert.deepEqual(header.slice(0,4).map(c=>[c[2],c[4],c[5],c[11]]),[
+   ['200','false','true',''],['200','false','false',''],['200','false','false','Empty response body'],['200','true','false','']]);
+  assert.ok(header.every(c=>/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(c[0])&&Number(c[3])>=0));
+  const snapshots=readdirSync(join(folder,'snapshots'));
+  const expected=cells.filter(c=>c[4]==='true'||c[5]==='true');
+  assert.equal(snapshots.length,expected.length,'one snapshot per first or changed observation');
+  assert.equal(snapshots.filter(f=>/^live_header-\d{4}-\d\d-\d\dT[\d-]+Z\.json$/.test(f)).length,header.filter(c=>c[4]==='true'||c[5]==='true').length);
+  for(const f of snapshots)JSON.parse(readFileSync(join(folder,'snapshots',f),'utf8'));
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

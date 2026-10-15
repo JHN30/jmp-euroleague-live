@@ -1,0 +1,114 @@
+# JMP Live — EuroLeague standalone demo
+
+React + TypeScript, a Node.js/TypeScript backend, and Socket.IO. Uses only `https://live.euroleague.net/api/` for upstream game data. The original JMP EuroLeague repository is untouched. No database, Redis, account, or API key is required.
+
+## Run locally
+
+Install **Node.js 22.12+** (or Node 24 LTS). Extract this folder and open a terminal in it:
+
+```powershell
+npm ci
+npm run dev
+```
+
+Open **http://localhost:3000**. The default is a paused replay of your E2026 / game 48 recording. It opens at an in-game moment. Use Play, the timeline, speed controls, Pregame, Tip-off, and Final state. All displayed game information comes from your captures; replay makes no EuroLeague requests. Replay controls are shared across connected viewers.
+
+For a build intended for a local game test:
+
+```powershell
+npm run build
+npm start
+```
+
+`npm test` runs data/pipeline tests, real local Socket.IO transport tests, and headless-browser tests of the React app. Run `npm run build` first: the replay transport test and the restart browser test use the compiled frontend. Live-mode tests spawn the real server with `tests/support/mock-upstream.ts`, which answers the seven endpoints from the recording, so no test contacts EuroLeague. Browser tests use an installed Chrome, Edge, or Chromium (or `CHROME_PATH`) and are skipped when none is found.
+
+## Follow an actual game
+
+Stop the server with Ctrl+C, then substitute the **verified game code** from your fixture list:
+
+```powershell
+npm run dev -- --live --season E2026 --games 54
+npm run dev -- --live --season E2026 --games 54 --interval 5
+```
+
+For the compiled frontend:
+
+```powershell
+npm start -- --live --season E2026 --games 49
+```
+
+Multiple manually configured games are supported by the same scheduler:
+
+```powershell
+npm run dev -- --live --season E2026 --games 55,56,57,58,59,60 --interval 30
+```
+
+Server arguments must follow `--`; `npm run dev --interval 10` would hand the flag to npm, so the server refuses to start in that case. `--interval 10` and `--interval=10` are equivalent; unknown arguments and missing values are errors rather than silent defaults. Startup prints the games, the interval actually in use, and the resulting schedule.
+
+### Terminal log
+
+In live mode everything printed to the terminal is also written to `logs/<season>_<games>_<UTC start time>.log` (for example `logs/E2026_54-55_2026-10-16T16-45-00-000Z.log`). Each line is written to disk as it is printed, so the file is complete while the server runs and after Ctrl+C or a crash. The path is printed at startup. `--no-log` turns this off; replay mode does not write a log. The `logs/` folder is git-ignored.
+
+### Recording
+
+Live mode also records each game in the research-monitor format, in `recordings/monitor-<season>-<game>-live-only/`:
+
+- `observations.csv`: one row per request with `timestamp,endpoint,http_status,response_ms,changed,first_observation,seconds_since_change,bytes,age,etag,cache_control,error`. `timestamp` is the request start time; endpoints are named `live_header`, `live_boxscore`, and so on.
+- `snapshots/`: the raw response body as `live_<endpoint>-<UTC time>.json` on the first valid JSON response and whenever the raw body changes (sha256), exactly like the monitor. Empty and failed responses get a CSV row only.
+
+Rows and snapshots are written as they happen. Restarting for the same game appends to the same folder; the first response after a restart is a new baseline. `--no-record` turns recording off and `--record-dir <path>` changes the parent folder. `recordings/` is git-ignored. Requests send `Cache-Control: no-cache` and `Pragma: no-cache`, as the monitor did.
+
+Every upstream request prints one line: UTC timestamp, game, endpoint, HTTP status, duration, response bytes, outcome, and the delay until that endpoint is next requested.
+
+```text
+2026-10-15T12:11:46.403Z E2026:48   boxscore        HTTP 200     1ms    13586B changed   next 5.0s
+2026-10-15T12:11:46.809Z E2026:48   playbyplay      HTTP 200     1ms    30130B unchanged next 5.0s
+```
+
+Outcomes: `baseline` (first valid data), `changed` (normalized data differs), `unchanged` (valid, same data), `empty` (200 with no body), `error` (HTTP, network, JSON or schema failure), `blocked` (403/429). Socket connections, transport upgrades, subscriptions (with revision and room size), rejected origins, disconnects with reason, access-restriction stops, and the end of a final game's correction window are logged too.
+
+A game selector appears when multiple games are configured. Socket subscriptions are game-specific; changing games and reconnecting receive a full authoritative state. The command supports up to 12 games. The server listens on `127.0.0.1` and is intended for local use. Port is configurable with `--port 3001`.
+
+## What is included
+
+- Header scoreboard: team names, scores, period, last reported clock, venue, and phase.
+- Both player box scores, shooting splits, totals, starter and feed IsPlaying flags.
+- Complete play-by-play with period and scoring filters; corrected feeds replace prior timelines.
+- Evolution score chart, quarter totals, Comparison and ShootingGraphic breakdowns.
+- Per-endpoint status: last check, last valid response, meaningful change time, error, and staleness.
+- Points normalization and capture counts. A court plot is deferred until its coordinate transform is verified.
+- Compressed replay fixture covering all **8,617 observations / 823 snapshots**, including pregame empty bodies, independent update delays, finalizing, and confirmed final.
+
+## Runtime behavior
+
+1. A single backend scheduler serves all visitors. Core endpoints (Header, BoxScore, PlaybyPlay) are requested every `--interval` seconds (default 30, minimum 3); supplementary endpoints every 2 × interval. A 400 ms gap separates requests and requests never overlap, so the scheduler makes at most about one request per (response time + 0.4 s). Measured with 200 ms responses: one game at `--interval 5` gives core 5.3 s / supplementary 10.7 s; one game at 10 gives 10.4 s / 20.7 s; three games at 10 give 10.9 s / 21.1 s; three games at 5 saturate at about 13 s for every endpoint. Each game needs roughly 5 requests per interval, so budget about 3 s of interval per game.
+2. Empty, invalid JSON, malformed schema, HTTP errors, timeouts, and network errors keep the last valid endpoint data. Each failed endpoint backs off exponentially (interval × 2^failures, at most ×16 and five minutes); a valid response resets its failure count. Pregame empty bodies use the same backoff, so detection can lag initialization: at `--interval 10`, a pregame core endpoint is checked every 160 s and a supplementary one every 300 s after four empty responses. Source health shows each endpoint's next scheduled check.
+3. A 403 or 429 immediately stops the scheduler for all games. There is no automatic retry after access restrictions. Review the reason before restarting.
+4. Source freshness is separate from socket connectivity. The UI uses the last valid response, not the last meaningful change, to detect a delayed Header (90 seconds). Other feeds may legitimately be unchanged.
+5. The clock is displayed exactly as captured. It is never counted down locally. `GameTime` is elapsed feed time; `RemainingPartialTime` is the displayed period clock.
+6. An `EG` event enters Finalizing while Header is still live. Header `Live: false` plus game-end/elapsed-time evidence confirms Final. Comparisons may still say live after completion and do not override Header. After confirmed Final, poll at least 60 seconds apart for ten minutes, then stop that game. There is no v2/v3 reconciliation in this demo.
+7. Endpoint payloads are normalized before comparing meaningful data. Every completed request, changed or not, updates source health (`checkedAt` on every response, `validAt` on every usable response, `changedAt` only when normalized data differs) and Socket.IO pushes the complete selected-game state. Reconnect replaces client state rather than trying to recover missed deltas. The browser resubscribes when the tab becomes visible again; a subscription that is not acknowledged within 5 s, or 60 s without any server message, forces a fresh connection. If the server no longer offers the selected game (for example after a restart with other `--games`), the page switches to the server's current game list without a reload. The header shows how long ago the last state arrived.
+
+Intervals are experimental configuration, **not a statement of upstream permitted rates or latency guarantees**. The minimum CLI interval is 3 seconds; the default is 30.
+
+## Layout
+
+```text
+server/adapters.ts   Raw live JSON → normalized models
+server/state.ts      Endpoint retention, health, phase derivation
+server/live.ts       Fetching, timeout, centralized scheduler, backoff
+server/replay.ts     Deterministic replay and seeking
+server/index.ts      HTTP, Socket.IO rooms, dev/static frontend serving
+shared/model.ts      Typed state contract
+src/                 React interface
+data/E2026-48.json.gz  Recording fixture (gzip JSON)
+tests/               Recorded data, failures, OT, and transport checks
+```
+
+The fixture's events contain `at` (original monitor observation/request-start time in Unix milliseconds), `endpoint`, `httpStatus`, optional `error`, and optional raw `data`. Changed/initial snapshots are paired in endpoint order with CSV first/change observations. Unchanged successful observations refresh health without duplicating response bodies. This preserves the monitor's observation order; timestamps are not guaranteed upstream publication times. Browser timestamps use the viewer's timezone.
+
+## Boundaries and next validation
+
+The recording tests one real game. Overtime behavior is covered by synthetic tests because the supplied archive has no overtime. Live polling logic is tested with mocked responses; REST, Socket.IO delivery, replay controls, and reconnection are tested against a running local server, and the React app is checked in headless Chrome against a live-mode server with mocked upstream responses. A real external API session during a live game has not been tested. The next meaningful test is your actual single-game run, followed by multiple simultaneous games.
+
+Check feed initialization, delays, overtime labels, late corrections, source errors, and reconnection during that run. Friday's multi-game use needs confirmed game codes and observation of the scheduler's actual cadence. Automatic schedule discovery, durable live-state storage, verified court coordinates, multiple-overtime real captures, production authentication/hosting, and main-project integration remain later work.

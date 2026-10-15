@@ -1,0 +1,16 @@
+export const endpoints = ['header','boxscore','playbyplay','points','evolution','comparison','shootinggraphic'] as const;
+export type Endpoint = typeof endpoints[number];
+export const paths: Record<Endpoint,string> = {header:'Header',boxscore:'BoxScore',playbyplay:'PlaybyPlay',points:'Points',evolution:'Evolution',comparison:'Comparison',shootinggraphic:'ShootingGraphic'};
+export type Player = {id:string;name:string;number:string;minutes:string;starter:boolean;playing:boolean;points:number;rebounds:number;assists:number;steals:number;blocks:number;turnovers:number;pir:number;plusMinus:number|null;two:string;three:string;ft:string};
+export type TeamBox = {name:string;players:Player[];totals:Player;quarters:Record<string,number>};
+export type Play = {id:string;order:number;period:string;clock:string;team:string;player:string;description:string;type:string;score:[number,number]|null};
+export type Header = {home:string;away:string;homeCode:string;awayCode:string;score:[number,number];period:string;clock:string;elapsed:string;live:boolean;venue:string;round:string;date:string};
+export type Shot = {id:string;team:string;player:string;action:string;x:number|null;y:number|null;minute:number;clock:string;points:number};
+export type Comparison = {label:string;home:number;away:number}[];
+export type EndpointData = {header:Header;boxscore:TeamBox[];playbyplay:{plays:Play[];actualPeriod:number;ended:boolean};points:Shot[];evolution:{minutes:number[];home:number[];away:number[]};comparison:Comparison;shootinggraphic:Comparison};
+export type SourceState = {status:'waiting'|'ok'|'empty'|'error'|'blocked';checkedAt:string|null;validAt:string|null;changedAt:string|null;error:string|null;httpStatus:number|null;failures:number;nextCheckAt:string|null};
+export type GameState = {key:string;season:string;game:string;mode:'replay'|'live';revision:number;sourceTime:string;phase:'waiting'|'pregame'|'in-progress'|'finalizing'|'final';sources:Record<Endpoint,SourceState>;data:Partial<EndpointData>;halted:boolean;replay?:{start:number;end:number;position:number;playing:boolean;speed:number}};
+export type RecordingEvent = {at:number;endpoint:Endpoint;httpStatus:number;error?:string;data?:unknown};
+export type Recording = {season:string;game:string;events:RecordingEvent[]};
+export const emptySource = ():SourceState => ({status:'waiting',checkedAt:null,validAt:null,changedAt:null,error:null,httpStatus:null,failures:0,nextCheckAt:null});
+export const periodLabel = (n:number) => n <= 4 ? `Q${n}` : `OT${n-4}`;

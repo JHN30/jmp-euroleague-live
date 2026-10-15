@@ -1,0 +1,74 @@
+// Drives the real React app in headless Chrome against a live-mode server fed by mocked upstream responses.
+// Every assertion is about rendered DOM and is made without reloading the page. Skips when no Chrome is installed.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
+import {join} from 'node:path';
+import {findChrome,launchBrowser,waitFor,type Browser} from './support/browser.ts';
+import {startServer,root,randomPort} from './support/server.ts';
+const chrome=findChrome();
+const skip=chrome?false:'Chrome/Edge/Chromium not found (set CHROME_PATH)';
+type Row={checked:string;valid:string;changed:string;next:string};
+const tab=(b:Browser,name:string)=>b.evaluate(`[...document.querySelectorAll('.tabs button')].find(b=>b.textContent.startsWith(${JSON.stringify(name)})).click(),true`);
+// First text node of each cell: the clock time, without the relative age shown beneath it.
+const sources=`Object.fromEntries([...document.querySelectorAll('table.sources tbody tr')].map(r=>[r.cells[0].textContent,{checked:r.cells[3].firstChild?.textContent,valid:r.cells[4].textContent,changed:r.cells[5].textContent,next:r.cells[6].firstChild?.textContent}]))`;
+async function changes(b:Browser,expression:string,count:number,timeout:number,what:string){
+ const seen=[await b.evaluate<string>(expression)];
+ await waitFor<string>(b,expression,v=>{if(v!==seen.at(-1))seen.push(v);return seen.length>count;},timeout,`${count} ${what} updates (saw ${seen.length-1})`);
+ return seen;
+}
+test('dev React app updates every tab and Source health from live polling without a refresh',{skip,timeout:120000},async()=>{
+ // Dev mode exercises React StrictMode effect replay and Vite, as `npm run dev` does.
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_UPSTREAM_PATTERN:'change,same'}});
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('.tabs')`,v=>v,30000,'app to render');
+  const loads=browser.state.navigations;
+  // Overview: scoreboard (Header) and latest possessions (PlaybyPlay).
+  await changes(browser,`document.querySelector('.score').textContent+'|'+[...document.querySelectorAll('.panel-title p')].map(p=>p.textContent).join('|')`,2,20000,'Overview');
+  await tab(browser,'Source health');
+  // Source health: checkedAt advances on every response; changedAt only when normalized data differs.
+  const rows:Row[]=[];
+  await waitFor<Record<string,Row>>(browser,sources,v=>{
+   const h=v.header;if(h&&h.checked!==rows.at(-1)?.checked)rows.push(h);
+   return rows.some((r,i)=>i>0&&r.changed===rows[i-1].changed)&&rows.some((r,i)=>i>0&&r.changed!==rows[i-1].changed)&&rows.length>=4;
+  },25000,'Header checks with and without data changes');
+  assert.ok(rows.every(r=>r.next!=='—'),'Next check shown for live endpoints');
+  const supplementary=await browser.evaluate<Record<string,Row>>(sources);
+  await waitFor<Record<string,Row>>(browser,sources,v=>v.points.checked!==supplementary.points.checked&&v.shootinggraphic.checked!==supplementary.shootinggraphic.checked,20000,'supplementary checks');
+  await tab(browser,'Box score');
+  await changes(browser,`document.querySelector('table.box')?.textContent??''`,1,20000,'Box score');
+  await tab(browser,'Play-by-play');
+  await changes(browser,`document.querySelector('.panel-title .count')?.textContent??''`,1,20000,'Play-by-play');
+  assert.match(await browser.evaluate<string>(`document.querySelector('.connection').textContent`),/^Connected · updated \d+s ago$/);
+  // Returning to a tab resubscribes and receives the authoritative state again.
+  const watches=()=>server.output().match(/watching E2026:48/g)?.length??0,before=watches();
+  await browser.evaluate(`document.dispatchEvent(new Event('visibilitychange')),true`);
+  for(let i=0;i<30&&watches()===before;i++)await new Promise(r=>setTimeout(r,100));
+  assert.equal(watches(),before+1);
+  assert.equal(browser.state.navigations,loads,'page must not reload');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('an open page follows a server restart with a different game, without a refresh',{skip:skip||(!existsSync(join(root,'dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
+ // Production mode: no Vite client, which would otherwise reload the page on restart and hide this path.
+ const port=randomPort(),args=['--live','--no-log','--no-record','--interval','3','--production'];
+ let server=await startServer([...args,'--games','48'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same'}});
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Page.navigate',{url:`http://localhost:${port}/`});
+  const footer=`document.querySelector('footer')?.textContent??''`;
+  await waitFor<string>(browser,footer,v=>v.includes('E2026 / 48'),20000,'game 48');
+  const loads=browser.state.navigations;
+  await server.stop();
+  await waitFor<string>(browser,`document.querySelector('.connection').textContent`,v=>v.startsWith('Reconnecting'),10000,'disconnect');
+  server=await startServer([...args,'--games','49'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same'}});
+  await waitFor<string>(browser,footer,v=>v.includes('E2026 / 49'),20000,'switch to game 49');
+  await tab(browser,'Source health');
+  await changes(browser,`document.querySelector('table.sources tbody tr').cells[3].firstChild.textContent`,2,20000,'game 49 Header');
+  assert.equal(await browser.evaluate<string|null>(`document.querySelector('[role=alert]')?.textContent??null`),null);
+  assert.equal(browser.state.navigations,loads,'page must not reload');
+ }finally{await browser.close();await server.stop();}
+});
