@@ -8,9 +8,10 @@ import { Replay, loadRecording } from "./replay.ts";
 import { GameStore } from "./state.ts";
 import { Poller, describeSchedule, timestamp } from "./live.ts";
 import { Recorder } from "./recorder.ts";
+import { ResourceMonitor } from "./resources.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const flags = new Set(["--live", "--production", "--no-log", "--no-record"]),
-  options = new Set(["--season", "--games", "--interval", "--port", "--record-dir"]);
+  options = new Set(["--season", "--games", "--interval", "--port", "--record-dir", "--resource-interval"]);
 // `npm run dev --interval 10` (no `--`) hands the flag to npm, not the server, which would then run on defaults.
 for (const name of [...flags, ...options]) {
   const value = process.env[`npm_config_${name.slice(2)}`];
@@ -35,11 +36,16 @@ const season = arg("--season", "E2026"),
   games = arg("--games", "48").split(",");
 const intervalSeconds = Number(arg("--interval", "30")),
   interval = intervalSeconds * 1000,
-  port = Number(arg("--port", "3000"));
+  port = Number(arg("--port", "3000")),
+  resourceSeconds = Number(arg("--resource-interval", "60"));
 if (!/^E\d{4}$/.test(season) || !games.length || games.length > 12 || games.some((g) => !/^\d{1,4}$/.test(g)))
   throw Error("Use --season E2026 --games 49,50 (up to 12 games)");
 if (!Number.isFinite(interval) || interval < 3000) throw Error("--interval must be a number of seconds, at least 3");
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid --port");
+if (!Number.isInteger(resourceSeconds) || resourceSeconds < 1 || resourceSeconds > 3600)
+  throw Error("--resource-interval must be a whole number of seconds from 1 to 3600");
+// Live runs measure their own cost: a RESOURCES line every --resource-interval seconds and a summary on shutdown.
+const monitor = live ? new ResourceMonitor() : null;
 // Live runs write every terminal line to logs/ as it is printed, so the file is complete even if the process is killed.
 const logFile = live && !parsed.has("--no-log")
   ? resolve(root, "logs", `${season}_${games.join("-")}_${new Date().toISOString().replace(/[:.]/g, "-")}.log`)
@@ -47,8 +53,12 @@ const logFile = live && !parsed.has("--no-log")
 if (logFile) mkdirSync(resolve(root, "logs"), { recursive: true });
 const logFd = logFile ? openSync(logFile, "a") : null;
 const log = (line: string) => {
-  process.stdout.write(line + "\n");
-  if (logFd !== null) writeSync(logFd, line + "\n");
+  const text = line + "\n";
+  process.stdout.write(text);
+  if (logFd !== null) {
+    writeSync(logFd, text);
+    monitor?.addLogBytes(Buffer.byteLength(text));
+  }
 };
 const replay = live ? null : new Replay(loadRecording(resolve(root, "data/E2026-48.json.gz")));
 const stores = live ? games.map((g) => new GameStore(season, g, "live")) : [];
@@ -56,7 +66,12 @@ const stores = live ? games.map((g) => new GameStore(season, g, "live")) : [];
 const recordDir = resolve(root, arg("--record-dir", "recordings"));
 const recorders = new Map(
   live && !parsed.has("--no-record")
-    ? stores.map((s) => [s.state.key, new Recorder(resolve(recordDir, `monitor-${s.state.season}-${s.state.game}-live-only`))])
+    ? stores.map((s) => [
+        s.state.key,
+        new Recorder(resolve(recordDir, `monitor-${s.state.season}-${s.state.game}-live-only`), (bytes, snapshot) =>
+          monitor?.addRecordingBytes(bytes, snapshot),
+        ),
+      ])
     : [],
 );
 const currentStores = () => (replay ? [replay.store] : stores);
@@ -165,9 +180,13 @@ const timer = replay
       previous = now;
     }, 250)
   : null;
-const poller = live ? new Poller(stores, interval, broadcast, log, (store, endpoint, result) =>
-      recorders.get(store.state.key)?.record(endpoint, result),
-    ) : null;
+const poller = live
+  ? new Poller(stores, interval, broadcast, log, (store, endpoint, result) => {
+      recorders.get(store.state.key)?.record(endpoint, result);
+      monitor?.countRequest(result.bytes);
+    })
+  : null;
+let resourceTimer: NodeJS.Timeout | null = null;
 server.listen(port, "127.0.0.1", () => {
   log(`JMP Live · ${live ? "LIVE" : "REPLAY"} · ${production ? "production" : "dev"} · http://localhost:${port}`);
   if (poller) {
@@ -175,14 +194,23 @@ server.listen(port, "127.0.0.1", () => {
     log(`Schedule: ${describeSchedule(interval)}`);
     if (logFile) log(`Logging to ${logFile}`);
     for (const r of recorders.values()) log(`Recording to ${r.folder}`);
+    if (monitor) {
+      log(`Resources: a RESOURCES line every ${resourceSeconds}s and a summary on shutdown`);
+      resourceTimer = setInterval(() => log(monitor.line(io.of("/").sockets.size)), resourceSeconds * 1000);
+    }
     void poller.run().catch((e) => {
       log(`${timestamp()} POLLER STOPPED: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
       process.exitCode = 1;
     });
   }
 });
+let stopping = false;
 const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
   if (timer) clearInterval(timer);
+  if (resourceTimer) clearInterval(resourceTimer);
+  if (monitor) log(monitor.summary());
   poller?.stop.abort();
   io.close();
   await vite?.close();

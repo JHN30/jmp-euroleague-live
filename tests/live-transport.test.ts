@@ -106,3 +106,31 @@ test('live mode records observations.csv and changed raw snapshots in the resear
   for(const f of snapshots)JSON.parse(readFileSync(join(folder,'snapshots',f),'utf8'));
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+test('live mode logs RESOURCES lines whose request counts match the fetch log, also in the log file',{timeout:30000},async()=>{
+ const {mkdtempSync,readFileSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const dir=mkdtempSync(join(tmpdir(),'jmp-resources-'));
+ const resource=/^\S+Z RESOURCES rss [\d.]+[kMG]?B heap [\d.]+\/[\d.]+MB cpu [\d.]+% loop p99 \d+ms max \d+ms \| upstream (\d+) req [\d.]+[kMG]?B \| viewers (\d+) \| written log [\d.]+[kMG]?B rec [\d.]+[kMG]?B \((\d+) snapshots\)$/gm;
+ const server=await startServer(['--live','--record-dir',dir,'--games','48','--interval','3','--production','--resource-interval','1'],{env:{MOCK_UPSTREAM_PATTERN:'change,same'}});
+ let file='';
+ try{
+  for(let i=0;i<60&&[...server.output().matchAll(resource)].length<3;i++)await delay(100);
+  file=server.output().match(/^Logging to (.+\.log)$/m)?.[1]??'';
+ }finally{await server.stop();}
+ try{
+  const out=server.output().replace(/\r/g,'');
+  assert.match(out,/^Resources: a RESOURCES line every 1s and a summary on shutdown$/m);
+  const lines=[...out.matchAll(resource)];
+  assert.ok(lines.length>=3,`expected RESOURCES lines, got:\n${out}`);
+  const last=lines.at(-1)!;
+  const fetchesBefore=[...out.slice(0,last.index).matchAll(fetchLine)].length;
+  assert.equal(lines.reduce((sum,l)=>sum+Number(l[1]),0),fetchesBefore,'interval request counts add up to the logged fetches');
+  assert.ok(Number(last[3])>=7,'one baseline snapshot per endpoint at least');
+  const saved=readFileSync(file,'utf8').replace(/\r/g,'');
+  assert.ok([...saved.matchAll(resource)].length>=lines.length-1,'RESOURCES lines are written to the log file');
+ }finally{if(file)rmSync(file,{force:true});rmSync(dir,{recursive:true,force:true});}
+});
+test('replay prints no RESOURCES lines and an invalid --resource-interval stops startup',{timeout:30000},async()=>{
+ const replay=await startServer(['--no-log','--no-record','--production','--resource-interval','1']);
+ try{await delay(1500);assert.doesNotMatch(replay.output(),/RESOURCES/);}finally{await replay.stop();}
+ await assert.rejects(startServer(['--live','--no-log','--no-record','--resource-interval','0']),/--resource-interval must be a whole number of seconds from 1 to 3600/);
+});

@@ -67,6 +67,16 @@ Every upstream request prints one line: UTC timestamp, game, endpoint, HTTP stat
 
 Outcomes: `baseline` (first valid data), `changed` (normalized data differs), `unchanged` (valid, same data), `empty` (200 with no body), `error` (HTTP, network, JSON or schema failure), `blocked` (403/429). Socket connections, transport upgrades, subscriptions (with revision and room size), rejected origins, disconnects with reason, access-restriction stops, and the end of a final game's correction window are logged too.
 
+### Resource usage
+
+Live runs measure their own cost. Every 60 seconds (`--resource-interval <seconds>`, 1 to 3600) a `RESOURCES` line reports memory, CPU over the interval (percent of one core; above 100% means more than one core), event loop delay, upstream requests and bytes in the interval, open viewers, and what this run has written so far:
+
+```text
+2026-10-16T17:01:00.000Z RESOURCES rss 85.2MB heap 31.0/45.6MB cpu 1.8% loop p99 12ms max 30ms | upstream 34 req 412.5kB | viewers 2 | written log 6.1kB rec 220.3kB (12 snapshots)
+```
+
+Stopping the server with Ctrl+C prints a whole-run summary: duration, total requests and bytes, average CPU, peak memory, worst event loop delay, and total log and recording size. Both lines go to the terminal and the log file. Replay mode prints neither.
+
 A game selector appears when multiple games are configured. Socket subscriptions are game-specific; changing games and reconnecting receive a full authoritative state. The command supports up to 12 games. The server listens on `127.0.0.1` and is intended for local use. Port is configurable with `--port 3001`.
 
 ## What is included

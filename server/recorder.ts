@@ -11,10 +11,13 @@ const csv=(value:unknown)=>`"${String(value??'').replaceAll('"','""')}"`;
 export class Recorder {
  previousHash=new Map<Endpoint,string>();lastChangedAt=new Map<Endpoint,number>();
  csvFile:string;snapshotsDir:string;
- constructor(public folder:string){
+ // Bytes and snapshots written by this run, for the RESOURCES log line.
+ bytesWritten=0;snapshots=0;
+ constructor(public folder:string,public onWrite?:(bytes:number,snapshot:boolean)=>void){
   this.snapshotsDir=join(folder,'snapshots');mkdirSync(this.snapshotsDir,{recursive:true});
-  this.csvFile=join(folder,'observations.csv');if(!existsSync(this.csvFile))writeFileSync(this.csvFile,header);
+  this.csvFile=join(folder,'observations.csv');if(!existsSync(this.csvFile)){writeFileSync(this.csvFile,header);this.wrote(header,false);}
  }
+ private wrote(text:string,snapshot:boolean){const bytes=Buffer.byteLength(text);this.bytesWritten+=bytes;if(snapshot)this.snapshots++;this.onWrite?.(bytes,snapshot);}
  record(endpoint:Endpoint,r:FetchResult){
   const name=`live_${endpoint}`;let changed=false,first=false;
   if(r.body!==null){
@@ -22,12 +25,13 @@ export class Recorder {
    first=!this.previousHash.has(endpoint);changed=!first&&this.previousHash.get(endpoint)!==hash;
    if(first||changed){
     this.lastChangedAt.set(endpoint,Date.now());
-    writeFileSync(join(this.snapshotsDir,`${name}-${new Date().toISOString().replace(/[:.]/g,'-')}.json`),r.body);
+    writeFileSync(join(this.snapshotsDir,`${name}-${new Date().toISOString().replace(/[:.]/g,'-')}.json`),r.body);this.wrote(r.body,true);
    }
    this.previousHash.set(endpoint,hash);
   }
   const last=this.lastChangedAt.get(endpoint);
   const sinceChange=last===undefined?'':Math.round((Date.now()-last)/1000);
-  appendFileSync(this.csvFile,[new Date(r.startedAt).toISOString(),name,r.httpStatus,r.durationMs,changed,first,sinceChange,r.bytes,r.age,r.etag,r.cacheControl,r.error].map(csv).join(',')+'\n');
+  const row=[new Date(r.startedAt).toISOString(),name,r.httpStatus,r.durationMs,changed,first,sinceChange,r.bytes,r.age,r.etag,r.cacheControl,r.error].map(csv).join(',')+'\n';
+  appendFileSync(this.csvFile,row);this.wrote(row,false);
  }
 }

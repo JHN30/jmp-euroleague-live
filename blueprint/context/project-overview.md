@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 5e8d80db96bcf5ae70887da26bff15e346ac3178519cbd133c1c8ebb90071d3e -->
+<!-- blueprint:source-hash 2c76473f570acb0ea98a5dd671486617ab9dc67e1deea1ab0360ea9ac2a342cd -->
 
 > A standalone, local live game centre that polls the official EuroLeague live feed from one server and pushes complete game state to a React page, used to prove and polish the approach before it moves into the main JMP EuroLeague project.
 
