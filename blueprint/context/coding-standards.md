@@ -18,7 +18,7 @@
 - Formatted code going forward: multi-line, 2-space indent, semicolons, double quotes,
   trailing commas, about 120 columns, matching `server/index.ts`.
 - `server/live.ts`, `server/state.ts`, `server/adapters.ts`, `server/replay.ts`,
-  `src/main.tsx`, and tests still use a dense one-line style. Reformat a dense file as
+  and most tests still use a dense one-line style. Reformat a dense file as
   part of the feature that substantially changes it; do not reformat untouched files.
 - No formatter is installed. Adding one (for example Prettier) is a separate,
   explicit decision.
@@ -33,7 +33,13 @@
 - `server/replay.ts` - recorded-game playback
 - `server/recorder.ts` - research-monitor CSV and snapshot recording
 - `shared/model.ts` - types and endpoint list shared with the client
-- `src/` - React app (`main.tsx`) and plain CSS (`style.css`)
+- `src/main.tsx` - entry only (mounts `<App/>` in StrictMode, imports `index.css`)
+- `src/App.tsx` - layout, tab state, composition
+- `src/socket.ts` - the Socket.IO client and the `useGameFeed` hook (connection, subscription, snapshots)
+- `src/components/` - one file per view or piece (`Scoreboard`, `OverviewTab`, `SourceHealthTab`, `charts`, `ui`, ...)
+- `src/lib/` - pure helpers (`format.ts`) and shared utility class strings (`styles.ts`)
+- `src/index.css` - Tailwind import, `@theme` tokens, base and component layer
+- `reference/production-index.css` - the production stylesheet, a design reference only (never imported)
 - `tests/` - `*.test.ts` plus `tests/support/` helpers (mock upstream, server spawner,
   browser driver)
 - `data/` - bundled recording fixture
@@ -64,8 +70,10 @@
 
 ## React
 
-- Function components and hooks; the app currently lives in `src/main.tsx`. Split out
-  components or files when a feature makes that file harder to follow.
+- Function components and hooks, one view per file under `src/components/`.
+- Component files export only components so React fast refresh (`@vitejs/plugin-react`)
+  can hot-swap them; put constants and helpers in `src/lib/`.
+- Pure logic goes in `src/lib/` with no socket or DOM imports, so `node:test` can import it.
 - `React.StrictMode` is on: every effect must subscribe and unsubscribe symmetrically
   (socket listeners, DOM listeners, timers).
 - One module-level Socket.IO client. Never reload the page to recover state; resubscribe
@@ -74,11 +82,20 @@
 
 ## Styling
 
-- Today: plain CSS in `src/style.css`, dark theme, class-based.
-- Planned (build-plan item 12): Tailwind v4 through `@tailwindcss/vite`, matching the
-  production app. Until that item ships, keep using `style.css`; do not mix in Tailwind early.
+- Tailwind v4 through `@tailwindcss/vite`, no daisyUI. Follow the production look in
+  `reference/production-index.css`.
+- Use the production token names from `@theme` in `src/index.css` (`bg-base-100`,
+  `border-base-300`, `text-primary`, `text-secondary`, `rounded-box`, `rounded-field`, ...).
+  Home team is `primary` (orange), away team is `secondary` (cyan).
+- Prefer utilities. Add to the `@layer components` block only for pseudo-elements, gradients,
+  `color-mix`, or rules shared across many elements (`app-shell`, `panel`, `eyebrow`,
+  `micro-label`, `tab-strip`, `data-table-sticky`, `viz-svg`).
+- Readable text never below 60% opacity (`text-base-content/60`); 65 for secondary, 70 for body.
+- Mobile first with three layouts: base, `sm` (40rem), `lg` (64rem). Page gutter
+  `p-3 sm:p-5 lg:p-8`, panels `p-4 sm:p-5`. No horizontal page scroll at 390px; wide tables
+  scroll inside their panel with the first column pinned.
 - Inline styles only for data-driven values (for example bar widths).
-- Layout must work at phone width (existing breakpoints at 950px and 650px).
+- Browser tests select elements by `data-testid` or role, never by styling classes.
 
 ## Error Handling
 

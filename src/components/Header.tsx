@@ -1,0 +1,50 @@
+import type { GameState } from "../../shared/model.ts";
+import { focusRing } from "../lib/styles.ts";
+import { Dot } from "./ui.tsx";
+
+export function Header({ connected, received, now }: { connected: boolean; received: number | null; now: number }) {
+  return (
+    <header className="sticky top-0 z-30 border-b border-base-300 bg-base-100/85 backdrop-blur">
+      <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-3 py-3 sm:px-5 lg:px-8">
+        <a className={`flex items-center gap-3 ${focusRing}`} href="/" aria-label="JMP Live home">
+          <span className="grid size-8 -skew-x-6 place-items-center rounded-field bg-primary text-xl font-black text-primary-content">
+            J
+          </span>
+          <b className="text-xl font-black tracking-tight">
+            JMP<span className="ml-1 text-xs font-bold tracking-widest text-primary">LIVE</span>
+          </b>
+          <small className="micro-label hidden border-l border-base-300 pl-3 sm:inline">EuroLeague</small>
+        </a>
+        <div
+          className="flex items-center gap-2 text-right text-xs text-base-content/70"
+          data-testid="connection"
+          title="Time since this browser last received game state from the server"
+        >
+          <Dot tone={connected ? "live" : "warn"} />
+          {connected ? "Connected" : "Reconnecting…"}
+          {connected && received ? ` · updated ${Math.max(0, Math.round((now - received) / 1000))}s ago` : ""}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export function PageHeading({ game }: { game: GameState | null }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <p className="eyebrow">The game, as it happens</p>
+        <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">
+          Live game centre<span className="text-primary">.</span>
+        </h1>
+        <p className="mt-2 text-sm text-base-content/65">Every possession. Every number. One place.</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2 rounded-field border border-primary/30 bg-primary/5 px-3 py-2 text-[0.65rem] font-extrabold uppercase tracking-widest text-primary">
+        {game?.mode === "live" ? "Live feed" : "Recorded replay"}
+        <span className="hidden border-l border-primary/30 pl-2 text-base-content/60 sm:inline">
+          {game?.season ?? "E2026"}
+        </span>
+      </div>
+    </div>
+  );
+}

@@ -19,7 +19,7 @@ Items 1 to 9 shipped before this project adopted the Blueprint workflow.
 - [x] 9. **Test suite** - pipeline, transport, mocked live transport, and headless browser tests
 - [ ] 10. **Resource usage logging** - periodic log line with memory, CPU, and recording/log size so real runs measure cost and storage
 - [ ] 11. **Endpoint data inventory** - document every field and play code from recorded games so later features build on known data and can be tested without waiting for live games
-- [ ] 12. **Frontend foundation** - Tailwind v4 via `@tailwindcss/vite` to match production, `@vitejs/plugin-react` for fast refresh, and `src/main.tsx` split into components, with the current look preserved
+- [x] 12. **Frontend foundation** - Tailwind v4 via `@tailwindcss/vite` to match production, `@vitejs/plugin-react` for fast refresh, and `src/main.tsx` split into components, with the current look preserved
 - [ ] 13. **Play-by-play burst reveal** - reveal several simultaneous new events gradually and highlight them so none are missed
 - [ ] 14. **Readable events** - team on every event, paired substitutions, and clear wording across Overview and Play-by-play
 - [ ] 15. **Key moments and game clock** - key-moments view plus a richer clock and status for timeouts, TV timeouts, period ends, halftime, and final

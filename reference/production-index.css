@@ -1,0 +1,2453 @@
+@import "tailwindcss";
+@plugin "daisyui";
+
+@plugin "daisyui/theme" {
+  name: "dark-euroleague";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: oklch(14% 0.018 250);
+  --color-base-200: oklch(18% 0.02 250);
+  --color-base-300: oklch(24% 0.024 250);
+  --color-base-content: oklch(95% 0.014 90);
+  --color-primary: oklch(70% 0.22 42);
+  --color-primary-content: oklch(18% 0.05 42);
+  --color-secondary: oklch(72% 0.15 210);
+  --color-secondary-content: oklch(18% 0.03 210);
+  --color-accent: oklch(72% 0.16 166);
+  --color-accent-content: oklch(18% 0.04 166);
+  --color-neutral: oklch(22% 0.02 250);
+  --color-neutral-content: oklch(95% 0.014 90);
+  --color-info: oklch(72% 0.16 230);
+  --color-info-content: oklch(18% 0.04 230);
+  --color-success: oklch(68% 0.17 150);
+  --color-success-content: oklch(16% 0.04 150);
+  --color-warning: oklch(80% 0.19 78);
+  --color-warning-content: oklch(20% 0.05 78);
+  --color-error: oklch(66% 0.2 25);
+  --color-error-content: oklch(16% 0.05 25);
+  --color-rank-leader: oklch(84% 0.17 88);
+  --color-rank-leader-content: oklch(22% 0.05 88);
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "light-euroleague";
+  color-scheme: light;
+
+  --color-base-100: oklch(99% 0.006 250);
+  --color-base-200: oklch(96% 0.008 250);
+  --color-base-300: oklch(91% 0.012 250);
+  --color-base-content: oklch(20% 0.02 250);
+  --color-primary: oklch(56% 0.19 42);
+  --color-primary-content: oklch(99% 0.006 250);
+  --color-secondary: oklch(28% 0.032 250);
+  --color-secondary-content: oklch(99% 0.006 250);
+  --color-accent: oklch(58% 0.16 174);
+  --color-accent-content: oklch(99% 0.006 250);
+  --color-neutral: oklch(90% 0.01 250);
+  --color-neutral-content: oklch(20% 0.02 250);
+  --color-info: oklch(52% 0.14 230);
+  --color-info-content: oklch(99% 0.006 250);
+  --color-success: oklch(48% 0.13 150);
+  --color-success-content: oklch(99% 0.006 250);
+  --color-warning: oklch(55% 0.16 78);
+  --color-warning-content: oklch(99% 0.006 250);
+  --color-error: oklch(50% 0.19 25);
+  --color-error-content: oklch(99% 0.006 250);
+  --color-rank-leader: oklch(58% 0.15 85);
+  --color-rank-leader-content: oklch(99% 0.006 250);
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+:root {
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  --weight-display: 900;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  cursor: pointer;
+}
+
+.app-shell {
+  min-height: 100vh;
+  color: var(--color-base-content);
+  background-color: var(--color-base-200);
+  background-image:
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--color-primary) 24%, transparent), transparent 34rem),
+    radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 28rem),
+    linear-gradient(135deg, color-mix(in srgb, var(--color-base-content) 7%, transparent) 1px, transparent 1px);
+  background-size:
+    auto,
+    auto,
+    30px 30px;
+  background-repeat: no-repeat, no-repeat, repeat;
+}
+
+/* Breakpoints: three layouts. Mobile (320 to 639px) is the unprefixed style, tablet starts at
+   Tailwind's sm (40rem) and desktop at lg (64rem). Hand-written media queries are mobile-first
+   min-width queries at those two values; a media query cannot read the theme variable, so the
+   values are kept in step by hand. md is retired and xl stays a desktop-only refinement. */
+
+/* Shared spacing scale. The page gutter (SeasonLayout's main and header) and the full-screen
+   states follow it; each page adopts the panel padding as its mobile layout item lands:
+     Page gutter:  p-3 -> sm:p-5 -> lg:p-8
+     Container:    mx-auto w-full max-w-7xl min-w-0 flex-col gap-6
+     Panel padding: p-4 sm:p-5 (p-3 on compact cards)
+     Grid gaps:    gap-2 (tiles) / gap-3 (cards) / gap-4-5 (within sections)
+                   / gap-6 (between page sections)
+*/
+
+/* Inset well: a Tailwind utility pattern, not a class, used inline wherever
+   a chart or stat block needs to sit inside a recessed frame:
+     rounded-field border border-base-300 bg-base-100/60 p-2 sm:p-3
+*/
+
+/* Freezes a table's first column during horizontal scroll. Only for tables
+   where the identity column (team/opponent name) is already the literal
+   first column - see build-plan 15b-iv's Out of scope for tables where a
+   rank/jersey/index column precedes the name instead. No zebra striping or
+   tinted header exists anywhere in this app today, so the sticky cell just
+   matches the plain panel fill every other cell already has. */
+.data-table-sticky th:first-child,
+.data-table-sticky td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background-color: var(--color-base-100);
+  box-shadow: 1px 0 0 var(--color-base-300);
+}
+.data-table-sticky thead th:first-child {
+  z-index: 2;
+}
+
+/* Opens a new column group in a table (for example the season columns of the advanced box score). The line is a
+   pseudo-element that runs one pixel past the cell on both sides, so it crosses the table's row borders without a gap. */
+.col-group-start {
+  position: relative;
+}
+.col-group-start::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 0;
+  width: 2px;
+  background-color: var(--color-primary);
+  pointer-events: none;
+}
+
+/* The game Box score tables, below sm. The first column (the jersey number and the name) is pinned like the Standings team
+   column: 7.625rem at rest, and the table's scroll box (ScrollingTable) reports how far it was swiped as --collapse, so the
+   column narrows to 2.25rem and the name fades while the headshot takes the jersey number's place (a player without a
+   headshot keeps the number). The position line is left out of the phone view (max-sm:hidden). Stat cells are tight and never
+   wrap a made-attempted line at its hyphen. */
+@media (max-width: 39.999rem) {
+  .box-score-table {
+    --pin-player: calc(7.625rem - var(--collapse, 0) * 5.375rem);
+    --name-fade: calc(1 - var(--collapse, 0) * 1.6);
+    --photo-fade: clamp(0, var(--collapse, 0) * 1.6, 1);
+  }
+  .box-score-table th:first-child,
+  .box-score-table td:first-child {
+    width: var(--pin-player);
+    min-width: var(--pin-player);
+    max-width: var(--pin-player);
+    padding-inline: 0.3125rem;
+    overflow: hidden;
+  }
+  .box-score-table th:not(:first-child),
+  .box-score-table td:not(:first-child) {
+    padding-inline: 0.3125rem;
+    white-space: nowrap;
+  }
+  /* The name keeps the width it has at rest, so it is clipped by the narrowing cell and fades instead of re-wrapping. */
+  .box-score-name {
+    flex: none;
+    width: 5.25rem;
+    opacity: var(--name-fade);
+  }
+  /* The headshot sits over the jersey number's slot and takes its place as the column folds. */
+  .box-score-photo {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 1.5rem;
+    height: 2rem;
+    transform: translateY(-50%);
+    opacity: var(--photo-fade);
+  }
+  .box-score-dorsal {
+    opacity: calc(1 - var(--photo-fade));
+  }
+  .box-score-fade {
+    opacity: var(--name-fade);
+  }
+}
+
+/* The game Rotations five-man units, below sm: each unit is a card. The five names run across the full width, and the six
+   figures sit in a strip under them with their labels above (from data-label). The header row stays for screen readers. */
+@media (max-width: 39.999rem) {
+  .lineup-table,
+  .lineup-table tbody {
+    display: block;
+  }
+  .lineup-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .lineup-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    row-gap: 0.375rem;
+    padding-block: 0.5rem;
+  }
+  .lineup-table tbody tr:not(:last-child) {
+    border-bottom: 1px solid var(--color-base-300);
+  }
+  .lineup-table tbody td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: center;
+  }
+  .lineup-table tbody td:first-child {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .lineup-table tbody td:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.625rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+}
+
+.eyebrow {
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.micro-label {
+  font-size: 0.75rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: color-mix(in srgb, var(--color-base-content) 60%, transparent);
+}
+
+/* Three-step opacity hierarchy: 60 for micro-labels (see .micro-label), 65
+   for secondary text, 70 for body copy. The floor of
+   60 clears 4.5:1 contrast against the panel fill; nothing but decorative
+   marks should go lower. Tailwind ships opacity-60 and opacity-70 directly;
+   use the arbitrary-value opacity-[65%] for the middle tier. .muted (66%,
+   below) predates this scale and keeps its current call sites; reclassifying
+   them into these three tiers is a per-usage decision for later work, not a
+   foundation change.
+*/
+
+.muted {
+  color: color-mix(in srgb, var(--color-base-content) 66%, transparent);
+}
+
+.panel {
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+}
+
+/* theme-aware scrollbars */
+* {
+  scrollbar-color: var(--color-base-300) transparent;
+  scrollbar-width: thin;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-base-300);
+  border-radius: 999px;
+  border: 2px solid var(--color-base-200);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-base-content) 35%, var(--color-base-300));
+}
+
+.panel-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.panel-title {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.panel-link {
+  font-size: 0.8rem;
+  color: var(--color-base-content);
+  opacity: 0.75;
+  text-decoration: none;
+  font-weight: 600;
+}
+.panel-link:hover {
+  opacity: 1;
+  color: var(--color-primary);
+}
+
+/* stat badges/pills - distinct from DaisyUI's own .badge component,
+   which StandingsTable and PlayerPage already use for form/status pills */
+.stat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.stat-badge-positive {
+  background: color-mix(in srgb, var(--color-success) 18%, transparent);
+  color: var(--color-success);
+}
+.stat-badge-negative {
+  background: color-mix(in srgb, var(--color-error) 18%, transparent);
+  color: var(--color-error);
+}
+.stat-badge-neutral {
+  background: color-mix(in srgb, var(--color-warning) 18%, transparent);
+  color: var(--color-warning);
+}
+.highlight-leader {
+  color: var(--color-rank-leader);
+}
+
+/* rank marker (standings, leaderboards) */
+.rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: var(--color-base-300);
+  color: var(--color-base-content);
+  opacity: 0.85;
+}
+.rank.rank-1 {
+  background: color-mix(in srgb, var(--color-rank-leader) 22%, transparent);
+  color: var(--color-rank-leader);
+  opacity: 1;
+}
+
+/* W/L form pill track */
+.form-track {
+  display: inline-flex;
+  gap: 0.2rem;
+}
+.form-pill {
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 0.3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+.form-pill.w {
+  background: color-mix(in srgb, var(--color-success) 18%, transparent);
+  color: var(--color-success);
+}
+.form-pill.l {
+  background: color-mix(in srgb, var(--color-error) 18%, transparent);
+  color: var(--color-error);
+}
+
+/* standings tier group headers */
+.tier-row td {
+  background: color-mix(in srgb, var(--color-base-200) 60%, transparent);
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  padding: 0.45rem 0.7rem;
+}
+.tier-row-postseason td {
+  color: var(--color-success);
+}
+.tier-row-playin td {
+  color: var(--color-warning);
+}
+.tier-row-out td {
+  color: var(--color-base-content);
+  opacity: 0.6;
+}
+
+/* Standings tables (the Overview table and the breakdown tables). Below xl they are wider than the screen, so the rank and
+   the team stay pinned on the left while the stats scroll behind them. Both pinned columns have an explicit width
+   (--pin-rank, --pin-team) so the team column can pin right after the rank. Below sm the scroll wrapper reports how far the
+   table has been swiped as --collapse (0 to 1) and the team column follows it: it narrows with the finger and the name
+   fades out, leaving the crest, so the stats get the room. The Q badge sits over the rank circle's corner below sm instead
+   of taking width. `.pinned-table` is what both kinds share; `.standings-table` adds the Overview table's own cell sizes. */
+.pinned-table {
+  --pin-rank: 2.25rem;
+  /* 5rem with the club's TV code, 2.25rem with the crest alone (a difference of 2.75rem). */
+  --pin-team: calc(5rem - var(--collapse, 0) * 2.75rem);
+  --name-fade: calc(1 - var(--collapse, 0) * 1.6);
+}
+.pinned-table thead th:nth-child(-n + 2),
+.pinned-table tbody tr:not(.tier-row) td:nth-child(-n + 2) {
+  position: sticky;
+  z-index: 1;
+  background-color: var(--color-base-100);
+}
+.pinned-table thead th:first-child,
+.pinned-table tbody tr:not(.tier-row) td:first-child {
+  left: 0;
+  z-index: 2;
+  width: var(--pin-rank);
+  min-width: var(--pin-rank);
+  max-width: var(--pin-rank);
+  padding-inline: 0.25rem;
+}
+.pinned-table thead th:nth-child(2),
+.pinned-table tbody tr:not(.tier-row) td:nth-child(2) {
+  left: var(--pin-rank);
+  width: var(--pin-team);
+  min-width: var(--pin-team);
+  max-width: var(--pin-team);
+  padding-inline: 0.3125rem;
+  overflow: hidden;
+  box-shadow: 1px 0 0 var(--color-base-300);
+}
+.pinned-table tbody tr:not(.tier-row) td:nth-child(2) a {
+  gap: 0.375rem;
+}
+.pinned-table tbody tr:not(.tier-row) td:nth-child(2) a img {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+/* The code keeps the width it has at rest, so it is clipped by the narrowing cell and fades instead of re-wrapping. */
+.pinned-table tbody tr:not(.tier-row) td:nth-child(2) a span {
+  flex: none;
+  width: 2.625rem;
+  opacity: var(--name-fade);
+}
+.pinned-table thead th:nth-child(2) {
+  color: color-mix(in srgb, currentColor max(0%, calc(var(--name-fade) * 100%)), transparent);
+}
+.pinned-table .position-cell {
+  position: relative;
+}
+.pinned-table .position-cell .badge {
+  position: absolute;
+  top: -0.3rem;
+  right: -0.35rem;
+  height: 0.8rem;
+  padding-inline: 0.2rem;
+  font-size: 0.55rem;
+}
+.pinned-table .rank {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+/* The Overview table: tight stat cells and slightly smaller numbers on a phone, so four stats fit at rest. */
+.standings-table thead th,
+.standings-table tbody tr:not(.tier-row) td {
+  padding-inline: 0.25rem;
+}
+.standings-table thead th:nth-child(n + 3),
+.standings-table tbody tr:not(.tier-row) td:nth-child(n + 3) {
+  font-size: 0.75rem;
+}
+/* The first stat column (wins, as GP is hidden here) keeps a little air next to the pinned edge. */
+.standings-table thead th:nth-child(4),
+.standings-table tbody tr:not(.tier-row) td:nth-child(4) {
+  padding-left: 0.625rem;
+}
+/* A tier heading's label stays in view while the table is scrolled sideways. */
+.tier-row td span {
+  position: sticky;
+  left: 0.7rem;
+  display: inline-block;
+}
+@media (min-width: 40rem) {
+  .pinned-table {
+    --pin-rank: 5.5rem;
+    --pin-team: 18rem;
+    /* No collapse from sm: the collapsed table would be narrower than its box, stop scrolling, and the column would jump. */
+    --name-fade: 1;
+  }
+  .pinned-table tbody tr:not(.tier-row) td:nth-child(2) a span {
+    flex: 0 1 auto;
+    width: auto;
+  }
+  .pinned-table thead th:nth-child(-n + 2),
+  .pinned-table tbody tr:not(.tier-row) td:nth-child(-n + 2) {
+    padding-inline: 0.6rem;
+  }
+  .pinned-table tbody tr:not(.tier-row) td:nth-child(2) a {
+    gap: 0.5rem;
+  }
+  .pinned-table tbody tr:not(.tier-row) td:nth-child(2) a img {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .pinned-table .position-cell .badge {
+    position: revert-layer;
+    top: revert-layer;
+    right: revert-layer;
+    height: revert-layer;
+    padding-inline: revert-layer;
+    font-size: revert-layer;
+  }
+  .standings-table thead th:nth-child(n + 3),
+  .standings-table tbody tr:not(.tier-row) td:nth-child(n + 3) {
+    font-size: 0.875rem;
+  }
+  .standings-table thead th,
+  .standings-table tbody tr:not(.tier-row) td,
+  .standings-table thead th:nth-child(-n + 2),
+  .standings-table tbody tr:not(.tier-row) td:nth-child(-n + 2) {
+    padding-inline: 1rem;
+  }
+}
+/* From xl the tables fit their box and nothing is pinned. A table that is still wider than its box at xl (the Advanced
+   Splits view, 1,284px wide) keeps its pinning until it fits, from 86rem. */
+@media (min-width: 80rem) {
+  .pinned-table:not(.pin-wide) thead th:nth-child(-n + 2),
+  .pinned-table:not(.pin-wide) tbody tr:not(.tier-row) td:nth-child(-n + 2) {
+    position: static;
+    z-index: auto;
+    background-color: transparent;
+    box-shadow: none;
+  }
+  .pinned-table:not(.pin-wide) thead th:first-child,
+  .pinned-table:not(.pin-wide) tbody tr:not(.tier-row) td:first-child,
+  .pinned-table:not(.pin-wide) thead th:nth-child(2),
+  .pinned-table:not(.pin-wide) tbody tr:not(.tier-row) td:nth-child(2) {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    overflow: visible;
+  }
+}
+@media (min-width: 86rem) {
+  .pinned-table.pin-wide thead th:nth-child(-n + 2),
+  .pinned-table.pin-wide tbody tr:not(.tier-row) td:nth-child(-n + 2) {
+    position: static;
+    z-index: auto;
+    background-color: transparent;
+    box-shadow: none;
+  }
+  .pinned-table.pin-wide thead th:first-child,
+  .pinned-table.pin-wide tbody tr:not(.tier-row) td:first-child,
+  .pinned-table.pin-wide thead th:nth-child(2),
+  .pinned-table.pin-wide tbody tr:not(.tier-row) td:nth-child(2) {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    overflow: visible;
+  }
+}
+
+/* The Race tab's snapshot table: tight cells where it sits in a narrow box (a phone, and the side column from lg), with the
+   short club names the markup swaps in at the same widths. */
+@media (max-width: 39.999rem), (min-width: 64rem) {
+  .race-table th,
+  .race-table td {
+    padding-inline: 0.375rem;
+  }
+}
+
+/* Beside the chart (lg), the table's head is a fixed 57px (border, padding, a 20px title, a 28px header row; TABLE_HEAD in
+   raceSizing.js) and each row is the chart's row height, so rows sit level with the chart's lanes. */
+@media (min-width: 64rem) {
+  .race-table-title {
+    height: 1.25rem;
+    padding-bottom: 0;
+    overflow: hidden;
+    line-height: 1.25rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .race-table th,
+  .race-table td {
+    padding-block: 0;
+  }
+  .race-table thead tr {
+    height: 1.75rem;
+  }
+  .race-table tbody tr {
+    height: var(--race-row);
+  }
+}
+
+/* The Race tab's playback bar stays under the nav while the race plays. On a screen under 30rem tall it would cover too much
+   of the chart, so it scrolls with the page there (the top still tells raceSizing.js how tall the nav is). */
+.race-bar {
+  top: var(--app-nav-height);
+  z-index: 20;
+  padding: 0.5rem 0.75rem;
+  background: color-mix(in srgb, var(--color-base-200) 92%, transparent);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+}
+@media (min-height: 30rem) {
+  .race-bar {
+    position: sticky;
+  }
+}
+
+/* The Race chart's hint to turn the phone: only on a phone held upright. */
+.race-hint {
+  display: none;
+}
+@media (max-width: 39.999rem) and (orientation: portrait) {
+  .race-hint {
+    display: block;
+  }
+}
+
+.skip-link {
+  position: fixed;
+  top: -3rem;
+  left: 0.5rem;
+  z-index: 50;
+  padding: 0.5rem 1rem;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+  font-weight: 700;
+  border-radius: var(--radius-field);
+  transition: top 120ms ease;
+}
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+@media (pointer: coarse) {
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* The header's exact height: the mobile bar alone (menu opens over the page), or the bar plus the tab row. */
+:root {
+  --app-nav-height: 3rem;
+}
+@media (min-width: 40rem) {
+  :root {
+    --app-nav-height: 5.5rem;
+  }
+}
+
+/* Above every page element (page content uses z-index up to 20); the skip link (50) and the header tips (60) stay above it. */
+.app-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  height: var(--app-nav-height);
+  background: color-mix(in srgb, var(--color-base-200) 92%, transparent);
+  border-bottom: 1px solid var(--color-base-300);
+}
+
+/* The phone menu on a screen under 37rem (592px) tall: ten rows and the season footer give a few pixels, so the menu fits without
+   scrolling. On a taller screen the rows keep their 44px; the footer's controls keep 44px everywhere. */
+@media (max-height: 37rem) {
+  .site-menu-row {
+    min-height: 2.625rem;
+  }
+  .site-menu-footer {
+    padding-block: 0.5rem;
+  }
+  .site-menu-footer .eyebrow {
+    margin-bottom: 0.25rem;
+  }
+}
+
+/* A tab panel scrolled into view lands below the sticky nav, not under it. */
+.tab-panel {
+  scroll-margin-top: calc(var(--app-nav-height) + 1rem);
+}
+
+.brand-mark {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 0.4rem;
+  object-fit: contain;
+  flex: none;
+}
+
+/* Match cards - denser fixtures presentation (dashboard) */
+.games-list-box {
+  container-type: inline-size;
+}
+.games-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+/* Wide enough for two columns: the five newest results on the left, the next five on the right.
+   Below sm only five show (the rest wait behind a button), so the list stays one column there. */
+@media (min-width: 40rem) {
+  @container (min-width: 34rem) {
+    .games-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(5, auto);
+      grid-auto-flow: column;
+    }
+  }
+}
+/* Below sm the upcoming games are a swipe row that bleeds out to the panel edge (the panel pads
+   1rem there), so the neighbouring cards peek out to the border. The scroll padding keeps the
+   first and last card on the panel's content edge, in line with the heading; the cards in between
+   rest centred, and each swipe locks one card in. */
+.games-row {
+  display: flex;
+  gap: 0.6rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  margin-inline: -1rem;
+  padding: 0.25rem 1rem;
+  scroll-padding-inline: 1rem;
+}
+.games-row > .match-card {
+  flex: 0 0 85%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+@media (min-width: 40rem) {
+  .games-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    overflow-x: visible;
+    scroll-snap-type: none;
+    margin-inline: 0;
+    padding: 0.25rem 0;
+    scroll-padding-inline: 0;
+  }
+  .games-row > .match-card {
+    flex: none;
+    scroll-snap-align: none;
+    scroll-snap-stop: normal;
+  }
+}
+.games-row:focus-visible,
+.leaders-row:focus-visible,
+.season-leaders-grid:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.match-card {
+  display: block;
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  padding: 0.6rem 0.7rem;
+  text-decoration: none;
+  color: inherit;
+}
+/* Results past the fifth wait behind a "Show more" button below sm. */
+.match-card-extra {
+  display: none;
+}
+@media (min-width: 40rem) {
+  .match-card {
+    padding: 0.7rem 0.85rem;
+  }
+  .match-card-extra {
+    display: block;
+  }
+}
+.match-card:hover {
+  border-color: var(--color-primary);
+}
+.match-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+.game-teams {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.game-team {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.game-team .record {
+  font-size: 0.68rem;
+  opacity: 0.7;
+  font-weight: 600;
+}
+.game-team .score {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-display);
+  font-size: 0.95rem;
+}
+.game-team.win .score {
+  color: var(--color-primary);
+}
+.status-chip {
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
+.status-chip.final {
+  background: var(--color-base-300);
+}
+.status-chip.upcoming {
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  color: var(--color-primary);
+}
+
+/* Games page - round strip and two-up game cards */
+.round-strip {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.round-strip::-webkit-scrollbar {
+  display: none;
+}
+.round-strip .tab {
+  position: relative;
+  isolation: isolate;
+}
+.round-indicator {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-field);
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+.round-strip .tab-active {
+  color: var(--color-primary);
+}
+.fixture-box {
+  container-type: inline-size;
+}
+.fixture-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+@container (min-width: 40rem) {
+  .fixture-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.fixture-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem;
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  text-decoration: none;
+  color: inherit;
+}
+.fixture-card:hover {
+  border-color: var(--color-primary);
+}
+.fixture-card-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+}
+.fixture-team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.fixture-team.win .fixture-team-name {
+  font-weight: 800;
+}
+.fixture-crest {
+  width: 2.75rem;
+  height: 2.75rem;
+  object-fit: contain;
+  flex: none;
+}
+.fixture-team-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.fixture-team-record {
+  font-size: 0.72rem;
+  opacity: 0.65;
+}
+.fixture-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+.fixture-date {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+.fixture-time {
+  font-size: 1.6rem;
+  line-height: 1;
+  font-weight: var(--weight-display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.score-pill {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.35rem;
+  font-weight: var(--weight-display);
+  line-height: 1;
+}
+.score-pill > span {
+  min-width: 2.75rem;
+  padding: 0.5rem 0.6rem;
+  text-align: center;
+}
+.score-pill > span.win {
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+}
+.fixture-cta {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.fixture-card:hover .fixture-cta {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+/* Below sm the round tabs, the cards and their parts are compact, so more of a round fits a phone screen. The date under a
+   score may wrap, so it does not set the width of the centre column and leave the club names too little room. */
+@media (max-width: 39.999rem) {
+  .round-strip .tab {
+    padding-inline: 0.5rem;
+    font-size: 0.8125rem;
+  }
+  .fixture-card {
+    gap: 0.4rem;
+    padding: 0.65rem;
+  }
+  .fixture-card-body {
+    gap: 0.4rem;
+  }
+  .fixture-team {
+    gap: 0.1rem;
+    font-size: 0.74rem;
+  }
+  .fixture-crest {
+    width: 2rem;
+    height: 2rem;
+  }
+  .fixture-team-record {
+    font-size: 0.7rem;
+  }
+  .fixture-center {
+    gap: 0.2rem;
+  }
+  .fixture-date {
+    max-width: 5rem;
+    font-size: 0.7rem;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+  }
+  .fixture-time {
+    font-size: 1.25rem;
+  }
+  .score-pill {
+    font-size: 1.05rem;
+  }
+  .score-pill > span {
+    min-width: 2rem;
+    padding: 0.35rem 0.4rem;
+  }
+  .fixture-cta {
+    padding: 0.15rem 0.5rem;
+    font-size: 0.72rem;
+  }
+}
+
+/* Per-stat leader cards (dashboard) */
+/* Same swipe row below sm; two columns from sm; the sideways-scrolling row from lg. The Season overview's
+   leaders grid shares everything but the lg row: it stays two columns, and goes to three from xl. */
+.leaders-row,
+.season-leaders-grid {
+  display: flex;
+  flex-direction: row;
+  gap: 0.75rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  margin-inline: -1rem;
+  padding: 0.25rem 1rem;
+  scroll-padding-inline: 1rem;
+}
+.leaders-row .kpi-chip,
+.season-leaders-grid .kpi-chip {
+  flex: 0 0 85%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+@media (min-width: 40rem) {
+  .leaders-row,
+  .season-leaders-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    overflow-x: visible;
+    scroll-snap-type: none;
+    margin-inline: 0;
+    padding: 0.25rem 0;
+    scroll-padding-inline: 0;
+  }
+  .leaders-row .kpi-chip,
+  .season-leaders-grid .kpi-chip {
+    scroll-snap-align: none;
+    scroll-snap-stop: normal;
+  }
+}
+@media (min-width: 64rem) {
+  .leaders-row {
+    display: flex;
+    overflow-x: auto;
+  }
+  .leaders-row .kpi-chip {
+    flex: 1 1 0;
+    min-width: 15rem;
+  }
+}
+@media (min-width: 40rem) {
+  .season-leaders-grid {
+    padding-block: 0;
+  }
+}
+@media (min-width: 80rem) {
+  .season-leaders-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* League leader recent-form trend (dashboard) */
+.leader-trend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.leader-trend-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+.leader-trend-stat {
+  flex: none;
+  text-align: left;
+}
+.leader-trend-stat .value {
+  font-size: 1.4rem;
+  font-weight: var(--weight-display);
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  display: block;
+}
+.leader-trend-stat .label {
+  font-size: 0.64rem;
+  opacity: 0.7;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 0.3rem;
+  display: block;
+}
+.leader-trend-caption {
+  font-size: 0.78rem;
+  color: var(--color-base-content);
+  opacity: 0.7;
+  line-height: 1.4;
+}
+.leader-trend svg {
+  min-width: 0;
+  height: auto;
+  width: 100%;
+}
+.chart-well {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  background: color-mix(in srgb, var(--color-base-100) 60%, transparent);
+  padding: 0.5rem;
+}
+.leader-trend-baseline {
+  stroke: currentColor;
+  opacity: 0.3;
+  stroke-width: 1;
+}
+.leader-trend-average {
+  stroke: var(--color-primary);
+  opacity: 0.8;
+  stroke-width: 1.25;
+  stroke-dasharray: 5 4;
+}
+/* The scale (left), the opponents (below) and the average label sit over the stretched SVG as HTML text, so they are not distorted. */
+.leader-trend-plot {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  column-gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+}
+.trend-yaxis {
+  position: relative;
+  flex: none;
+  width: 1.75rem;
+  margin-block: 0.5rem;
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  opacity: 0.7;
+  text-align: right;
+}
+.trend-yaxis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+.chart-well {
+  position: relative;
+}
+.trend-overlay {
+  position: absolute;
+  inset: 0.5rem;
+  pointer-events: none;
+}
+.trend-average-label {
+  position: absolute;
+  right: 0;
+  transform: translateY(-115%);
+  padding-inline: 0.25rem;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--color-base-100) 80%, transparent);
+  color: var(--color-primary);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.trend-average-label.is-below {
+  transform: translateY(15%);
+}
+.trend-xaxis {
+  position: relative;
+  grid-column: 2;
+  height: 1rem;
+  margin: 0.2rem 0.5rem 0;
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.7;
+}
+.trend-xaxis span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.leader-trend-area {
+  fill: color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+.leader-trend-line {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.leader-trend-point {
+  fill: var(--color-primary);
+  stroke: var(--color-base-100);
+  stroke-width: 1.5;
+}
+@media (min-width: 40rem) {
+  .leader-trend-row {
+    flex-direction: row;
+    align-items: center;
+    gap: 1.5rem;
+  }
+  .leader-trend-stat {
+    text-align: right;
+  }
+}
+
+/* KPI strip - compact number-forward summary chips (dashboard) */
+.kpi-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(9rem, 1fr);
+  gap: 1rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+/* Home's four photo cards sit two by two until there is room for four across (xl). */
+.kpi-strip.kpi-strip-4 {
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow-x: visible;
+  padding-bottom: 0;
+}
+/* Standings' five cards sit two by two until there is room for five across (xl): their names break up to about 1024px.
+   This rule must stay before the lg media rule below, which it overrides. */
+.kpi-strip.kpi-strip-5 {
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow-x: visible;
+  padding-bottom: 0;
+}
+.kpi-strip-5 > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+/* Head-to-head's four plain cards sit two by two until there is room for four across (lg); the chips are compact below sm. */
+.kpi-strip.kpi-strip-quad {
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow-x: visible;
+  padding-bottom: 0;
+}
+.kpi-strip-quad .kpi-chip {
+  padding: 0.9rem 0.85rem;
+}
+.kpi-strip-quad .kpi-chip .value {
+  line-height: 1.1;
+  overflow-wrap: break-word;
+}
+@media (min-width: 40rem) {
+  .kpi-strip-quad .kpi-chip {
+    padding: 0.9rem 1.1rem;
+  }
+}
+@media (min-width: 64rem) {
+  .kpi-strip.kpi-strip-quad {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 64rem) {
+  .kpi-strip:not(.kpi-strip-4):not(.kpi-strip-5):not(.kpi-strip-quad) {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: repeat(5, 1fr);
+    overflow-x: visible;
+    padding-bottom: 0;
+  }
+}
+@media (min-width: 80rem) {
+  .kpi-strip.kpi-strip-4 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .kpi-strip.kpi-strip-5 {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .kpi-strip-5 > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+.kpi-chip {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box);
+  padding: 0.9rem 1.1rem;
+  overflow: hidden;
+}
+.kpi-chip-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kpi-chip-image {
+  height: 5.5rem;
+  width: auto;
+  max-width: 6rem;
+  flex: none;
+  align-self: flex-end;
+  object-fit: contain;
+  object-position: bottom;
+  margin: -0.9rem -0.4rem -0.9rem 0;
+}
+.kpi-chip .value {
+  font-size: 1.4rem;
+  font-weight: var(--weight-display);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-base-content);
+  line-height: 1;
+  display: block;
+}
+.kpi-chip .value.tone-positive {
+  color: var(--color-success);
+}
+.kpi-chip .value.tone-negative {
+  color: var(--color-error);
+}
+.kpi-chip .label {
+  font-size: 0.64rem;
+  color: var(--color-base-content);
+  opacity: 0.7;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 0.4rem;
+  display: block;
+  white-space: normal;
+}
+.kpi-chip .label:first-child {
+  margin-top: 0;
+}
+.kpi-chip .name {
+  font-size: 0.85rem;
+  color: var(--color-base-content);
+  font-weight: 700;
+  margin-top: 0.2rem;
+  display: block;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.kpi-chip .name + .value {
+  margin-top: 0.3rem;
+}
+.kpi-chip .club {
+  font-size: 0.72rem;
+  color: var(--color-base-content);
+  opacity: 0.65;
+  font-weight: 500;
+  margin-top: 0.1rem;
+  display: block;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.kpi-chip-link {
+  text-decoration: none;
+  color: inherit;
+}
+.kpi-chip-link:hover {
+  border-color: var(--color-primary);
+}
+
+/* Home's photo KPI cards (KPI strip and stat-leader row), and Season
+   Overview's leader grid/hero, read taller than the standard strip
+   elsewhere. */
+.team-leaders-grid .kpi-chip {
+  padding: 1.5rem 1.35rem;
+}
+/* Below sm the four cards are one swipe row, like Home's leader cards: about 85% card width, snapping, bleeding to the screen's edges
+   past the page gutter (0.75rem). */
+@media (max-width: 39.999rem) {
+  .team-leaders-grid {
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    margin-inline: -0.75rem;
+    padding: 0.25rem 0.75rem;
+    scroll-padding-inline: 0.75rem;
+  }
+  .team-leaders-grid .kpi-chip {
+    flex: 0 0 85%;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+  }
+}
+.team-leaders-grid .kpi-chip-image {
+  height: 8.5rem;
+  max-width: 8rem;
+  margin: -1.5rem -0.75rem -1.5rem 0;
+}
+.team-leaders-grid .kpi-chip .name {
+  font-size: 1rem;
+}
+.team-leaders-grid .kpi-chip .value {
+  font-size: 1.7rem;
+}
+
+/* Home's four KPI cards and the Season overview's two hero cards: compact and stacked below sm (crest on top, cards about 140px wide so club
+   names wrap by whole words), the tall photo card from sm up. */
+.kpi-strip-4 .kpi-chip,
+.season-hero-kpis .kpi-chip {
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.9rem 0.85rem;
+}
+.kpi-strip-4 .kpi-chip-image,
+.season-hero-kpis .kpi-chip-image {
+  height: 3rem;
+  max-width: 3rem;
+  align-self: flex-start;
+  margin: 0;
+}
+@media (min-width: 40rem) {
+  .kpi-strip-4 .kpi-chip,
+  .season-hero-kpis .kpi-chip {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1.5rem 1.35rem;
+  }
+  .kpi-strip-4 .kpi-chip-image,
+  .season-hero-kpis .kpi-chip-image {
+    height: 8.5rem;
+    max-width: 8rem;
+    align-self: flex-end;
+    margin: -1.5rem -0.75rem -1.5rem 0;
+  }
+  .kpi-strip-4 .kpi-chip .name,
+  .season-hero-kpis .kpi-chip .name {
+    font-size: 1rem;
+  }
+  .kpi-strip-4 .kpi-chip .value,
+  .season-hero-kpis .kpi-chip .value {
+    font-size: 1.7rem;
+  }
+}
+
+/* Standings' KPI cards: compact and stacked below sm (crest on top); from sm the standard small card (crest beside the text),
+   which is what the plain .kpi-chip rules already give. */
+.kpi-strip-5 .kpi-chip {
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.9rem 0.85rem;
+}
+.kpi-strip-5 .kpi-chip-image {
+  height: 3rem;
+  max-width: 3rem;
+  align-self: flex-start;
+  margin: 0;
+}
+@media (min-width: 40rem) {
+  .kpi-strip-5 .kpi-chip {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.9rem 1.1rem;
+  }
+  .kpi-strip-5 .kpi-chip-image {
+    height: 5.5rem;
+    max-width: 6rem;
+    align-self: flex-end;
+    margin: -0.9rem -0.4rem -0.9rem 0;
+  }
+}
+
+/* Home's leader cards: a smaller photo below sm so the player name fits beside it, the tall card from sm up. */
+.leaders-row .kpi-chip,
+.season-leaders-grid .kpi-chip {
+  padding: 1rem;
+}
+.leaders-row .kpi-chip-image,
+.season-leaders-grid .kpi-chip-image {
+  height: 6rem;
+  max-width: 5.5rem;
+  margin: -1rem -0.5rem -1rem 0;
+}
+@media (min-width: 40rem) {
+  .leaders-row .kpi-chip,
+  .season-leaders-grid .kpi-chip {
+    padding: 1.5rem 1.35rem;
+  }
+  .leaders-row .kpi-chip-image,
+  .season-leaders-grid .kpi-chip-image {
+    height: 8.5rem;
+    max-width: 8rem;
+    margin: -1.5rem -0.75rem -1.5rem 0;
+  }
+  .leaders-row .kpi-chip .name,
+  .season-leaders-grid .kpi-chip .name {
+    font-size: 1rem;
+  }
+  .leaders-row .kpi-chip .value,
+  .season-leaders-grid .kpi-chip .value {
+    font-size: 1.7rem;
+  }
+}
+
+/* Tab strips come in three weights: the page's main navigation (1), the filter under it (2), the detail strips inside a
+   section (3). The chosen tab carries an orange underline that grows in. The round strip draws its own highlight. */
+.tabs[class*="tab-level-"]:not(.round-strip *) {
+  margin-inline-start: calc(0.5rem - var(--tab-pad));
+}
+.tabs[class*="tab-level-"]:not(.round-strip *) .tab {
+  position: relative;
+  padding-inline: var(--tab-pad, 0.75rem);
+  font-size: var(--tab-text, 0.875rem);
+  transition: color 0.2s ease;
+}
+.tabs[class*="tab-level-"]:not(.round-strip *) .tab::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--tab-pad, 0.75rem);
+  bottom: 0;
+  height: var(--tab-line, 2px);
+  border-radius: 2px;
+  background: var(--color-primary);
+  transform: scaleX(0);
+  transition: transform 0.25s ease;
+}
+.tabs[class*="tab-level-"]:not(.round-strip *) .tab[aria-selected="true"]::after {
+  transform: scaleX(1);
+}
+.tabs[class*="tab-level-"]:not(.round-strip *) .tab:hover {
+  color: var(--color-base-content);
+}
+.tab-level-1 {
+  --tab-text: 1rem;
+  --tab-pad: 0.9rem;
+  --tab-line: 2px;
+  --tab-height: 2.75rem;
+}
+.tab-level-2 {
+  --tab-text: 0.8rem;
+  --tab-pad: 0.7rem;
+  --tab-line: 1px;
+  --tab-height: 2rem;
+}
+.tab-level-3 {
+  --tab-text: 0.8rem;
+  --tab-pad: 0.75rem;
+  --tab-line: 2px;
+  --tab-height: 2rem;
+}
+/* A strip with more tabs than a narrow screen holds (the game page's seven) stays one row below lg and scrolls on its own;
+   the scroll bar is hidden, the next tab peeking out at the edge is the hint. Below sm the tabs are a little smaller. */
+@media (max-width: 63.999rem) {
+  .tabs-scroll {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .tabs-scroll .tab {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 39.999rem) {
+  .tabs-scroll {
+    --tab-text: 0.875rem;
+    --tab-pad: 0.75rem;
+  }
+}
+
+/* the quarter playback buttons: on a phone they share one row, with less padding and no minimum width */
+@media (max-width: 39.999rem) {
+  .playback-row {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+  }
+  .playback-row > .btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 0.375rem;
+    white-space: nowrap;
+  }
+}
+
+/* stat chip - the statistic picker on a Leaders board; the lowest rung under the tab strips, filled so the choice stands out */
+.stat-chip {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.stat-chip:hover {
+  border-color: var(--color-primary);
+}
+.stat-chip[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--color-primary) 40%, transparent);
+}
+
+/* in-row stat bar visualization (statistics leaderboards) */
+.stat-bar-cell {
+  position: relative;
+  min-width: 5.5rem;
+  /* the bar and the number stack inside the cell only, so a scrolled cell never paints over a pinned column */
+  isolation: isolate;
+}
+.stat-bar-cell .bar {
+  position: absolute;
+  left: 0.3rem;
+  right: 0.3rem;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 65%;
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  border-radius: 0.25rem;
+  z-index: 0;
+}
+.stat-bar-cell .bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  background: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  border-radius: 0.25rem;
+}
+.stat-bar-cell .num-val {
+  position: relative;
+  z-index: 1;
+}
+/* a cell that shows only its number on a phone (the game log): no bar, no minimum width */
+@media (max-width: 39.999rem) {
+  .stat-bar-cell-numbers {
+    min-width: 0;
+  }
+  .stat-bar-cell-numbers .bar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell,
+  .panel {
+    transition:
+      background-color 180ms ease,
+      color 180ms ease,
+      border-color 180ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .loading {
+    animation-duration: revert !important;
+    animation-iteration-count: revert !important;
+  }
+}
+
+/* Standings breakdown visuals (streaks and form, winning margins, ahead/behind).
+   Outcome colours come from the theme's success and error tokens in four strengths (1 = narrow, 4 = blowout);
+   the checkpoint states (leading, tied, trailing) deliberately avoid green and red, which mean won and lost. */
+.breakdown-vis {
+  --win-1: color-mix(in srgb, var(--color-success) 38%, var(--color-base-100));
+  --win-2: color-mix(in srgb, var(--color-success) 58%, var(--color-base-100));
+  --win-3: color-mix(in srgb, var(--color-success) 78%, var(--color-base-100));
+  --win-4: var(--color-success);
+  --loss-1: color-mix(in srgb, var(--color-error) 38%, var(--color-base-100));
+  --loss-2: color-mix(in srgb, var(--color-error) 58%, var(--color-base-100));
+  --loss-3: color-mix(in srgb, var(--color-error) 78%, var(--color-base-100));
+  --loss-4: var(--color-error);
+  --state-lead: var(--color-accent);
+  --state-tied: color-mix(in srgb, var(--color-base-content) 30%, var(--color-base-100));
+  --state-trail: var(--color-warning);
+}
+
+.breakdown-table th,
+.breakdown-table td {
+  padding-inline: 0.6rem;
+}
+.breakdown-table .col-group-start {
+  border-left: 1px solid var(--color-base-300);
+}
+
+/* A short header may wrap to two lines instead of setting the column width ("Biggest" over "win"). */
+.breakdown-table .wrap-head {
+  white-space: normal;
+  line-height: 1.15;
+}
+.breakdown-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+.legend-swatch {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 3px;
+  margin-right: 0.3rem;
+  vertical-align: -1px;
+}
+
+/* record bar: "19-3" with a bar whose green share is the win percentage */
+.record-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 4.3rem;
+}
+.record-bar-num {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.record-bar-track {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--loss-2);
+  overflow: hidden;
+}
+.record-bar-track i {
+  display: block;
+  height: 100%;
+  background: var(--win-4);
+}
+
+/* results ribbon: one bar per game, oldest on the left */
+.results-ribbon {
+  display: flex;
+  gap: 1px;
+  width: 11.5rem;
+}
+.ribbon-dot {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 16px;
+  border-radius: 2px;
+}
+/* Below sm the bars share a fixed width, so a whole season fits on the screen next to the pinned columns. */
+.margin-strip,
+.home-away-link {
+  max-width: 11.5rem;
+  height: auto;
+}
+@media (min-width: 40rem) {
+  .results-ribbon {
+    width: auto;
+    min-width: 12rem;
+  }
+  .ribbon-dot {
+    flex: none;
+    width: 6px;
+  }
+  .margin-strip,
+  .home-away-link {
+    max-width: none;
+  }
+}
+.ribbon-dot.is-win {
+  background: var(--win-4);
+}
+.ribbon-dot.is-loss {
+  background: var(--loss-4);
+}
+
+/* checkpoint share bar: how often the team led, was tied, or trailed */
+.state-bar {
+  display: flex;
+  height: 10px;
+  min-width: 8.5rem;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.state-bar i {
+  display: block;
+  height: 100%;
+}
+.state-bar .is-lead { background: var(--state-lead); }
+.state-bar .is-tied { background: var(--state-tied); }
+.state-bar .is-trail { background: var(--state-trail); }
+.state-bar-text {
+  margin-top: 3px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+/* small charts drawn as inline SVG: margin strip, form line, expected wins, game shape */
+.viz-svg {
+  display: block;
+  overflow: visible;
+}
+.viz-svg .zero { stroke: var(--color-base-content); opacity: 0.45; stroke-width: 1; }
+.viz-svg .bar-win { fill: var(--win-4); }
+.viz-svg .bar-loss { fill: var(--loss-4); }
+.viz-svg .line { fill: none; stroke: var(--color-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.viz-svg .point { fill: var(--color-primary); stroke: var(--color-base-100); stroke-width: 1.5; }
+.viz-svg .point.is-up { fill: var(--win-4); }
+.viz-svg .point.is-down { fill: var(--loss-4); }
+.viz-svg text { fill: var(--color-base-content); font-family: inherit; font-size: 10px; font-weight: 700; }
+.viz-svg .axis-text { opacity: 0.55; font-weight: 600; }
+.viz-svg .guide { stroke: var(--color-base-300); stroke-width: 1; }
+.viz-svg .link-up { stroke: var(--win-4); stroke-width: 3; stroke-linecap: round; opacity: 0.75; }
+.viz-svg .link-down { stroke: var(--loss-4); stroke-width: 3; stroke-linecap: round; opacity: 0.75; }
+.viz-svg .dot-actual { fill: var(--color-base-content); }
+.viz-svg .dot-expected { fill: var(--color-base-100); stroke: var(--color-base-content); stroke-width: 2; }
+
+/* quarter cell: signed average margin with a diverging bar under it */
+.quarter-cell { min-width: 4.6rem; max-width: 7.5rem; }
+.quarter-num { display: block; text-align: center; font-size: 0.82rem; font-weight: 800; line-height: 1; }
+.quarter-num.is-pos { color: var(--win-4); }
+.quarter-num.is-neg { color: var(--loss-4); }
+.quarter-bar { display: flex; height: 6px; margin-top: 4px; }
+.quarter-bar .half { flex: 1; display: flex; }
+.quarter-bar .half.is-left { justify-content: flex-end; }
+.quarter-bar i { display: block; height: 100%; border-radius: 2px; }
+.quarter-bar .is-left i { background: var(--loss-4); }
+.quarter-bar .is-right i { background: var(--win-4); }
+.quarter-bar .mid { flex: none; width: 1px; background: var(--color-base-content); opacity: 0.45; }
+
+/* game-shape small multiples */
+.shape-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 0.75rem; padding: 0.5rem; }
+.shape-card { background: var(--color-base-100); border: 1px solid var(--color-base-300); border-radius: var(--radius-box); padding: 0.6rem 0.7rem; }
+.shape-card-head { display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.25rem; }
+.shape-card-head img { width: 1.4rem; height: 1.4rem; object-fit: contain; flex: none; }
+.shape-card-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82rem; }
+.shape-tag { display: inline-block; margin-bottom: 0.15rem; padding: 0.1rem 0.4rem; border-radius: 999px; background: var(--color-base-200); font-size: 0.66rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+.shape-card svg { width: 100%; height: auto; }
+
+.state-bar-text b { font-weight: 800; }
+
+/* hover tips for column headers (lib/HeaderTip.jsx) */
+.header-tip-label {
+  cursor: help;
+  outline-offset: 2px;
+}
+.header-tip {
+  position: fixed;
+  z-index: 60;
+  width: max-content;
+  max-width: 17rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--radius-field);
+  background: var(--color-neutral);
+  color: var(--color-neutral-content);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  text-transform: none;
+  letter-spacing: normal;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+}
+
+/* "Explained" tab of the advanced standings */
+/* Below sm each statistic is a stacked block: the statistic (name, label, formula) on top, the explanation and its picture
+   underneath, at the full width. From sm the table is two columns again (see the sm block after the .explained rules). */
+.explained-table,
+.explained-table tbody,
+.explained-table tr,
+.explained-table td {
+  display: block;
+}
+.explained-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.explained-table td {
+  vertical-align: top;
+}
+.explained-name-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+.explained-name-stack b {
+  font-size: 0.95rem;
+}
+.explained-name-stack code {
+  font-size: 0.68rem;
+  line-height: 1.35;
+  opacity: 0.7;
+  white-space: normal;
+}
+.explained-section td {
+  padding-top: 1.1rem;
+  background: var(--color-base-200);
+}
+.explained-section b {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+.explained-section span {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+.explained-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem 1.5rem;
+}
+.explained-text {
+  flex: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  white-space: normal;
+}
+.explained-text b {
+  font-weight: 700;
+}
+.explained-example {
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-base-200);
+  border-radius: 0 var(--radius-field) var(--radius-field) 0;
+}
+.explained-visual {
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+}
+.explained-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.explained-svg {
+  width: 100%;
+  max-width: 22rem;
+  height: auto;
+}
+.explained-caption {
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  opacity: 0.75;
+  white-space: normal;
+}
+@media (min-width: 40rem) {
+  .explained-table {
+    display: table;
+  }
+  .explained-table thead {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    display: table-header-group;
+  }
+  .explained-table tbody {
+    display: table-row-group;
+  }
+  .explained-table tr {
+    display: table-row;
+  }
+  .explained-table td {
+    display: table-cell;
+  }
+  .explained-table th:first-child,
+  .explained-table td.explained-name {
+    width: 14rem;
+  }
+  .explained-body {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .explained-text {
+    flex: 1 1 20rem;
+  }
+  .explained-visual {
+    flex: 0 1 21rem;
+    min-width: 15rem;
+  }
+}
+.waffle {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 2px;
+  width: 9.5rem;
+}
+.waffle i {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: var(--color-base-300);
+}
+.waffle i.is-filled {
+  background: var(--color-primary);
+}
+.shot-row {
+  display: grid;
+  grid-template-columns: 3.4rem 1fr;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+  margin-bottom: 0.4rem;
+}
+.shot-row-stats {
+  grid-column: 2;
+  font-size: 0.72rem;
+}
+.shot-row-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.shot-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.shot {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  vertical-align: -0.1rem;
+}
+.shot-2 {
+  background: var(--color-primary);
+}
+.shot-3 {
+  background: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-base-100), 0 0 0 3.5px var(--color-primary);
+  margin: 0 2px;
+}
+.shot-o {
+  border: 1.5px solid var(--color-base-content);
+  opacity: 0.35;
+}
+.scale-row {
+  display: grid;
+  grid-template-columns: 4.6rem 1fr 3rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+  font-size: 0.75rem;
+}
+.scale-row-label {
+  font-weight: 600;
+}
+.scale-row-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.scale-track,
+.diverge-track {
+  position: relative;
+  display: block;
+  height: 0.9rem;
+  border-radius: 3px;
+  background: var(--color-base-200);
+  overflow: hidden;
+}
+.scale-track i {
+  display: block;
+  height: 100%;
+}
+.diverge-track::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--color-base-content);
+  opacity: 0.45;
+}
+.diverge-track i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+.scale-track i.is-good,
+.diverge-track i.is-good {
+  background: var(--win-4);
+}
+.scale-track i.is-bad,
+.diverge-track i.is-bad {
+  background: var(--loss-4);
+}
+.diverge-track i.is-neutral {
+  background: color-mix(in srgb, var(--color-base-content) 45%, transparent);
+}
+
+/* advanced standings: net bar, rank legend */
+.net-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.net-cell b {
+  width: 2.6rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.diverge-track.net-track {
+  width: 7rem;
+  height: 0.7rem;
+}
+.rank-ramp {
+  display: inline-block;
+  width: 7rem;
+  height: 0.6rem;
+  margin-right: 0.4rem;
+  border-radius: 3px;
+  vertical-align: middle;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-error) 52%, var(--color-base-100)),
+    var(--color-base-100),
+    color-mix(in srgb, var(--color-success) 52%, var(--color-base-100))
+  );
+}
+
+/* shooting court: zones recolour smoothly when a filter changes, labels and shot markers ease in */
+@media (prefers-reduced-motion: no-preference) {
+  .court-zone {
+    transition: fill 0.4s ease;
+  }
+  .court-chip {
+    animation: court-fade-in 0.35s ease both;
+  }
+  .court-marker {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: court-marker-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+@keyframes court-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes court-marker-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+/* a light sweep over the spot where an image is still downloading */
+.image-shimmer {
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--color-base-content) 14%, transparent) 50%, transparent 70%);
+  background-size: 250% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .image-shimmer {
+    animation: image-shimmer 1.3s linear infinite;
+  }
+}
+@keyframes image-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* Leaders: one row of a full leaderboard. Below sm the place change sits under the rank, so the rank column is narrow; the extra
+   figures (games, minutes) show from sm, and the value column widens for its bar from lg. */
+.board-row {
+  display: grid;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.25rem;
+  grid-template-columns: 2rem minmax(0, 1fr) 4.5rem;
+}
+@media (min-width: 640px) {
+  .board-row {
+    gap: 0.75rem;
+    padding: 0.55rem 0.5rem;
+    grid-template-columns: 4.25rem minmax(0, 1fr) repeat(var(--extra, 0), 3.5rem) 9.5rem;
+  }
+}
+@media (min-width: 1024px) {
+  .board-row {
+    grid-template-columns: 4.25rem minmax(0, 1fr) repeat(var(--extra, 0), 3.5rem) 14rem;
+  }
+}
+.board-row-link {
+  border-radius: var(--radius-field);
+  transition: background-color 0.2s ease;
+}
+.board-row-link:hover {
+  background: color-mix(in srgb, var(--color-base-content) 6%, transparent);
+}
+/* Postseason bracket: on a wide screen the matchups of one stage are joined to the next by lines. A cell with bk-out has a stub going
+   right; a cell with bk-in has the line that gathers the two stubs before it (they sit at a quarter and three quarters of its height)
+   and a stub into the card. The gap between columns is 2.25rem, half of it for each side. */
+.bk-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+@media (min-width: 1024px) {
+  .bk-out::after {
+    content: "";
+    position: absolute;
+    left: 100%;
+    top: 50%;
+    width: 1.125rem;
+    border-top: 2px solid color-mix(in srgb, var(--color-base-content) 30%, transparent);
+  }
+  .bk-in::before {
+    content: "";
+    position: absolute;
+    left: -1.125rem;
+    top: 25%;
+    bottom: 25%;
+    border-left: 2px solid color-mix(in srgb, var(--color-base-content) 30%, transparent);
+  }
+  .bk-in > :first-child::before {
+    content: "";
+    position: absolute;
+    left: -1.125rem;
+    top: 50%;
+    width: 1.125rem;
+    border-top: 2px solid color-mix(in srgb, var(--color-base-content) 30%, transparent);
+  }
+  /* The elimination bracket (E2000): eight rows for the round of 16; a tie of stage n spans 2^n of them (--r start row, --s span). */
+  .elim-grid {
+    grid-template-rows: auto repeat(8, 7rem);
+  }
+  .elim-head {
+    grid-column: var(--c);
+    grid-row: 1;
+  }
+  .elim-cell {
+    grid-column: var(--c);
+    grid-row: var(--r) / span var(--s);
+  }
+}
+
+/* Pickers: where the browser has customizable selects (Chrome and Edge 135+) the closed select keeps its box and the open list becomes a
+   rounded panel that fades in and out, with soft option rows and the check mark on the right. Other browsers keep the native select. */
+@supports (appearance: base-select) {
+  .select,
+  .select::picker(select) {
+    appearance: base-select;
+  }
+  .select {
+    transition:
+      border-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+  .select:hover {
+    border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-base-300));
+  }
+  /* The arrow turns over while the list is open. A variable on the select carries it, as a pseudo-class after a pseudo-element
+     (`::picker-icon` with `:open`) is dropped by the CSS minifier of the production build. */
+  .select::picker-icon {
+    color: color-mix(in srgb, var(--color-base-content) 65%, transparent);
+    rotate: var(--picker-turn, 0deg);
+    transition: rotate 200ms ease;
+  }
+  .select:open {
+    --picker-turn: 180deg;
+  }
+  .select::picker(select) {
+    margin-block: 0.3rem;
+    padding: 0.3rem;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--radius-box);
+    background: var(--color-base-100);
+    color: var(--color-base-content);
+    box-shadow: 0 14px 34px -10px color-mix(in srgb, #000 55%, transparent);
+    max-block-size: min(24rem, 60vh);
+    /* The list fades in each time it opens. A keyframe animation, not a transition from `@starting-style` with `:popover-open`: the
+       minifier of the production build drops those rules, which left the list at opacity 0. */
+    animation: picker-in 160ms ease-out;
+  }
+  @keyframes picker-in {
+    from {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+  .select option {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-block-size: 2.25rem;
+    padding: 0.4rem 0.7rem;
+    border-radius: var(--radius-field);
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .select option:hover,
+  .select option:focus-visible {
+    background: color-mix(in srgb, var(--color-base-content) 9%, transparent);
+  }
+  .select option:checked {
+    background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+  .select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--color-primary);
+  }
+  .select optgroup {
+    padding-block-start: 0.4rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--color-base-content) 60%, transparent);
+  }
+  .select optgroup option {
+    font-size: 0.875rem;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-base-content);
+  }
+  .select optgroup option:checked {
+    font-weight: 600;
+    color: var(--color-primary);
+  }
+  @media (pointer: coarse) {
+    .select option {
+      min-block-size: 2.75rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .select::picker(select) {
+      animation: none;
+    }
+    .select::picker-icon,
+    .select option {
+      transition: none;
+    }
+  }
+}
