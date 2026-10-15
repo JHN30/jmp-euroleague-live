@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 2c76473f570acb0ea98a5dd671486617ab9dc67e1deea1ab0360ea9ac2a342cd -->
+<!-- blueprint:source-hash d6b07eda6f3d93f2f092e300b28e1c55120167c116de87092b677168c64653a0 -->
 
 > A standalone, local live game centre that polls the official EuroLeague live feed from one server and pushes complete game state to a React page, used to prove and polish the approach before it moves into the main JMP EuroLeague project.
 
@@ -38,12 +38,12 @@ Shipped (adopted from the existing code):
 7. **Request logging** - one line per request plus socket events, mirrored to `logs/`.
 8. **Live recording** - research-monitor `observations.csv` and changed raw snapshots under `recordings/`.
 9. **Test suite** - pipeline, transport, mocked live transport, headless browser tests.
+10. **Resource usage logging** - a `RESOURCES` line every `--resource-interval` seconds (memory, CPU, event loop delay, upstream requests and bytes, viewers, bytes written) and a whole-run summary on shutdown.
+12. **Frontend foundation** - Tailwind v4 with the production tokens, React fast refresh, components under `src/components/`.
 
 Next, in order:
 
-10. **Resource usage logging** - periodic memory/CPU/storage line so real runs measure cost.
 11. **Endpoint data inventory** - every field and play code from recorded games; the foundation for 14 to 17 and for testing without waiting for live games.
-12. **Frontend foundation** - Tailwind v4 (`@tailwindcss/vite`), `@vitejs/plugin-react`, `main.tsx` split into components, current look preserved.
 13. **Play-by-play burst reveal** - gradual reveal and highlighting when several events arrive at once.
 14. **Readable events** - team on every event, paired substitutions, clear wording.
 15. **Key moments and game clock** - key-moments view; clock/status for timeouts, TV timeouts, period ends, halftime, final.
@@ -51,6 +51,11 @@ Next, in order:
 17. **Shots and zones** - zone heat maps, then a court shot chart once coordinates are verified.
 18. **Overview page** - one page with all key game data. *Headline user-facing feature.*
 19. **Faster concurrent polling** - concurrent requests toward a 5 s interval across 6 to 10 games without being blocked.
+20. **Express server** - Express replaces the `node:http` request handler to match production; Socket.IO, routes, and behavior unchanged.
+21. **Finished game playback** - a finished game's compact timeline downloaded once (cacheable, no socket) and played in the browser with each viewer's own controls.
+22. **Live change updates** - full state once on join, then only changed endpoints; nothing beyond keep-alive when nothing changes.
+
+> Delivery split: live games use Socket.IO push (22); finished games use a cached download played in the browser (21). The server-side replay stays as a test tool for the live path.
 
 ## Data model
 
@@ -107,10 +112,10 @@ No database. State is in memory per server process and rebuilt from the feed. Ty
 ## Tech stack
 
 - **Node.js 22.12+ / TypeScript via `tsx`** - server, no server build step
-- **Node `http` + Socket.IO 4.8** - REST `/api/games` plus real-time snapshots and replay controls
+- **Node `http` + Socket.IO 4.8** - REST `/api/games` plus real-time snapshots and replay controls; moving to **Express** to match production (item 20)
 - **React 19** - single-page game centre
 - **Vite 7** - dev middleware inside the server (HMR on the same port); static `dist/` with `--production`
-- **Plain CSS** - dark theme; moving to **Tailwind v4** to match production (item 12)
+- **Tailwind v4** (`@tailwindcss/vite`) - production dark-theme tokens; no daisyUI. `@vitejs/plugin-react` for fast refresh
 - **`node:test`** - tests, with a mocked upstream and a dependency-free headless Chrome driver
 - **npm**
 
@@ -144,5 +149,6 @@ Production deployment belongs to the main JMP EuroLeague project, not this repos
 
 > Minor gaps between the plans; none block the next feature.
 
-- project-plan section 3 "Next" does not list the frontend foundation (build-plan 12); it appears only in section 5. Consider adding it to section 3.
+- project-plan section 5 still says "Plain CSS ... moving to Tailwind v4" although build-plan 12 is shipped; update it to Tailwind v4.
+- project-plan section 3 "Next" does not list build-plan 12 (frontend foundation) or 20 (Express); both appear only in section 5.
 - Build-plan items 6 (Strict CLI) and 9 (Test suite) are shipped but not named in project-plan section 3.

@@ -49,6 +49,8 @@ Next (from `NOTES.txt`):
 - Top performers
 - Shot chart and zone heat maps
 - One overview page showing all key data
+- Finished games replayed in the browser from one cached download, with each viewer's own controls
+- Live updates that send only what changed, so many viewers stay cheap
 - Faster, concurrent polling (target: every endpoint every 5 seconds) tested against
   up to 10 simultaneous games without being blocked
 
@@ -68,7 +70,7 @@ Recordings run roughly 10 to 25 MB per game in earlier monitor runs.
 ## 5. Tech - What stack are we using?
 
 - Node.js 22.12+ server in TypeScript, run directly with `tsx` (no server build step)
-- Node `http` server plus Socket.IO 4.8 for real-time state delivery
+- Node `http` server plus Socket.IO 4.8 for real-time state delivery, moving to Express to match the production app (build-plan item 20)
 - React 19 single-page frontend, built and served by Vite 7 (middleware in dev,
   static `dist/` with `--production`)
 - Plain CSS, dark theme, moving to Tailwind v4 to match the production app (build-plan item 12)
