@@ -1,0 +1,150 @@
+# Coding Standards
+
+> Conventions for the JMP Live EuroLeague demo: a Node.js + Socket.IO server and a
+> React 19 + Vite frontend, all TypeScript. These describe what the code does today.
+
+## TypeScript
+
+- `strict` mode (see `tsconfig.json`); `npm run typecheck` must stay clean
+- ES modules everywhere (`"type": "module"`); relative imports include the `.ts`/`.tsx`
+  extension (`allowImportingTsExtensions`)
+- No `any`; use `unknown` at untrusted boundaries (upstream JSON, socket payloads) and
+  narrow it
+- Shared data shapes live in `shared/model.ts` and are imported by both server and client;
+  change the contract there, not with local copies
+
+## Formatting
+
+- Formatted code going forward: multi-line, 2-space indent, semicolons, double quotes,
+  trailing commas, about 120 columns, matching `server/index.ts`.
+- `server/live.ts`, `server/state.ts`, `server/adapters.ts`, `server/replay.ts`,
+  `src/main.tsx`, and tests still use a dense one-line style. Reformat a dense file as
+  part of the feature that substantially changes it; do not reformat untouched files.
+- No formatter is installed. Adding one (for example Prettier) is a separate,
+  explicit decision.
+
+## Project Structure
+
+- `server/index.ts` - entry point: CLI parsing, HTTP, Vite/static serving, Socket.IO,
+  logging, startup
+- `server/live.ts` - upstream fetching, scheduling, backoff, request log lines
+- `server/adapters.ts` - raw endpoint JSON to normalized models; throws on unusable data
+- `server/state.ts` - `GameStore`: retention, source health, phase derivation
+- `server/replay.ts` - recorded-game playback
+- `server/recorder.ts` - research-monitor CSV and snapshot recording
+- `shared/model.ts` - types and endpoint list shared with the client
+- `src/` - React app (`main.tsx`) and plain CSS (`style.css`)
+- `tests/` - `*.test.ts` plus `tests/support/` helpers (mock upstream, server spawner,
+  browser driver)
+- `data/` - bundled recording fixture
+
+## Server and Data Flow
+
+- The server is authoritative. Browsers never call EuroLeague; they receive complete
+  `GameState` snapshots for the game room they watch.
+- Upstream access is limited to the seven `https://live.euroleague.net/api/` endpoints
+  in `shared/model.ts`. Do not add other EuroLeague APIs without an explicit decision.
+- Upstream request volume must not depend on visitor count. All polling goes through
+  the single `Poller`.
+- A 403 or 429 stops all polling for every game. Never add automatic retries after an
+  access restriction.
+- Never replace last valid data with an empty, malformed, or schema-invalid response.
+  Adapters throw; the store records the failure as source health.
+- `checkedAt` changes on every response, `validAt` on every usable response, and
+  `changedAt` only when normalized data differs. Keep those meanings stable.
+- New behavior that changes cadence, request volume, or logging must show up in the
+  terminal log so it is visible during live runs.
+
+## CLI and Logging
+
+- New flags or options go into the `flags`/`options` sets in `server/index.ts`. Unknown
+  arguments and missing values are errors, never silent defaults.
+- Server output goes through `log()` (or the `Poller` `log` parameter) so it reaches
+  both the terminal and the live log file. Lines start with an ISO UTC timestamp.
+
+## React
+
+- Function components and hooks; the app currently lives in `src/main.tsx`. Split out
+  components or files when a feature makes that file harder to follow.
+- `React.StrictMode` is on: every effect must subscribe and unsubscribe symmetrically
+  (socket listeners, DOM listeners, timers).
+- One module-level Socket.IO client. Never reload the page to recover state; resubscribe
+  instead.
+- Display feed values as reported (clock, scores); never simulate or count down locally.
+
+## Styling
+
+- Today: plain CSS in `src/style.css`, dark theme, class-based.
+- Planned (build-plan item 12): Tailwind v4 through `@tailwindcss/vite`, matching the
+  production app. Until that item ships, keep using `style.css`; do not mix in Tailwind early.
+- Inline styles only for data-driven values (for example bar widths).
+- Layout must work at phone width (existing breakpoints at 950px and 650px).
+
+## Error Handling
+
+- Socket handlers acknowledge with `{ ok: true, ... }` or `{ error: "message" }`.
+- Upstream and parsing failures become source state and log lines, not thrown server
+  errors.
+- Startup configuration errors throw with a message that says how to fix the command.
+
+## Testing
+
+`npm test` runs `node --import tsx --test tests/*.test.ts`, so **tests are a gate for
+logic-bearing steps** (the opt-in switch is the `Test` command in `AGENTS.md`).
+
+- Run `npm run build` before `npm test`: the replay transport test and the restart
+  browser test use the compiled `dist/` frontend.
+- Test files live in `tests/` (not next to source), named `*.test.ts`.
+- **What to test:** adapters, store/phase logic, scheduling and backoff, CLI behavior,
+  logging and recording output, and socket delivery. Use `tests/pipeline.test.ts` for
+  pure logic and the spawned-server tests for integration.
+- Tests must never contact EuroLeague. Live-mode tests spawn the real server through
+  `tests/support/server.ts`, which preloads `tests/support/mock-upstream.ts`
+  (`MOCK_UPSTREAM_PATTERN` gives deterministic change/same/empty/HTTP sequences).
+- Spawned live servers pass `--no-log --no-record` (or a temporary `--record-dir`) so
+  tests do not write into `logs/` or `recordings/`.
+- The recording in `data/E2026-48.json.gz` is the main fixture for real payloads.
+- A step that adds in-scope logic ships a passing test in the same diff; `npm test`
+  must be green before the step is approved and before `/complete`.
+- An empty suite should fail, not pass, so "no tests ran" never looks like "passed".
+
+## Browser Verification
+
+- `tests/browser.test.ts` drives the real React app in headless Chrome through
+  `tests/support/browser.ts` (Chrome DevTools Protocol, no extra dependency). It runs
+  in `npm test` and skips when no Chrome, Edge, or Chromium is found (`CHROME_PATH`
+  overrides).
+- Assert on rendered DOM and on page navigations (no reloads) for live-update behavior.
+- Use dev mode to cover StrictMode and Vite, and `--production` when Vite's own reload
+  would hide the behavior under test.
+- It does not prove visual fidelity; use screenshots or manual review for layout work.
+
+## Code Quality
+
+- No commented-out code unless specified
+- No unused imports or variables
+- Keep functions under 50 lines when possible
+- No new dependency when Node, the browser, or an installed package already covers it
+
+## Comments
+
+Write code that explains itself; comment only what the code cannot say.
+Over-commenting is a common AI tell, so resist it.
+
+- Comment the **why**, not the **what**. Delete any comment that restates the code.
+- No banner/header blocks, section dividers, or step-by-step narration of obvious
+  code. A file does not need a comment announcing each region.
+- A comment earns its place only when it captures something the code can't: a
+  non-obvious decision, a gotcha or workaround, why a value is what it is, or a
+  link to a spec or issue.
+- Prefer self-documenting names and small functions over explanatory comments.
+- Keep doc comments minimal: a one-line purpose on an exported type or function is
+  plenty; don't write JSDoc that just repeats the signature.
+- When in doubt, leave the comment out.
+
+## Writing
+
+- No em dashes (U+2014) in generated content: docs, comments, commit messages,
+  READMEs, specs. They read as AI-generated.
+- Use a hyphen for `term - description` separators; rephrase prose with commas,
+  parentheses, or a colon. Avoid en dashes and the ellipsis character too.

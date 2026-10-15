@@ -1,0 +1,29 @@
+# Build Plan
+
+Ordered feature list. Run `/feature` to spec the next unchecked item, or `/feature 12`
+to pick one. Keep completed items checked and append new features as the project grows.
+Do not renumber completed features; their archived specs refer to those IDs.
+
+Items 1 to 9 shipped before this project adopted the Blueprint workflow.
+
+## Your features
+
+- [x] 1. **Recorded replay** - replay E2026 game 48 from the bundled recording with shared play, seek, and speed controls
+- [x] 2. **Live polling scheduler** - one sequential scheduler for up to 12 games and the seven live endpoints, core/supplementary intervals, per-endpoint backoff, final-game window, and a global stop on 403/429
+- [x] 3. **Normalization and source health** - endpoint adapters, last-valid-data retention, checked/valid/changed/next-check times, and game phase derivation including overtime
+- [x] 4. **Real-time delivery** - Socket.IO game rooms with full snapshots, resubscribe on reconnect and tab resume, stall detection, and following server game-list changes
+- [x] 5. **Live game centre UI** - scoreboard plus Overview, Box score, Play-by-play, and Source health tabs
+- [x] 6. **Strict CLI** - validated `--live`, `--season`, `--games`, `--interval` (minimum 3 s), `--port`, `--production`, with startup schedule summary
+- [x] 7. **Request logging** - one terminal line per request plus connection events, mirrored to `logs/` as it happens
+- [x] 8. **Live recording** - research-monitor `observations.csv` and changed raw snapshots per game under `recordings/`
+- [x] 9. **Test suite** - pipeline, transport, mocked live transport, and headless browser tests
+- [ ] 10. **Resource usage logging** - periodic log line with memory, CPU, and recording/log size so real runs measure cost and storage
+- [ ] 11. **Endpoint data inventory** - document every field and play code from recorded games so later features build on known data and can be tested without waiting for live games
+- [ ] 12. **Frontend foundation** - Tailwind v4 via `@tailwindcss/vite` to match production, `@vitejs/plugin-react` for fast refresh, and `src/main.tsx` split into components, with the current look preserved
+- [ ] 13. **Play-by-play burst reveal** - reveal several simultaneous new events gradually and highlight them so none are missed
+- [ ] 14. **Readable events** - team on every event, paired substitutions, and clear wording across Overview and Play-by-play
+- [ ] 15. **Key moments and game clock** - key-moments view plus a richer clock and status for timeouts, TV timeouts, period ends, halftime, and final
+- [ ] 16. **Top performers** - leading players by key statistics from the box score
+- [ ] 17. **Shots and zones** - zone heat maps first, then a court shot chart once coordinates are verified
+- [ ] 18. **Overview page** - one page that shows all key game data together
+- [ ] 19. **Faster concurrent polling** - concurrent endpoint requests toward a 5 s interval, raised gradually across 6 to 10 simultaneous games without being blocked

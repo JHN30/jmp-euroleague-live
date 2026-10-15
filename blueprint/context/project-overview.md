@@ -1,0 +1,148 @@
+# JMP Live EuroLeague demo - Project Overview
+
+<!-- blueprint:source-hash 5e8d80db96bcf5ae70887da26bff15e346ac3178519cbd133c1c8ebb90071d3e -->
+
+> A standalone, local live game centre that polls the official EuroLeague live feed from one server and pushes complete game state to a React page, used to prove and polish the approach before it moves into the main JMP EuroLeague project.
+
+## Problem
+
+EuroLeague's own live experience is hard to track and slow to read. JMP wants a live game centre that is easier to follow at a glance and richer for stat-minded fans. This demo proves the live pipeline against real games first: polling the official feed, surviving its quirks (empty pregame bodies, unsynchronized endpoints, late corrections, access limits), and presenting every possession, number, and source condition honestly.
+
+## Users
+
+- **Developer (now)** - runs the demo locally during live games to validate data, timing, cadence, and presentation.
+- **Fans (production, via the main project)** - anyone following EuroLeague:
+  - casual fans need a quick, at-a-glance read of a live game;
+  - stat-minded fans want advanced numbers, shown visually so they stay easy to understand.
+
+No accounts or access tiers.
+
+## Usage model
+
+- Local, single-operator use; server binds `127.0.0.1`, Socket.IO accepts only localhost origins. No auth, accounts, or database.
+- Upstream: only the seven `https://live.euroleague.net/api/` endpoints (Header, BoxScore, PlaybyPlay, Points, Evolution, Comparison, ShootingGraphic). No v2/v3 or schedule APIs.
+- Upstream request volume never grows with visitors: one central scheduler.
+- 403 or 429 stops all polling for every game, with no automatic retry. Permitted rates are unknown; raise polling speed gradually and watch.
+- Up to 12 games per server; game codes are supplied manually and verified independently.
+
+## Features
+
+Shipped (adopted from the existing code):
+
+1. **Recorded replay** - E2026 game 48 replayed from the bundled recording with shared play/seek/speed controls.
+2. **Live polling scheduler** - sequential scheduler for up to 12 games x 7 endpoints; core every interval, supplementary every 2x; per-endpoint backoff; 10-minute final-game window; global stop on 403/429.
+3. **Normalization and source health** - adapters, last-valid-data retention, checked/valid/changed/next-check times, phase derivation including overtime.
+4. **Real-time delivery** - Socket.IO game rooms with full snapshots, resubscribe on reconnect and tab resume, stall detection, following server game-list changes.
+5. **Live game centre UI** - scoreboard plus Overview, Box score, Play-by-play, Source health tabs.
+6. **Strict CLI** - validated arguments, minimum 3 s interval, startup schedule summary.
+7. **Request logging** - one line per request plus socket events, mirrored to `logs/`.
+8. **Live recording** - research-monitor `observations.csv` and changed raw snapshots under `recordings/`.
+9. **Test suite** - pipeline, transport, mocked live transport, headless browser tests.
+
+Next, in order:
+
+10. **Resource usage logging** - periodic memory/CPU/storage line so real runs measure cost.
+11. **Endpoint data inventory** - every field and play code from recorded games; the foundation for 14 to 17 and for testing without waiting for live games.
+12. **Frontend foundation** - Tailwind v4 (`@tailwindcss/vite`), `@vitejs/plugin-react`, `main.tsx` split into components, current look preserved.
+13. **Play-by-play burst reveal** - gradual reveal and highlighting when several events arrive at once.
+14. **Readable events** - team on every event, paired substitutions, clear wording.
+15. **Key moments and game clock** - key-moments view; clock/status for timeouts, TV timeouts, period ends, halftime, final.
+16. **Top performers** - leaders by key box-score statistics.
+17. **Shots and zones** - zone heat maps, then a court shot chart once coordinates are verified.
+18. **Overview page** - one page with all key game data. *Headline user-facing feature.*
+19. **Faster concurrent polling** - concurrent requests toward a 5 s interval across 6 to 10 games without being blocked.
+
+## Data model
+
+No database. State is in memory per server process and rebuilt from the feed. Types live in `shared/model.ts` and are shared by server and client; later features (13 to 18) depend on these shapes, so extend them there rather than duplicating.
+
+### GameState (one per configured game; sent whole as a `snapshot`)
+
+- `key` (string) - `"<season>:<game>"`, e.g. `E2026:54`; also the Socket.IO room name
+- `season` (string, `E\d{4}`), `game` (string, 1 to 4 digits)
+- `mode` (`"live" | "replay"`)
+- `revision` (number) - increments on every applied observation
+- `sourceTime` (ISO string) - time of the latest observation
+- `phase` (`waiting | pregame | in-progress | finalizing | final`)
+- `sources` (Record<Endpoint, SourceState>) - one per endpoint
+- `data` (Partial<EndpointData>) - last valid normalized data per endpoint
+- `halted` (boolean) - true after a 403/429
+- `replay?` - `{start, end, position, playing, speed}` in replay mode
+
+### SourceState (per endpoint)
+
+- `status` (`waiting | ok | empty | error | blocked`)
+- `checkedAt` (ISO | null) - last completed request, any result
+- `validAt` (ISO | null) - last usable response, changed or not
+- `changedAt` (ISO | null) - last time normalized data differed
+- `nextCheckAt` (ISO | null) - next scheduled request; null when stopped
+- `failures` (number) - consecutive failures; drives backoff
+- `error` (string | null), `httpStatus` (number | null)
+
+> Locked semantics: the meanings of checkedAt/validAt/changedAt are relied on by the UI and tests.
+
+### EndpointData (normalized)
+
+- `header` - `Header`: teams, codes, `score [home, away]`, `period` (`Q1`..`Q4`, `OTn`), `clock`, `elapsed`, `live`, venue, round, date
+- `boxscore` - `TeamBox[2]`: `name`, `players: Player[]`, `totals: Player`, `quarters` (Quarter1.., Extra1..)
+- `playbyplay` - `{plays: Play[], actualPeriod, ended}`; `Play`: `id` (`<period>:<number>`), `order`, `period`, `clock`, `team`, `player`, `description`, `type` (play code), `score [a,b] | null`
+- `points` - `Shot[]`: `id`, `team`, `player`, `action`, `x/y` (nullable), `minute`, `clock`, `points`
+- `evolution` - `{minutes[], home[], away[]}`
+- `comparison`, `shootinggraphic` - `{label, home, away}[]`
+
+`Player`: id, name, number, minutes, starter, playing, points, rebounds, assists, steals, blocks, turnovers, pir, plusMinus (nullable), two/three/ft (`made/attempted`).
+
+### RecordingEvent / Recording (replay fixture)
+
+- `RecordingEvent`: `at` (ms), `endpoint`, `httpStatus`, `error?`, `data?` (raw JSON)
+- `Recording`: `{season, game, events[]}`; bundled as `data/E2026-48.json.gz` (8,617 observations, 823 snapshots)
+
+### Files on disk (live runs)
+
+- `logs/<season>_<games>_<UTC start>.log` - every terminal line
+- `recordings/monitor-<season>-<game>-live-only/observations.csv` - one row per request: timestamp, endpoint, http_status, response_ms, changed, first_observation, seconds_since_change, bytes, age, etag, cache_control, error
+- `recordings/.../snapshots/live_<endpoint>-<UTC>.json` - raw body on first and changed responses
+- Earlier monitor recordings ran 10 to 25 MB per game.
+
+## Tech stack
+
+- **Node.js 22.12+ / TypeScript via `tsx`** - server, no server build step
+- **Node `http` + Socket.IO 4.8** - REST `/api/games` plus real-time snapshots and replay controls
+- **React 19** - single-page game centre
+- **Vite 7** - dev middleware inside the server (HMR on the same port); static `dist/` with `--production`
+- **Plain CSS** - dark theme; moving to **Tailwind v4** to match production (item 12)
+- **`node:test`** - tests, with a mocked upstream and a dependency-free headless Chrome driver
+- **npm**
+
+## Monetization
+
+Not applicable; neither the demo nor the production project makes money at present.
+
+## UI/UX
+
+Visual first: charts and graphics wherever they read better than numbers, for both quick checks and advanced stats. Dark, broadcast-style ("The game, as it happens") with orange/blue team accents. Clock and scores shown exactly as reported, never simulated. Source conditions shown honestly. Users must never miss events when several arrive at once.
+
+Single page at `/` (game selector when several games are configured):
+
+- Scoreboard - teams, score, period/clock, phase, last valid response
+- Replay lab - replay mode only
+- Tabs: **Overview** (evolution chart, quarter table, comparison, latest plays), **Box score**, **Play-by-play** (period and scoring filters), **Source health** (per-endpoint status and times)
+- `/api/games` - JSON state for all games
+
+## Deployment
+
+Local only. Started from a terminal before games:
+
+- Dev: `npm run dev -- --live --season E2026 --games <codes> --interval <s>`
+- Compiled: `npm run build`, then `npm start -- --live ...`
+- Port 3000 by default (`--port`); writes `logs/` and `recordings/` (`--no-log`, `--no-record`, `--record-dir`)
+- No env vars, database, workers, or health path.
+
+Production deployment belongs to the main JMP EuroLeague project, not this repository.
+
+## Open questions
+
+> Minor gaps between the plans; none block the next feature.
+
+- project-plan section 3 "Next" does not list the frontend foundation (build-plan 12); it appears only in section 5. Consider adding it to section 3.
+- Build-plan items 6 (Strict CLI) and 9 (Test suite) are shipped but not named in project-plan section 3.
