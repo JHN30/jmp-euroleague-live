@@ -331,6 +331,9 @@ checks do not make the Blueprint unusable.
 - Production server (requires a build): `npm start`, live:
   `npm start -- --live --season E2026 --games 54 --interval 10`
 - Typecheck: `npm run typecheck`
+- Endpoint data inventory (regenerates `docs/data-inventory.md`; offline):
+  `npm run inventory -- ../euroleague-live-test/monitor-E2026-45-live ../euroleague-live-test/monitor-E2026-46-live`
+  (add `recordings/monitor-…` folders from live runs)
 - Test: `npm test` (run `npm run build` first; includes the headless browser tests)
 - Browser tests: `node --import tsx --test tests/browser.test.ts` (skips without Chrome,
   Edge, or Chromium)

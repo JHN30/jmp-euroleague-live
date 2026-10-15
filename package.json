@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "start": "node --import tsx server/index.ts --production",
     "test": "node --import tsx --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "inventory": "node --import tsx scripts/inventory.ts"
   },
   "dependencies": {
     "express": "^5.3.0",

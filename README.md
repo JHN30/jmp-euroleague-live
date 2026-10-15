@@ -123,8 +123,25 @@ server/index.ts      Express app (Vite in dev, dist/ in production), Socket.IO r
 shared/model.ts      Typed state, listing, and timeline contracts
 src/                 React interface (src/playback.ts plays a downloaded timeline; src/socket.ts follows pushed games)
 data/E2026-48.json.gz  Recording fixture (gzip JSON)
+scripts/inventory.ts Endpoint data inventory generator (docs/data-inventory.md)
 tests/               Recorded data, failures, OT, and transport checks
 ```
+
+## Endpoint data inventory
+
+[docs/data-inventory.md](docs/data-inventory.md) lists everything the seven endpoints returned in recorded games:
+
+- every field with its types, how often it was present, which games have it, and examples, plus whether the app already reads it;
+- every play-by-play code (`PLAYTYPE`) with counts per game and example descriptions;
+- the Points shot actions, zones, and coordinate ranges.
+
+It is generated, never edited by hand. It always includes the bundled game 48 and adds every research-monitor folder you pass, either a `recordings/monitor-…` folder from a live run or an older monitor folder:
+
+```powershell
+npm run inventory -- ../euroleague-live-test/monitor-E2026-45-live ../euroleague-live-test/monitor-E2026-46-live recordings/monitor-E2026-54-live-only
+```
+
+It reads only local files and never contacts EuroLeague. Other feeds (`v2_*`) and empty bodies are counted and skipped; a folder for a game already included is skipped as a duplicate. `--out <file>` writes elsewhere.
 
 The fixture's events contain `at` (original monitor observation/request-start time in Unix milliseconds), `endpoint`, `httpStatus`, optional `error`, and optional raw `data`. Changed/initial snapshots are paired in endpoint order with CSV first/change observations. Unchanged successful observations refresh health without duplicating response bodies. This preserves the monitor's observation order; timestamps are not guaranteed upstream publication times. Browser timestamps use the viewer's timezone.
 
