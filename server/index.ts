@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
 import { mkdirSync, openSync, writeSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { resolve, relative, extname, isAbsolute } from "node:path";
+import { resolve } from "node:path";
+import express, { type NextFunction, type Request, type Response } from "express";
 import { Server } from "socket.io";
 import { Replay, loadRecording } from "./replay.ts";
 import { GameStore } from "./state.ts";
@@ -76,51 +76,22 @@ const recorders = new Map(
 );
 const currentStores = () => (replay ? [replay.store] : stores);
 const find = (key: string) => currentStores().find((s) => s.state.key === key);
-const dist = resolve(root, "dist");
-const server = createServer(async (req, res) => {
-  try {
-    const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
-    if (url.pathname === "/api/games") {
-      res.setHeader("Content-Type", "application/json");
-      res.setHeader("Cache-Control", "no-store");
-      res.end(JSON.stringify(currentStores().map((s) => s.state)));
-      return;
-    }
-    if (vite) {
-      vite.middlewares(req, res, () => {
-        res.statusCode = 404;
-        res.end("Not found");
-      });
-      return;
-    }
-    const raw = decodeURIComponent(url.pathname);
-    const path = resolve(dist, raw === "/" ? "index.html" : raw.slice(1));
-    // path.relative works with both separators; a string prefix check on "/" rejected every file on Windows.
-    const inside = relative(dist, path);
-    if (!inside || inside.startsWith("..") || isAbsolute(inside)) {
-      res.statusCode = 403;
-      res.end();
-      return;
-    }
-    try {
-      const data = await readFile(path);
-      const types: Record<string, string> = {
-        ".html": "text/html",
-        ".js": "text/javascript",
-        ".css": "text/css",
-        ".svg": "image/svg+xml",
-      };
-      res.setHeader("Content-Type", types[extname(path)] ?? "application/octet-stream");
-      res.end(data);
-    } catch {
-      res.statusCode = 404;
-      res.end("Not found");
-    }
-  } catch {
-    res.statusCode = 500;
-    res.end("Request failed");
-  }
+const app = express();
+app.disable("x-powered-by");
+app.get("/api/games", (_req, res) => {
+  res.set("Cache-Control", "no-store").json(currentStores().map((s) => s.state));
 });
+// Dev serves the app through Vite; production serves the built files from dist/. Vite is created after the HTTP server
+// (its HMR socket shares that server), so it is read per request.
+app.use((req, res, next) => (vite ? vite.middlewares(req, res, next) : next()));
+if (production) app.use(express.static(resolve(root, "dist")));
+app.use((_req, res) => {
+  res.status(404).type("text/plain").send("Not found");
+});
+app.use((_err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  res.status(500).type("text/plain").send("Request failed");
+});
+const server = createServer(app);
 // HMR shares the app's HTTP server instead of a fixed port 24678, which a second running instance cannot bind.
 const vite = production
   ? null

@@ -27,6 +27,6 @@ Items 1 to 9 shipped before this project adopted the Blueprint workflow.
 - [ ] 17. **Shots and zones** - zone heat maps first, then a court shot chart once coordinates are verified
 - [ ] 18. **Overview page** - one page that shows all key game data together
 - [ ] 19. **Faster concurrent polling** - concurrent endpoint requests toward a 5 s interval, raised gradually across 6 to 10 simultaneous games without being blocked
-- [ ] 20. **Express server** - replace the node:http request handler with Express to match production; Socket.IO, routes, and behavior unchanged
+- [x] 20. **Express server** - replace the node:http request handler with Express to match production; Socket.IO, routes, and behavior unchanged
 - [ ] 21. **Finished game playback** - download a finished game's compact timeline once (cacheable, no socket) and play it in the browser with each viewer's own controls
 - [ ] 22. **Live change updates** - on join send the full state once, then only what changed per endpoint; nothing beyond keep-alive when nothing changes

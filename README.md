@@ -108,7 +108,7 @@ server/adapters.ts   Raw live JSON → normalized models
 server/state.ts      Endpoint retention, health, phase derivation
 server/live.ts       Fetching, timeout, centralized scheduler, backoff
 server/replay.ts     Deterministic replay and seeking
-server/index.ts      HTTP, Socket.IO rooms, dev/static frontend serving
+server/index.ts      Express app (/api/games, Vite in dev, dist/ in production), Socket.IO rooms, CLI
 shared/model.ts      Typed state contract
 src/                 React interface
 data/E2026-48.json.gz  Recording fixture (gzip JSON)

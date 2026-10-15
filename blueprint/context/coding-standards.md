@@ -25,7 +25,7 @@
 
 ## Project Structure
 
-- `server/index.ts` - entry point: CLI parsing, HTTP, Vite/static serving, Socket.IO,
+- `server/index.ts` - entry point: CLI parsing, the Express app (routes, Vite/static serving), Socket.IO,
   logging, startup
 - `server/live.ts` - upstream fetching, scheduling, backoff, request log lines
 - `server/adapters.ts` - raw endpoint JSON to normalized models; throws on unusable data
@@ -46,6 +46,9 @@
 
 ## Server and Data Flow
 
+- HTTP routes are Express routes on the `app` in `server/index.ts`, registered before the Vite/static
+  middleware and the 404 handler. Socket.IO and Vite HMR share the same `http` server. Add middleware
+  only for a current requirement.
 - The server is authoritative. Browsers never call EuroLeague; they receive complete
   `GameState` snapshots for the game room they watch.
 - Upstream access is limited to the seven `https://live.euroleague.net/api/` endpoints
