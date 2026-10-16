@@ -8,6 +8,7 @@ import { EventRow } from "./events.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 import { TopPerformers } from "./TopPerformers.tsx";
 import { ShotZones } from "./ShotZones.tsx";
+import { ShotChart } from "./ShotChart.tsx";
 
 export function OverviewTab({ game, revealed }: { game: GameState; revealed: RevealedPlays }) {
   const h = game.data.header;
@@ -71,6 +72,7 @@ export function OverviewTab({ game, revealed }: { game: GameState; revealed: Rev
         </div>
       </Panel>
       <ShotZones game={game} />
+      <ShotChart game={game} />
     </div>
   );
 }

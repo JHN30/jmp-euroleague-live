@@ -100,6 +100,11 @@ test('a finished game downloads once and plays in the browser without a socket',
   const located=recordedStore.state.data.points!.filter(isFieldGoal).filter(hasLocation).length;
   assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=zone-courts] [data-testid=zone-court]").length'),2);
   assert.equal(await browser.evaluate<number>('[...document.querySelectorAll("[data-testid=zone-courts] table tbody tr td:nth-child(2)")].reduce((n,td)=>n+Number(td.textContent.split("/")[1]),0)'),located);
+  // Shot chart: a court per team, one marker per located field goal, made as dots and missed as crosses.
+  const markers=await browser.evaluate<string[]>('[...document.querySelectorAll("[data-testid=shot-markers] > *")].map(m=>m.tagName)');
+  assert.equal(markers.length,located);
+  assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=shot-chart] [data-testid=shot-court]").length'),2);
+  assert.ok(markers.includes('circle')&&markers.includes('path'),'made and missed markers');
   // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.
   const rowTitles=`[...document.querySelectorAll('[data-testid=event-row] b')].map(b=>b.textContent)`;
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=event-row] [data-testid=team-chip]').length`)>0,'team chips in Latest possessions');

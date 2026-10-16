@@ -38,3 +38,18 @@ export function toScreen(coordX: number, coordY: number) {
 export function plotPosition(coordX: number, coordY: number) {
   return toScreen(coordX, Math.min(coordY, COURT.halfCourtY));
 }
+
+// Drawing constants shared by every court picture. The floor is drawn in the feed's frame and turned a quarter into
+// the landscape picture by one transform, so shapes use the same numbers as the classifier.
+export const FLOOR_TRANSFORM = "matrix(0 -1 1 0 0 0)";
+// The straight-and-arc outline of the three-point line, open toward the baseline.
+export const THREE_POINT_LINE = `M ${-COURT.threePointSidelineX},${COURT.baselineY} L ${-COURT.threePointSidelineX},${CORNER_THREE_MAX_Y} A ${COURT.threePointRadius} ${COURT.threePointRadius} 0 0 0 ${COURT.threePointSidelineX},${CORNER_THREE_MAX_Y} L ${COURT.threePointSidelineX},${COURT.baselineY}`;
+// The backcourt strip beyond the half-court line, and the picture's view box (hoop side to strip, full width).
+export const STRIP_FROM = COURT.halfCourtY + 30;
+export const STRIP_TO = COURT.halfCourtY + 160;
+export const COURT_VIEW = {
+  x: COURT.baselineY - 10,
+  y: -COURT.halfWidth - 10,
+  w: STRIP_TO + 10 - (COURT.baselineY - 10),
+  h: 2 * COURT.halfWidth + 20,
+};
