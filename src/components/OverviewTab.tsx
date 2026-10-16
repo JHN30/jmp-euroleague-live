@@ -1,6 +1,7 @@
 import type { GameState } from "../../shared/model.ts";
 import type { RevealedPlays } from "../reveal.ts";
 import { Compare, Evolution, QuarterTable } from "./charts.tsx";
+import { eventRows } from "../lib/events.ts";
 import { EventRow } from "./events.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
@@ -34,11 +35,11 @@ export function OverviewTab({ game, revealed }: { game: GameState; revealed: Rev
       <Panel>
         <PanelTitle title="Latest possessions" note={`${plays.length} events recorded`} />
         <div>
-          {plays
+          {eventRows(plays)
             .slice(-6)
             .reverse()
-            .map((p) => (
-              <EventRow key={p.id} play={p} homeCode={h?.homeCode} showTeam={false} fresh={revealed.fresh.has(p.id)} />
+            .map((r) => (
+              <EventRow key={r.id} row={r} header={h} fresh={r.plays.some((p) => revealed.fresh.has(p.id))} />
             ))}
           {!plays.length && <Empty text="Play-by-play will appear when the feed initializes." />}
         </div>

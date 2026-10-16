@@ -1,6 +1,7 @@
 import type { GameState } from "../../shared/model.ts";
 import type { RevealedPlays } from "../reveal.ts";
 import { selectClass } from "../lib/styles.ts";
+import { eventRows } from "../lib/events.ts";
 import { EventRow } from "./events.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
@@ -21,10 +22,10 @@ export function PlayByPlayTab({
 }) {
   const h = game.data.header;
   const plays = revealed.plays;
-  const timeline = plays
-    .filter((p) => (period === "All periods" || p.period === period) && (!scoring || p.score !== null))
-    .slice()
-    .reverse();
+  // Rows are built after filtering, so a substitution never spans a filtered-out play; newest first.
+  const timeline = eventRows(
+    plays.filter((p) => (period === "All periods" || p.period === period) && (!scoring || p.score !== null)),
+  ).reverse();
   const periods = [...new Set(plays.map((p) => p.period))];
   return (
     <Panel>
@@ -75,8 +76,8 @@ export function PlayByPlayTab({
         </div>
       </PanelTitle>
       <div>
-        {timeline.map((p) => (
-          <EventRow key={p.id} play={p} homeCode={h?.homeCode} showTeam fresh={revealed.fresh.has(p.id)} />
+        {timeline.map((r) => (
+          <EventRow key={r.id} row={r} header={h} fresh={r.plays.some((p) => revealed.fresh.has(p.id))} />
         ))}
         {!timeline.length && <Empty text="No events for this selection yet." />}
       </div>

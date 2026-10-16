@@ -79,6 +79,13 @@ test('a finished game downloads once and plays in the browser without a socket',
   // Seeking to the end is a jump of hundreds of plays: shown at once, nothing queued or highlighted.
   assert.equal(await browser.evaluate<number>(fresh),0);
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=pbp-pending]')`),false);
+  // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.
+  const rowTitles=`[...document.querySelectorAll('[data-testid=event-row] b')].map(b=>b.textContent)`;
+  assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=event-row] [data-testid=team-chip]').length`)>0,'team chips in Latest possessions');
+  await tab(browser,'Play-by-play');
+  const titles=await waitFor<string[]>(browser,rowTitles,v=>v.length>100,10000,'play-by-play rows');
+  assert.ok(titles.includes('Substitution'));assert.ok(titles.includes('Two-pointer made'));
+  assert.deepEqual(titles.filter(t=>t==='In'||t==='Out'),[]);
   const requests=await browser.evaluate<string[]>(`performance.getEntriesByType('resource').map(e=>e.name)`);
   assert.equal(requests.filter(r=>r.includes('/timeline')).length,1,'timeline downloaded once');
   assert.deepEqual(requests.filter(r=>r.includes('/socket.io')),[]);

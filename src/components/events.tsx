@@ -1,41 +1,37 @@
-import type { Play } from "../../shared/model.ts";
+import type { Header } from "../../shared/model.ts";
+import type { EventRowData } from "../lib/events.ts";
 
-/** One play-by-play row; the team code is colored by side when it is shown. A fresh row has just been revealed. */
-export function EventRow({
-  play: p,
-  homeCode,
-  showTeam,
-  fresh = false,
-}: {
-  play: Play;
-  homeCode?: string;
-  showTeam: boolean;
-  fresh?: boolean;
-}) {
+/** One play-by-play row: team chip (absent for game events), plain title, detail, and score. Fresh rows were just revealed. */
+export function EventRow({ row, header, fresh = false }: { row: EventRowData; header?: Header; fresh?: boolean }) {
+  const home = row.team !== "" && row.team === header?.homeCode;
+  const name = row.team === "" ? "" : home ? header?.home : row.team === header?.awayCode ? header?.away : row.team;
   return (
     <div
       className="event-row grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-base-300/60 py-3 last:border-b-0"
       data-fresh={fresh || undefined}
+      data-testid="event-row"
     >
       <time className="text-[0.7rem] font-semibold leading-tight text-base-content/60">
-        {p.period}
+        {row.period}
         <br />
-        {p.clock || "—"}
+        {row.clock || "—"}
       </time>
-      <div className="min-w-0">
-        <b className="text-sm font-semibold">
-          {showTeam ? (
-            <>
-              <span className={p.team === homeCode ? "text-primary" : "text-secondary"}>{p.team}</span>{" "}
-              {p.player || "Game event"}
-            </>
-          ) : (
-            p.player || p.team || "Game event"
-          )}
-        </b>
-        <p className="mt-0.5 text-xs text-base-content/65">{p.description}</p>
+      <div className="flex min-w-0 items-start gap-2">
+        {row.team && (
+          <span
+            className={`mt-px shrink-0 rounded px-1.5 py-px text-[0.65rem] font-extrabold tracking-wider ${home ? "bg-primary/15 text-primary" : "bg-secondary/15 text-secondary"}`}
+            title={name}
+            data-testid="team-chip"
+          >
+            {row.team}
+          </span>
+        )}
+        <div className="min-w-0">
+          <b className="text-sm font-semibold">{row.title}</b>
+          {row.detail && <p className="mt-0.5 text-xs text-base-content/65">{row.detail}</p>}
+        </div>
       </div>
-      <strong className="text-sm font-black tabular-nums">{p.score?.join("–") ?? ""}</strong>
+      <strong className="text-sm font-black tabular-nums">{row.score?.join("–") ?? ""}</strong>
     </div>
   );
 }
