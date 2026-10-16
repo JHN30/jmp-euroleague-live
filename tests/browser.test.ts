@@ -6,6 +6,10 @@ import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {findChrome,launchBrowser,waitFor,type Browser} from './support/browser.ts';
 import {startServer,root,randomPort} from './support/server.ts';
+import {fileURLToPath} from 'node:url';
+import {loadRecording} from '../server/replay.ts';
+import {GameStore} from '../server/state.ts';
+import {hasLocation,isFieldGoal} from '../src/lib/zones.ts';
 const chrome=findChrome();
 const skip=chrome?false:'Chrome/Edge/Chromium not found (set CHROME_PATH)';
 type Row={checked:string;valid:string;changed:string;next:string};
@@ -90,6 +94,12 @@ test('a finished game downloads once and plays in the browser without a socket',
   assert.ok(momentRows.every(t=>t!=='Substitution'&&t!=='Assist'&&t!=='Defensive rebound'),'only key moments listed');
   // Top performers: one row per statistic, both teams, from the final box score.
   assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=top-performers] tbody tr").length'),6);
+  // Shot zones: one court per team; labelled attempts add up to the located field goals of the recording.
+  const recorded=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+  const recordedStore=new GameStore(recorded.season,recorded.game,'replay');for(const e of recorded.events)recordedStore.apply(e);
+  const located=recordedStore.state.data.points!.filter(isFieldGoal).filter(hasLocation).length;
+  assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=zone-courts] [data-testid=zone-court]").length'),2);
+  assert.equal(await browser.evaluate<number>('[...document.querySelectorAll("[data-testid=zone-courts] table tbody tr td:nth-child(2)")].reduce((n,td)=>n+Number(td.textContent.split("/")[1]),0)'),located);
   // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.
   const rowTitles=`[...document.querySelectorAll('[data-testid=event-row] b')].map(b=>b.textContent)`;
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=event-row] [data-testid=team-chip]').length`)>0,'team chips in Latest possessions');

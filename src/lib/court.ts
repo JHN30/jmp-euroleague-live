@@ -1,0 +1,40 @@
+// FIBA half-court geometry in the feed's own frame: centimetres from the hoop, +y toward the half-court line,
+// +x toward the shooter's right. The zone classifier and the court drawing both read these constants, so the zones
+// cannot drift from the lines on the floor.
+export const COURT = {
+  halfWidth: 750,
+  baselineY: -157.5,
+  halfCourtY: 1242.5,
+  laneHalfWidth: 245,
+  freeThrowY: 422.5,
+  freeThrowRadius: 180,
+  restrictedRadius: 125,
+  restrictedEndY: -37.5,
+  threePointRadius: 675,
+  threePointSidelineX: 660,
+  backboardY: -37.5,
+  backboardHalfWidth: 90,
+  rimRadius: 22.5,
+  centerCircleRadius: 180,
+};
+
+// Where the straight three-point segment ends and the arc begins.
+export const CORNER_THREE_MAX_Y = Math.sqrt(COURT.threePointRadius ** 2 - COURT.threePointSidelineX ** 2);
+
+// Angles are measured from the baseline direction: under CORNER a shot is in the corner, from CORNER up to WING it is
+// on the wing, and from WING to straight on (90) it is central.
+export const CORNER_ANGLE = 36;
+export const WING_ANGLE = 72;
+// 30 ft.
+export const DEEP_THREE_DISTANCE = 914;
+
+// The court is drawn landscape: the hoop on the left, the half-court line on the right and the shooter's right
+// toward the top of the picture. A quarter turn of the feed's frame.
+export function toScreen(coordX: number, coordY: number) {
+  return { x: coordY, y: -coordX };
+}
+
+// Where a shot is drawn: a shot past the half-court line sits on the line, at its own lateral position.
+export function plotPosition(coordX: number, coordY: number) {
+  return toScreen(coordX, Math.min(coordY, COURT.halfCourtY));
+}

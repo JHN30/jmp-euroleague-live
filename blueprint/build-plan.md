@@ -25,6 +25,8 @@ Items 1 to 9 shipped before this project adopted the Blueprint workflow.
 - [x] 15. **Key moments and game clock** - key-moments view plus a richer clock and status for timeouts, TV timeouts, period ends, halftime, and final
 - [x] 16. **Top performers** - leading players by key statistics from the box score
 - [ ] 17. **Shots and zones** - zone heat maps first, then a court shot chart once coordinates are verified
+  - [x] 17a. **Zone heat map** - per-team half-court heat map of made/attempted and field-goal % by feed zone, free throws excluded
+  - [ ] 17b. **Court shot chart** - plot each shot by its coordinates (made dot, missed cross, per team) once coordinate orientation is verified
 - [ ] 18. **Overview page** - one page that shows all key game data together
 - [ ] 19. **Faster concurrent polling** - concurrent endpoint requests toward a 5 s interval, raised gradually across 6 to 10 simultaneous games without being blocked
 - [x] 20. **Express server** - replace the node:http request handler with Express to match production; Socket.IO, routes, and behavior unchanged
