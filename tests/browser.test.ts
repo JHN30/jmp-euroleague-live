@@ -69,8 +69,16 @@ test('a finished game downloads once and plays in the browser without a socket',
   const before=await browser.evaluate<string>(moment);
   await browser.evaluate(button('Play'));
   await waitFor<string>(browser,moment,v=>v.split('|')[1]!==before.split('|')[1],10000,'playback to advance');
+  // New plays are revealed one at a time and highlighted, then the highlight clears once playback is paused.
+  const fresh=`document.querySelectorAll('[data-fresh]').length`;
+  await waitFor<number>(browser,fresh,n=>n>0,20000,'a highlighted new play');
+  await browser.evaluate(button('Pause'));
+  await waitFor<number>(browser,fresh,n=>n===0,15000,'highlights to clear');
   await browser.evaluate(button('Final state'));
   await waitFor<string>(browser,text('[data-testid=score]'),v=>/^100:82FINAL/.test(v),10000,'final score');
+  // Seeking to the end is a jump of hundreds of plays: shown at once, nothing queued or highlighted.
+  assert.equal(await browser.evaluate<number>(fresh),0);
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=pbp-pending]')`),false);
   const requests=await browser.evaluate<string[]>(`performance.getEntriesByType('resource').map(e=>e.name)`);
   assert.equal(requests.filter(r=>r.includes('/timeline')).length,1,'timeline downloaded once');
   assert.deepEqual(requests.filter(r=>r.includes('/socket.io')),[]);

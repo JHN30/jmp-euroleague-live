@@ -1,11 +1,12 @@
 import type { GameState } from "../../shared/model.ts";
+import type { RevealedPlays } from "../reveal.ts";
 import { Compare, Evolution, QuarterTable } from "./charts.tsx";
 import { EventRow } from "./events.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
-export function OverviewTab({ game }: { game: GameState }) {
+export function OverviewTab({ game, revealed }: { game: GameState; revealed: RevealedPlays }) {
   const h = game.data.header;
-  const plays = game.data.playbyplay?.plays ?? [];
+  const plays = revealed.plays;
   return (
     <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr] lg:gap-5">
       <Panel>
@@ -37,7 +38,7 @@ export function OverviewTab({ game }: { game: GameState }) {
             .slice(-6)
             .reverse()
             .map((p) => (
-              <EventRow key={p.id} play={p} homeCode={h?.homeCode} showTeam={false} />
+              <EventRow key={p.id} play={p} homeCode={h?.homeCode} showTeam={false} fresh={revealed.fresh.has(p.id)} />
             ))}
           {!plays.length && <Empty text="Play-by-play will appear when the feed initializes." />}
         </div>

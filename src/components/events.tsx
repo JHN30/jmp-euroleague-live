@@ -1,9 +1,22 @@
 import type { Play } from "../../shared/model.ts";
 
-/** One play-by-play row; the team code is colored by side when it is shown. */
-export function EventRow({ play: p, homeCode, showTeam }: { play: Play; homeCode?: string; showTeam: boolean }) {
+/** One play-by-play row; the team code is colored by side when it is shown. A fresh row has just been revealed. */
+export function EventRow({
+  play: p,
+  homeCode,
+  showTeam,
+  fresh = false,
+}: {
+  play: Play;
+  homeCode?: string;
+  showTeam: boolean;
+  fresh?: boolean;
+}) {
   return (
-    <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-base-300/60 py-3 last:border-b-0">
+    <div
+      className="event-row grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-base-300/60 py-3 last:border-b-0"
+      data-fresh={fresh || undefined}
+    >
       <time className="text-[0.7rem] font-semibold leading-tight text-base-content/60">
         {p.period}
         <br />

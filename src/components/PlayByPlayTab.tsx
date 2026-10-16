@@ -1,23 +1,26 @@
 import type { GameState } from "../../shared/model.ts";
+import type { RevealedPlays } from "../reveal.ts";
 import { selectClass } from "../lib/styles.ts";
 import { EventRow } from "./events.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
 export function PlayByPlayTab({
   game,
+  revealed,
   period,
   onPeriod,
   scoring,
   onScoring,
 }: {
   game: GameState;
+  revealed: RevealedPlays;
   period: string;
   onPeriod: (period: string) => void;
   scoring: boolean;
   onScoring: (scoring: boolean) => void;
 }) {
   const h = game.data.header;
-  const plays = game.data.playbyplay?.plays ?? [];
+  const plays = revealed.plays;
   const timeline = plays
     .filter((p) => (period === "All periods" || p.period === period) && (!scoring || p.score !== null))
     .slice()
@@ -34,6 +37,18 @@ export function PlayByPlayTab({
               data-testid="pbp-count"
             >
               {timeline.length}
+            </span>
+            {revealed.pending > 0 && (
+              <span
+                className="ml-1.5 rounded bg-primary/15 px-1.5 py-px align-middle text-[0.7rem] font-bold text-primary"
+                data-testid="pbp-pending"
+                title="New events still appearing"
+              >
+                +{revealed.pending}
+              </span>
+            )}
+            <span className="sr-only" aria-live="polite">
+              {revealed.burst > 1 ? `${revealed.burst} new events` : ""}
             </span>
           </>
         }
@@ -61,7 +76,7 @@ export function PlayByPlayTab({
       </PanelTitle>
       <div>
         {timeline.map((p) => (
-          <EventRow key={p.id} play={p} homeCode={h?.homeCode} showTeam />
+          <EventRow key={p.id} play={p} homeCode={h?.homeCode} showTeam fresh={revealed.fresh.has(p.id)} />
         ))}
         {!timeline.length && <Empty text="No events for this selection yet." />}
       </div>

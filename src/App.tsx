@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { usePlayback } from "./playback.ts";
+import { useRevealedPlays } from "./reveal.ts";
 import { useGameFeed } from "./socket.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
 import { Footer } from "./components/Footer.tsx";
@@ -23,6 +24,8 @@ export function App() {
   const game = playback.active ? playback.game : feed.game;
   const error = playback.active ? playback.error || feed.error : feed.error;
   const control = playback.active ? playback.control : feed.control;
+  // Overview and Play-by-play show the same revealed plays.
+  const revealed = useRevealedPlays(game);
   const [tab, setTab] = useState<TabName>("Overview");
   const [team, setTeam] = useState(0);
   const [period, setPeriod] = useState("All periods");
@@ -101,10 +104,11 @@ export function App() {
             <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
               <Tabs current={view} onChange={setTab} names={playback.active ? playbackTabs : undefined} />
               <TabPanel current={view}>
-                {view === "Overview" && <OverviewTab game={game} />}
+                {view === "Overview" && <OverviewTab game={game} revealed={revealed} />}
                 {view === "Box score" && <BoxScoreTab game={game} team={team} onTeam={setTeam} />}
                 {view === "Play-by-play" && (
                   <PlayByPlayTab
+                    revealed={revealed}
                     game={game}
                     period={period}
                     onPeriod={setPeriod}
