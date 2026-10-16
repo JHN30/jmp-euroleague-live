@@ -51,6 +51,9 @@ Next (from `NOTES.txt`):
 - One overview page showing all key data
 - Finished games replayed in the browser from one cached download, with each viewer's own controls
 - Live updates that send only what changed, so many viewers stay cheap
+- Start-time scheduling: read the season schedule once and poll each game only from 10
+  minutes before its start until 10 minutes after it is final, so staggered games do not
+  all poll from the first tip-off
 - Faster, concurrent polling (target: every endpoint every 5 seconds) tested against
   up to 10 simultaneous games without being blocked
 
@@ -104,8 +107,11 @@ Production deployment belongs to the main JMP EuroLeague project, not this repos
 ## 9. Usage model and constraints (optional)
 
 - Local, single-operator use during live games; no accounts, auth, or database.
-- Upstream: only the seven `https://live.euroleague.net/api/` endpoints. No v2/v3 or
-  schedule APIs. Upstream request volume must not grow with visitors.
+- Upstream: the seven `https://live.euroleague.net/api/` endpoints for live data, plus the
+  season schedule at `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/games`,
+  read only to time when each game's polling starts and stops (fetched at startup and then
+  rarely, never per poll). No other v2/v3 APIs. Upstream request volume must not grow with
+  visitors.
 - A 403 or 429 stops all polling with no automatic retry. Permitted upstream rates are
   unknown; faster polling must be raised gradually and watched.
 - Up to 12 games per server. Game codes are supplied manually and verified independently.

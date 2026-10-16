@@ -32,3 +32,4 @@ Items 1 to 9 shipped before this project adopted the Blueprint workflow.
 - [x] 20. **Express server** - replace the node:http request handler with Express to match production; Socket.IO, routes, and behavior unchanged
 - [x] 21. **Finished game playback** - download a finished game's compact timeline once (cacheable, no socket) and play it in the browser with each viewer's own controls
 - [x] 22. **Live change updates** - on join send the full state once, then only what changed per endpoint; nothing beyond keep-alive when nothing changes
+- [ ] 23. **Start-time scheduling** - read the season schedule once from the v2 games endpoint; poll each configured game from 10 minutes before its UTC start until 10 minutes after final; show "starts at" for games not yet open
