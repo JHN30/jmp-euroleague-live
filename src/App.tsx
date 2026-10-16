@@ -11,6 +11,7 @@ import { ReplayLab } from "./components/ReplayLab.tsx";
 import { Scoreboard } from "./components/Scoreboard.tsx";
 import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
+import { startText } from "./lib/format.ts";
 import { alertClass, focusRing, selectClass } from "./lib/styles.ts";
 
 const STALE_MS = 90_000;
@@ -75,6 +76,7 @@ export function App() {
               {games.map((g) => (
                 <option value={g.key} key={g.key}>
                   {g.key}
+                  {g.schedule && (g.phase === "waiting" || g.phase === "pregame") ? ` · starts ${startText(g.schedule)}` : ""}
                 </option>
               ))}
             </select>

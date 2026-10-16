@@ -6,6 +6,9 @@
 //                         same (repeat the last body), empty (200 with no body), 503, 429.
 //                         Unset: replay the recorded observation sequence as it happened.
 //  MOCK_UPSTREAM_DELAY_MS artificial response latency.
+//  MOCK_SCHEDULE          the v2 season schedule: unset or `fail` answers 503, `429` answers 429, otherwise a JSON map
+//                         of game code to seconds from the request until its start, e.g. {"48":1500}. The body also
+//                         holds entries with bad dates and other codes, which the server must skip.
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {loadRecording} from '../../server/replay.ts';
@@ -24,8 +27,21 @@ for(const endpoint of endpoints){
 }
 const respond=(body:string,status=200)=>new Response(body,{status,headers:{'content-type':'application/json'}});
 const original=globalThis.fetch;
+const schedule=process.env.MOCK_SCHEDULE;
+const scheduleBody=()=>{
+ const starts=JSON.parse(schedule!) as Record<string,number>;
+ const data:unknown[]=[{gameCode:1,utcDate:'not a date'},{gameCode:'2',utcDate:'2026-10-01T18:00:00Z'},{gameCode:3},{gameCode:380,utcDate:'2027-05-01T18:00:00Z'}];
+ for(const [code,seconds] of Object.entries(starts))data.push({gameCode:Number(code),utcDate:new Date(Date.now()+seconds*1000).toISOString()});
+ return JSON.stringify({data,total:data.length});
+};
 globalThis.fetch=async(input,init)=>{
  const url=new URL(input instanceof Request?input.url:String(input));
+ if(url.hostname==='api-live.euroleague.net'){
+  if(latency)await delay(latency);
+  if(!url.pathname.endsWith('/games'))return respond('',404);
+  if(!schedule||schedule==='fail')return respond('',503);
+  return schedule==='429'?respond('',429):respond(scheduleBody());
+ }
  if(url.hostname!=='live.euroleague.net')return original(input,init);
  if(latency)await delay(latency);
  const feed=feeds.get(url.pathname);

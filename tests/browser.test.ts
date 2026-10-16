@@ -56,6 +56,25 @@ test('dev React app updates every tab and Source health from live polling withou
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
+test('a game that has not opened shows its start and opening time, and Source health shows the opening as Next check',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":1500}',MOCK_UPSTREAM_PATTERN:'change'}});
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=starts-at]')`,v=>v,30000,'the start time to render');
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=starts-at]').textContent`),/^Starts \w{3},? \d{1,2} \w{3},? \d\d:\d\d/);
+  const opens=await browser.evaluate<string>(`document.body.textContent.match(/Polling opens (\\d\\d:\\d\\d:\\d\\d)/)?.[1]??''`);
+  assert.match(opens,/^\d\d:\d\d:\d\d$/);
+  assert.doesNotMatch(await browser.evaluate<string>(`document.body.textContent`),/Awaiting feed/);
+  await tab(browser,'Source health');
+  const next=await waitFor<Record<string,Row>>(browser,sources,v=>Object.keys(v).length>=7,10000,'Source health rows');
+  assert.ok(Object.values(next).every(r=>r.next===opens&&r.checked==='—'),JSON.stringify(next));
+  await new Promise(r=>setTimeout(r,4000));
+  assert.equal([...server.output().matchAll(/E2026:48\s+\w+\s+HTTP/g)].length,0,'no game request before the opening');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
 test('a finished game downloads once and plays in the browser without a socket',{skip,timeout:90000},async()=>{
  // The default mode is playback; dev mode runs it through Vite and React StrictMode as `npm run dev` does.
  const server=await startServer(['--no-log','--no-record']);

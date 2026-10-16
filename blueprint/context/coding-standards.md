@@ -27,7 +27,8 @@
 
 - `server/index.ts` - entry point: CLI parsing, the Express app (routes, Vite/static serving), Socket.IO,
   logging, startup
-- `server/live.ts` - upstream fetching, scheduling, backoff, request log lines
+- `server/live.ts` - upstream fetching, scheduling, backoff, request log lines, start-time gating
+- `server/schedule.ts` - the season schedule read (game code to UTC start)
 - `server/adapters.ts` - raw endpoint JSON to normalized models; throws on unusable data
 - `server/state.ts` - `GameStore`: retention, source health, phase derivation
 - `server/replay.ts` - recorded-game playback

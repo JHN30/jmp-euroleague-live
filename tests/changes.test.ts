@@ -47,3 +47,17 @@ test('an update built on another revision does not apply, and identical states p
  assert.equal(applyUpdate({...before,key:'E2026:49'},update),null);
  assert.equal(diffState(store.state,structuredClone(store.state)),null);
 });
+test('a schedule change is one small update, and an unchanged schedule is none',()=>{
+ const store=new GameStore(recording.season,recording.game,'live');
+ const before=structuredClone(store.state);
+ const schedule={start:'2026-10-16T19:30:00.000Z',opensAt:'2026-10-16T19:20:00.000Z'};
+ store.setSchedule(schedule);
+ const update=diffState(before,store.state)!;
+ assert.deepEqual(Object.keys(update).sort(),['from','key','revision','schedule','sourceTime']);
+ assert.equal(update.revision,before.revision+1);assert.deepEqual(update.schedule,schedule);
+ assert.deepEqual(applyUpdate(wire(before),wire(update)),wire(store.state));
+ const sent=structuredClone(store.state);store.setSchedule({...schedule});
+ assert.equal(store.state.revision,sent.revision);assert.equal(diffState(sent,store.state),null);
+ store.setSchedule({start:'2026-10-16T20:00:00.000Z',opensAt:'2026-10-16T19:50:00.000Z'});
+ assert.equal(diffState(sent,store.state)!.schedule!.start,'2026-10-16T20:00:00.000Z');
+});

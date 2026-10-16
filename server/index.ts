@@ -11,6 +11,7 @@ import { diffState } from "./changes.ts";
 import { gamesRouter } from "./routes/games.ts";
 import type { GameListing } from "../shared/model.ts";
 import { Poller, describeSchedule, timestamp } from "./live.ts";
+import { OPEN_BEFORE_MS } from "./schedule.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -97,6 +98,7 @@ const listings = (): GameListing[] => [
     mode: s.mode,
     phase: s.phase,
     header: s.data.header,
+    schedule: s.schedule,
   })),
   ...[...finished.values()].map((g) => g.listing),
 ];
@@ -197,7 +199,7 @@ const poller = live
   ? new Poller(stores, interval, broadcast, log, (store, endpoint, result) => {
       recorders.get(store.state.key)?.record(endpoint, result);
       monitor?.countRequest(result.bytes);
-    })
+    }, { season, observe: (result) => monitor?.countRequest(result.bytes) })
   : null;
 let resourceTimer: NodeJS.Timeout | null = null;
 server.listen(port, "127.0.0.1", () => {
@@ -207,6 +209,7 @@ server.listen(port, "127.0.0.1", () => {
   if (poller) {
     log(`Games ${stores.map((s) => s.state.key).join(", ")} · --interval ${intervalSeconds}s`);
     log(`Schedule: ${describeSchedule(interval)}`);
+    log(`Start times: the season schedule is read at startup; each game is polled from ${OPEN_BEFORE_MS / 60_000} min before its start`);
     if (logFile) log(`Logging to ${logFile}`);
     for (const r of recorders.values()) log(`Recording to ${r.folder}`);
     if (monitor) {

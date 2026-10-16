@@ -1,4 +1,4 @@
-import type { GameState } from "../../shared/model.ts";
+import type { GameSchedule, GameState } from "../../shared/model.ts";
 
 export const phaseLabels: Record<GameState["phase"], string> = {
   waiting: "Awaiting feed",
@@ -12,6 +12,26 @@ export const stamp = (time: string | number | null) =>
   time
     ? new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
     : "—";
+
+/** The scheduled start in the viewer's local time with the zone name, e.g. "Fri 16 Oct, 20:30 CEST". */
+export const startText = (schedule: GameSchedule) =>
+  new Date(schedule.start).toLocaleString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+
+/** What to say about a game's start; `opens` only until polling opens. Null without a known start. */
+export const startLabel = (schedule: GameSchedule | undefined, now: number) =>
+  schedule
+    ? {
+        starts: `Starts ${startText(schedule)}`,
+        opens: now < Date.parse(schedule.opensAt) ? `Polling opens ${stamp(schedule.opensAt)}` : null,
+      }
+    : null;
 
 export const clockAge = (time: string | null, now: number) =>
   time ? `${Math.max(0, Math.round((now - Date.parse(time)) / 1000))}s ago` : "No valid data yet";

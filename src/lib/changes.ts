@@ -29,6 +29,7 @@ export function applyUpdate(state: GameState | null, update: GameUpdate): GameSt
   };
   if (update.phase !== undefined) next.phase = update.phase;
   if (update.halted !== undefined) next.halted = update.halted;
+  if (update.schedule) next.schedule = update.schedule;
   if ("replay" in update) next.replay = update.replay;
   return next;
 }

@@ -1,6 +1,6 @@
 # JMP Live — EuroLeague standalone demo
 
-React + TypeScript, a Node.js/TypeScript backend, and Socket.IO. Uses only `https://live.euroleague.net/api/` for upstream game data. The original JMP EuroLeague repository is untouched. No database, Redis, account, or API key is required.
+React + TypeScript, a Node.js/TypeScript backend, and Socket.IO. Uses `https://live.euroleague.net/api/` for upstream game data, plus one read of the season schedule (`https://api-live.euroleague.net/v2/competitions/E/seasons/<season>/games`) to time when each game's polling starts. The original JMP EuroLeague repository is untouched. No database, Redis, account, or API key is required.
 
 ## Run locally
 
@@ -53,6 +53,8 @@ npm run dev -- --live --season E2026 --games 55,56,57,58,59,60 --interval 30
 
 Server arguments must follow `--`; `npm run dev --interval 10` would hand the flag to npm, so the server refuses to start in that case. `--interval 10` and `--interval=10` are equivalent; unknown arguments and missing values are errors rather than silent defaults. Startup prints the games, the interval actually in use, and the resulting schedule.
 
+Live mode reads the season schedule once at startup and starts polling each game 10 minutes before its scheduled start (the page shows "Starts …" and a "Polling opens" time until then, and Source health shows the opening as Next check). A game that is not in the schedule, or any game when the schedule cannot be read, is polled immediately. While some game has not opened the schedule is re-read at most hourly, so a moved start is followed; once every game is open there are no further schedule requests. A 403 or 429 on the schedule stops all polling like any other restriction.
+
 ### Terminal log
 
 In live mode everything printed to the terminal is also written to `logs/<season>_<games>_<UTC start time>.log` (for example `logs/E2026_54-55_2026-10-16T16-45-00-000Z.log`). Each line is written to disk as it is printed, so the file is complete while the server runs and after Ctrl+C or a crash. The path is printed at startup. `--no-log` turns this off; playback and replay modes do not write a log. The `logs/` folder is git-ignored.
@@ -104,7 +106,7 @@ A game selector appears when multiple games are configured. Socket subscriptions
 3. A 403 or 429 immediately stops the scheduler for all games. There is no automatic retry after access restrictions. Review the reason before restarting.
 4. Source freshness is separate from socket connectivity. The UI uses the last valid response, not the last meaningful change, to detect a delayed Header (90 seconds). Other feeds may legitimately be unchanged.
 5. The clock is displayed exactly as captured. It is never counted down locally. `GameTime` is elapsed feed time; `RemainingPartialTime` is the displayed period clock.
-6. An `EG` event enters Finalizing while Header is still live. Header `Live: false` plus game-end/elapsed-time evidence confirms Final. Comparisons may still say live after completion and do not override Header. After confirmed Final, poll at least 60 seconds apart for ten minutes, then stop that game. There is no v2/v3 reconciliation in this demo.
+6. An `EG` event enters Finalizing while Header is still live. Header `Live: false` plus game-end/elapsed-time evidence confirms Final. Comparisons may still say live after completion and do not override Header. After confirmed Final, poll at least 60 seconds apart for ten minutes, then stop that game. There is no v2/v3 reconciliation in this demo; the schedule request only times when polling starts.
 7. Endpoint payloads are normalized before comparing meaningful data. Every completed request, changed or not, updates source health (`checkedAt` on every response, `validAt` on every usable response, `changedAt` only when normalized data differs) and Socket.IO pushes only what changed. A viewer receives the full state once when it starts watching a game (`snapshot`). After that, each request sends an `update` with the changed fields only: that endpoint's source status (about 0.3 kB when the data is unchanged), the game data of endpoints whose normalized data changed, with new or corrected plays and shots as list patches, and any changed phase or stop flag. Nothing is sent when nothing changed. Over the whole recorded game the updates total under 1% of what full snapshots would have sent. Every update names the revision it builds on; a page holding another revision asks for the full state again, and a reconnect always starts from a fresh snapshot. In `--replay`, play, pause, seek, and speed changes resend the full state. The browser resubscribes when the tab becomes visible again; a subscription that is not acknowledged within 5 s, or 60 s without any server message, forces a fresh connection. If the server no longer offers the selected game (for example after a restart with other `--games`), the page switches to the server's current game list without a reload. The header shows how long ago the last state arrived.
 
 8. Play-by-play never dumps a burst on the viewer. When an update brings several new plays, they appear one at a time, oldest first, 0.8 s apart (a bigger burst speeds up to finish within 6 s), and each new row stays highlighted for 5 s; a `+N` badge shows how many are still coming. Overview and Play-by-play show the same plays. Joining, reconnecting, or seeking forward by more than 20 plays shows them at once, and plays removed or corrected upstream change immediately. Only the play rows wait; the scoreboard, box score, and charts update at once, so during a burst the score can lead the rows by a few seconds. With reduced motion, rows are highlighted without sliding in.
@@ -117,7 +119,8 @@ Intervals are experimental configuration, **not a statement of upstream permitte
 ```text
 server/adapters.ts   Raw live JSON → normalized models
 server/state.ts      Endpoint retention, health, phase derivation
-server/live.ts       Fetching, timeout, centralized scheduler, backoff
+server/live.ts       Fetching, timeout, centralized scheduler, backoff, start-time gating
+server/schedule.ts   Season schedule read (game code to UTC start)
 server/replay.ts     Deterministic shared replay and seeking (--replay)
 server/changes.ts    Diffs between game states (live updates and playback frames)
 server/timeline.ts   Recording → compact playback timeline (data changes, list patches for plays and shots)
@@ -152,4 +155,4 @@ The fixture's events contain `at` (original monitor observation/request-start ti
 
 The recording tests one real game. Overtime behavior is covered by synthetic tests because the supplied archive has no overtime. Live polling logic is tested with mocked responses; REST, Socket.IO delivery, replay controls, and reconnection are tested against a running local server, and the React app is checked in headless Chrome against a live-mode server with mocked upstream responses. A real external API session during a live game has not been tested. The next meaningful test is your actual single-game run, followed by multiple simultaneous games.
 
-Check feed initialization, delays, overtime labels, late corrections, source errors, and reconnection during that run. Friday's multi-game use needs confirmed game codes and observation of the scheduler's actual cadence. Automatic schedule discovery, durable live-state storage, verified court coordinates, multiple-overtime real captures, production authentication/hosting, and main-project integration remain later work.
+Check feed initialization, delays, overtime labels, late corrections, source errors, and reconnection during that run. Friday's multi-game use needs confirmed game codes and observation of the scheduler's actual cadence. Automatic game-code discovery, durable live-state storage, verified court coordinates, multiple-overtime real captures, production authentication/hosting, and main-project integration remain later work.

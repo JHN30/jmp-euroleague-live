@@ -1,5 +1,5 @@
 import type { GameState, Play } from "../../shared/model.ts";
-import { clockAge, phaseLabels, stamp } from "../lib/format.ts";
+import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
 import { gameStatus, type StatusTone } from "../lib/moments.ts";
 import { Dot } from "./ui.tsx";
 
@@ -48,6 +48,10 @@ export function Scoreboard({
       .at(-1) ?? null;
   const live = game.phase === "in-progress";
   const status = gameStatus(game.phase, h, plays);
+  // Before the first data, a game with a known start reads as scheduled, not as a missing feed.
+  const waiting = game.phase === "waiting" || game.phase === "pregame";
+  const start = waiting ? startLabel(game.schedule, reference) : null;
+  const phaseLabel = game.phase === "waiting" && start?.opens ? "Scheduled" : phaseLabels[game.phase];
   return (
     <section className="panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3 sm:px-5">
@@ -55,7 +59,7 @@ export function Scoreboard({
           className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-wider ${live ? "bg-success/15 text-success" : game.phase === "final" ? "bg-base-300 text-base-content/80" : "bg-primary/15 text-primary"}`}
         >
           {live && <Dot tone="live" />}
-          {phaseLabels[game.phase]}
+          {phaseLabel}
         </span>
         <span className="micro-label text-[0.65rem]">
           Round {h?.round || "—"} · Game {game.game}
@@ -71,9 +75,14 @@ export function Scoreboard({
             {h?.score[1] ?? "—"}
           </strong>
           <div className="mt-3 text-xs font-bold text-primary sm:text-sm">
-            {game.phase === "final" ? "FINAL" : h?.period || phaseLabels[game.phase]}
+            {game.phase === "final" ? "FINAL" : h?.period || phaseLabel}
             {h?.clock && game.phase !== "final" ? ` · ${h.clock}` : ""}
           </div>
+          {start && (
+            <div className="mt-2 text-xs font-semibold text-base-content/80 sm:text-sm" data-testid="starts-at">
+              {start.starts}
+            </div>
+          )}
           {status && (
             <span
               className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wider ${statusTone[status.tone]}`}
@@ -91,7 +100,7 @@ export function Scoreboard({
         <Team side="away" code={h?.awayCode} name={h?.away} />
       </div>
       <div className="flex flex-col gap-1 border-t border-base-300 bg-base-200/50 px-4 py-3 text-xs text-base-content/65 sm:flex-row sm:justify-between sm:px-5">
-        <span>{h?.venue || "Waiting for the live feed to initialize"}</span>
+        <span>{h?.venue || start?.opens || "Waiting for the live feed to initialize"}</span>
         {game.mode === "playback" ? (
           <span>
             Recorded at <b className="font-semibold text-base-content">{stamp(game.sourceTime)}</b>

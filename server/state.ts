@@ -1,4 +1,4 @@
-import {endpoints,emptySource,type Endpoint,type EndpointData,type GameState,type RecordingEvent,periodLabel} from '../shared/model.ts';
+import {endpoints,emptySource,type Endpoint,type EndpointData,type GameSchedule,type GameState,type RecordingEvent,periodLabel} from '../shared/model.ts';
 import {normalize} from './adapters.ts';
 // What one observation did to an endpoint: first valid data, a meaningful change, a valid repeat, or a failure.
 export type Outcome='baseline'|'changed'|'unchanged'|'empty'|'error'|'blocked';
@@ -27,6 +27,11 @@ export class GameStore {
   }
   this.derivePhase();this.state.revision++;
   return outcome;
+ }
+ /** Records a scheduled start; the revision moves only when it changed, so viewers get exactly one update. */
+ setSchedule(schedule:GameSchedule){
+  if(this.state.schedule?.start===schedule.start&&this.state.schedule.opensAt===schedule.opensAt)return;
+  this.state.schedule=schedule;this.state.revision++;
  }
  derivePhase(){
   const h=this.state.data.header,p=this.state.data.playbyplay;
