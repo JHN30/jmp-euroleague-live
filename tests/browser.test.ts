@@ -88,6 +88,8 @@ test('a finished game downloads once and plays in the browser without a socket',
   const momentRows=await browser.evaluate<string[]>('[...document.querySelectorAll("[data-testid=key-moments] [data-testid=event-row] b")].map(b=>b.textContent)');
   assert.ok(momentRows.length>0&&momentRows.length<=6,'Overview shows at most 6 key moments');
   assert.ok(momentRows.every(t=>t!=='Substitution'&&t!=='Assist'&&t!=='Defensive rebound'),'only key moments listed');
+  // Top performers: one row per statistic, both teams, from the final box score.
+  assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=top-performers] tbody tr").length'),6);
   // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.
   const rowTitles=`[...document.querySelectorAll('[data-testid=event-row] b')].map(b=>b.textContent)`;
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=event-row] [data-testid=team-chip]').length`)>0,'team chips in Latest possessions');

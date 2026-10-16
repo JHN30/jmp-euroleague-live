@@ -6,6 +6,7 @@ import { eventRows } from "../lib/events.ts";
 import { keyMoments, momentRow } from "../lib/moments.ts";
 import { EventRow } from "./events.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
+import { TopPerformers } from "./TopPerformers.tsx";
 
 export function OverviewTab({ game, revealed }: { game: GameState; revealed: RevealedPlays }) {
   const h = game.data.header;
@@ -39,6 +40,10 @@ export function OverviewTab({ game, revealed }: { game: GameState; revealed: Rev
       <Panel>
         <PanelTitle title="Team comparison" note="Independent feeds can update at different times" />
         <Compare rows={[...(game.data.comparison ?? []), ...(game.data.shootinggraphic ?? [])]} />
+      </Panel>
+      <Panel>
+        <PanelTitle title="Top performers" note="Team leaders from the box score" />
+        <TopPerformers game={game} />
       </Panel>
       <Panel>
         <PanelTitle title="Key moments" note="Baskets, period ends, timeouts, fouling out, lead changes" />
