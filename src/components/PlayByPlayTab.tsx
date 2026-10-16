@@ -1,7 +1,9 @@
 import type { GameState } from "../../shared/model.ts";
+import { useFreshIds } from "../fresh.ts";
 import type { RevealedPlays } from "../reveal.ts";
 import { selectClass } from "../lib/styles.ts";
 import { eventRows } from "../lib/events.ts";
+import { keyMoments, momentRow } from "../lib/moments.ts";
 import { EventRow } from "./events.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
@@ -12,6 +14,8 @@ export function PlayByPlayTab({
   onPeriod,
   scoring,
   onScoring,
+  moments,
+  onMoments,
 }: {
   game: GameState;
   revealed: RevealedPlays;
@@ -19,12 +23,22 @@ export function PlayByPlayTab({
   onPeriod: (period: string) => void;
   scoring: boolean;
   onScoring: (scoring: boolean) => void;
+  moments: boolean;
+  onMoments: (moments: boolean) => void;
 }) {
   const h = game.data.header;
   const plays = revealed.plays;
   // Rows are built after filtering, so a substitution never spans a filtered-out play; newest first.
-  const timeline = eventRows(
-    plays.filter((p) => (period === "All periods" || p.period === period) && (!scoring || p.score !== null)),
+  const inPeriod = (p: { period: string }) => period === "All periods" || p.period === period;
+  const allMoments = keyMoments(game.data.playbyplay?.plays ?? []);
+  const freshMoments = useFreshIds(
+    allMoments.map((m) => m.id),
+    game.key,
+  );
+  const timeline = (
+    moments
+      ? allMoments.filter((m) => inPeriod(m.play)).map(momentRow)
+      : eventRows(plays.filter((p) => inPeriod(p) && (!scoring || p.score !== null)))
   ).reverse();
   const periods = [...new Set(plays.map((p) => p.period))];
   return (
@@ -68,7 +82,19 @@ export function PlayByPlayTab({
             <input
               type="checkbox"
               className="size-4 accent-primary"
-              checked={scoring}
+              checked={moments}
+              onChange={(e) => onMoments(e.target.checked)}
+            />
+            Key moments only
+          </label>
+          <label
+            className={`flex items-center gap-2 text-sm text-base-content/70 ${moments ? "opacity-50" : "cursor-pointer"}`}
+          >
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={scoring && !moments}
+              disabled={moments}
               onChange={(e) => onScoring(e.target.checked)}
             />
             Scoring only
@@ -77,9 +103,9 @@ export function PlayByPlayTab({
       </PanelTitle>
       <div>
         {timeline.map((r) => (
-          <EventRow key={r.id} row={r} header={h} fresh={r.plays.some((p) => revealed.fresh.has(p.id))} />
+          <EventRow key={r.id} row={r} header={h} fresh={moments ? freshMoments.has(r.id) : r.plays.some((p) => revealed.fresh.has(p.id))} />
         ))}
-        {!timeline.length && <Empty text="No events for this selection yet." />}
+        {!timeline.length && <Empty text={moments ? "No key moments for this selection yet." : "No events for this selection yet."} />}
       </div>
     </Panel>
   );

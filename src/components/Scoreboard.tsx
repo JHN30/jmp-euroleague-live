@@ -1,5 +1,6 @@
-import type { GameState } from "../../shared/model.ts";
+import type { GameState, Play } from "../../shared/model.ts";
 import { clockAge, phaseLabels, stamp } from "../lib/format.ts";
+import { gameStatus, type StatusTone } from "../lib/moments.ts";
 import { Dot } from "./ui.tsx";
 
 function Team({ side, code, name }: { side: "home" | "away"; code?: string; name?: string }) {
@@ -21,7 +22,23 @@ function Team({ side, code, name }: { side: "home" | "away"; code?: string; name
   );
 }
 
-export function Scoreboard({ game, reference, stale }: { game: GameState; reference: number; stale: boolean }) {
+const statusTone: Record<StatusTone, string> = {
+  live: "bg-success/15 text-success",
+  pause: "bg-warning/15 text-warning",
+  end: "bg-base-300 text-base-content/80",
+};
+
+export function Scoreboard({
+  game,
+  plays,
+  reference,
+  stale,
+}: {
+  game: GameState;
+  plays: Play[];
+  reference: number;
+  stale: boolean;
+}) {
   const h = game.data.header;
   const latestValid =
     Object.values(game.sources)
@@ -30,6 +47,7 @@ export function Scoreboard({ game, reference, stale }: { game: GameState; refere
       .sort()
       .at(-1) ?? null;
   const live = game.phase === "in-progress";
+  const status = gameStatus(game.phase, h, plays);
   return (
     <section className="panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3 sm:px-5">
@@ -56,6 +74,15 @@ export function Scoreboard({ game, reference, stale }: { game: GameState; refere
             {game.phase === "final" ? "FINAL" : h?.period || phaseLabels[game.phase]}
             {h?.clock && game.phase !== "final" ? ` · ${h.clock}` : ""}
           </div>
+          {status && (
+            <span
+              className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wider ${statusTone[status.tone]}`}
+              title="Derived from the latest play-by-play event. A stoppage shows until the next event arrives, because the feed records no end."
+              data-testid="game-status"
+            >
+              {status.label}
+            </span>
+          )}
           <small className="mt-1 block text-[0.65rem] text-base-content/60 sm:text-xs">
             {game.mode === "live" ? "Clock as reported" : "Recorded clock"}
             {stale && <span className="text-warning"> · Feed delayed</span>}

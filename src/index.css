@@ -238,16 +238,24 @@
   .event-row[data-fresh] {
     background-color: color-mix(in srgb, var(--color-primary) 12%, transparent);
     box-shadow: inset 3px 0 0 var(--color-primary);
+  }
+  /* Only on rows mounted fresh. The row opens up from zero height, so the rows below slide down instead of jumping. */
+  .event-enter {
+    overflow: hidden;
     animation: event-in 0.35s ease-out;
   }
   @keyframes event-in {
     from {
       opacity: 0;
-      transform: translateY(-0.5rem);
+      max-height: 0;
+      padding-block: 0;
+    }
+    to {
+      max-height: 10rem;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .event-row[data-fresh] {
+    .event-enter {
       animation: none;
     }
     .event-row {

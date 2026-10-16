@@ -72,6 +72,10 @@ test('a finished game downloads once and plays in the browser without a socket',
   // New plays are revealed one at a time and highlighted, then the highlight clears once playback is paused.
   const fresh=`document.querySelectorAll('[data-fresh]').length`;
   await waitFor<number>(browser,fresh,n=>n>0,20000,'a highlighted new play');
+  // Key moments are highlighted as they appear: newest first, so no stale row sits above a fresh one.
+  const momentFlags='[...document.querySelectorAll("[data-testid=key-moments] [data-testid=event-row]")].map(r=>r.hasAttribute("data-fresh")?"1":"0").join("")';
+  const flags=await waitFor<string>(browser,momentFlags,v=>v.includes('1'),20000,'a highlighted key moment');
+  assert.match(flags,/^1+0*$/,'fresh key moments are the newest rows');
   await browser.evaluate(button('Pause'));
   await waitFor<number>(browser,fresh,n=>n===0,15000,'highlights to clear');
   await browser.evaluate(button('Final state'));
@@ -79,12 +83,26 @@ test('a finished game downloads once and plays in the browser without a socket',
   // Seeking to the end is a jump of hundreds of plays: shown at once, nothing queued or highlighted.
   assert.equal(await browser.evaluate<number>(fresh),0);
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=pbp-pending]')`),false);
+  // Game clock status and key moments: derived from the same plays as the lists.
+  assert.equal(await browser.evaluate<string>(text('[data-testid=game-status]')),'Final');
+  const momentRows=await browser.evaluate<string[]>('[...document.querySelectorAll("[data-testid=key-moments] [data-testid=event-row] b")].map(b=>b.textContent)');
+  assert.ok(momentRows.length>0&&momentRows.length<=6,'Overview shows at most 6 key moments');
+  assert.ok(momentRows.every(t=>t!=='Substitution'&&t!=='Assist'&&t!=='Defensive rebound'),'only key moments listed');
   // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.
   const rowTitles=`[...document.querySelectorAll('[data-testid=event-row] b')].map(b=>b.textContent)`;
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=event-row] [data-testid=team-chip]').length`)>0,'team chips in Latest possessions');
   await tab(browser,'Play-by-play');
   const titles=await waitFor<string[]>(browser,rowTitles,v=>v.length>100,10000,'play-by-play rows');
   assert.ok(titles.includes('Substitution'));assert.ok(titles.includes('Two-pointer made'));
+  // "Key moments only" lists moments, disables "Scoring only", and resets on game change.
+  const checkbox=(label:string)=>'[...document.querySelectorAll("label")].find(l=>l.textContent.includes('+JSON.stringify(label)+')).querySelector("input")';
+  await browser.evaluate(checkbox('Key moments only')+'.click(),true');
+  const momentTitles=await waitFor<string[]>(browser,rowTitles,v=>v.length>0&&!v.includes('Substitution'),5000,'only key moments');
+  assert.ok(momentTitles.length<titles.length&&momentTitles.includes('End of game'));
+  assert.equal(await browser.evaluate<boolean>(checkbox('Scoring only')+'.disabled'),true);
+  assert.equal(await browser.evaluate<string>(text('[data-testid=pbp-count]')),String(momentTitles.length));
+  await browser.evaluate(checkbox('Key moments only')+'.click(),true');
+  await waitFor<string[]>(browser,rowTitles,v=>v.includes('Substitution'),5000,'all events again');
   assert.deepEqual(titles.filter(t=>t==='In'||t==='Out'),[]);
   const requests=await browser.evaluate<string[]>(`performance.getEntriesByType('resource').map(e=>e.name)`);
   assert.equal(requests.filter(r=>r.includes('/timeline')).length,1,'timeline downloaded once');

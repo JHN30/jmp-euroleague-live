@@ -20,7 +20,8 @@ export function useRevealedPlays(game: GameState | null) {
   }, [key, plays]);
 
   const shown = view(state, key, plays, now);
-  // One timer: the next reveal or the next highlight to expire.
+  // One timer: the next reveal or the next highlight to expire. It also depends on `now`: a timer that fires a
+  // millisecond early changes nothing else, and without a new `now` it would never be set again.
   useEffect(() => {
     if (shown.nextAt === null) return;
     const timer = setTimeout(
@@ -32,7 +33,7 @@ export function useRevealedPlays(game: GameState | null) {
       Math.max(0, shown.nextAt - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [shown.nextAt]);
+  }, [shown.nextAt, now]);
 
   return shown;
 }

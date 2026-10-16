@@ -1,13 +1,21 @@
 import type { GameState } from "../../shared/model.ts";
+import { useFreshIds } from "../fresh.ts";
 import type { RevealedPlays } from "../reveal.ts";
 import { Compare, Evolution, QuarterTable } from "./charts.tsx";
 import { eventRows } from "../lib/events.ts";
+import { keyMoments, momentRow } from "../lib/moments.ts";
 import { EventRow } from "./events.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
 export function OverviewTab({ game, revealed }: { game: GameState; revealed: RevealedPlays }) {
   const h = game.data.header;
   const plays = revealed.plays;
+  // Key moments are few and matter at once, so they follow the latest plays, not the gradual reveal.
+  const moments = keyMoments(game.data.playbyplay?.plays ?? []);
+  const freshMoments = useFreshIds(
+    moments.map((m) => m.id),
+    game.key,
+  );
   return (
     <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr] lg:gap-5">
       <Panel>
@@ -31,6 +39,18 @@ export function OverviewTab({ game, revealed }: { game: GameState; revealed: Rev
       <Panel>
         <PanelTitle title="Team comparison" note="Independent feeds can update at different times" />
         <Compare rows={[...(game.data.comparison ?? []), ...(game.data.shootinggraphic ?? [])]} />
+      </Panel>
+      <Panel>
+        <PanelTitle title="Key moments" note="Baskets, period ends, timeouts, fouling out, lead changes" />
+        <div data-testid="key-moments">
+          {moments
+            .slice(-6)
+            .reverse()
+            .map((m) => (
+              <EventRow key={m.id} row={momentRow(m)} header={h} fresh={freshMoments.has(m.id)} />
+            ))}
+          {!moments.length && <Empty text="No key moments yet." />}
+        </div>
       </Panel>
       <Panel>
         <PanelTitle title="Latest possessions" note={`${plays.length} events recorded`} />

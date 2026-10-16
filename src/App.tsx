@@ -30,6 +30,7 @@ export function App() {
   const [team, setTeam] = useState(0);
   const [period, setPeriod] = useState("All periods");
   const [scoring, setScoring] = useState(false);
+  const [moments, setMoments] = useState(false);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -40,6 +41,7 @@ export function App() {
   useEffect(() => {
     setTeam(0);
     setPeriod("All periods");
+    setMoments(false);
   }, [key]);
 
   const view: TabName = playback.active && tab === "Source health" ? "Overview" : tab;
@@ -92,7 +94,7 @@ export function App() {
                 reviewing the restriction.
               </p>
             )}
-            <Scoreboard game={game} reference={reference} stale={stale} />
+            <Scoreboard game={game} plays={game.data.playbyplay?.plays ?? []} reference={reference} stale={stale} />
             {replay && (
               <ReplayLab
                 replay={replay}
@@ -114,6 +116,8 @@ export function App() {
                     onPeriod={setPeriod}
                     scoring={scoring}
                     onScoring={setScoring}
+                    moments={moments}
+                    onMoments={setMoments}
                   />
                 )}
                 {view === "Source health" && <SourceHealthTab game={game} reference={reference} now={now} />}

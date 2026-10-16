@@ -1,13 +1,16 @@
+import { useState } from "react";
 import type { Header } from "../../shared/model.ts";
 import type { EventRowData } from "../lib/events.ts";
 
 /** One play-by-play row: team chip (absent for game events), plain title, detail, and score. Fresh rows were just revealed. */
 export function EventRow({ row, header, fresh = false }: { row: EventRowData; header?: Header; fresh?: boolean }) {
+  // Slide in only when mounted fresh; a row that turns fresh later (a growing substitution) is tinted without replaying it.
+  const [enter] = useState(fresh);
   const home = row.team !== "" && row.team === header?.homeCode;
   const name = row.team === "" ? "" : home ? header?.home : row.team === header?.awayCode ? header?.away : row.team;
   return (
     <div
-      className="event-row grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-base-300/60 py-3 last:border-b-0"
+      className={`event-row${enter ? " event-enter" : ""} grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-base-300/60 py-3 last:border-b-0`}
       data-fresh={fresh || undefined}
       data-testid="event-row"
     >
