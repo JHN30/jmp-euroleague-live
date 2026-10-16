@@ -92,6 +92,10 @@ test('a finished game downloads once and plays in the browser without a socket',
   const momentRows=await browser.evaluate<string[]>('[...document.querySelectorAll("[data-testid=key-moments] [data-testid=event-row] b")].map(b=>b.textContent)');
   assert.ok(momentRows.length>0&&momentRows.length<=6,'Overview shows at most 6 key moments');
   assert.ok(momentRows.every(t=>t!=='Substitution'&&t!=='Assist'&&t!=='Defensive rebound'),'only key moments listed');
+  // Overview groups: four headings in reading order, each panel inside its group.
+  assert.deepEqual(await browser.evaluate<string[]>('[...document.querySelectorAll("[data-testid=overview-group-title]")].map(h=>h.textContent)'),['Game flow','Players','Team stats','Shooting']);
+  const inGroup=(id:string)=>browser.evaluate<string>('document.querySelector("[data-testid='+id+']").closest("[data-testid=overview-group]").getAttribute("aria-label")');
+  assert.deepEqual(await Promise.all(['key-moments','top-performers','zone-courts','shot-chart'].map(inGroup)),['Game flow','Players','Shooting','Shooting']);
   // Top performers: one row per statistic, both teams, from the final box score.
   assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=top-performers] tbody tr").length'),6);
   // Shot zones: one court per team; labelled attempts add up to the located field goals of the recording.
