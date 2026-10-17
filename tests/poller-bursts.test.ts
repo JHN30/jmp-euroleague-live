@@ -100,6 +100,54 @@ test("the restriction is logged at once and names the first 403/429, even while 
   }
 });
 
+test("stopping mid-burst still logs and records responses that already arrived, and nothing aborted", async () => {
+  const observed: string[] = [];
+  const h = harness(["54"], (game, signal, path) => (path.endsWith("/Header") ? after(10)() : hang(game, signal, path)));
+  h.poller.observe = (_store, endpoint) => observed.push(endpoint);
+  try {
+    await delay(150);
+  } finally {
+    await h.finish();
+  }
+  assert.deepEqual(observed, ["header"]);
+  assert.deepEqual(
+    h.lines.filter((l) => /E2026:54 /.test(l)).map((l) => l.split(/\s+/)[2]),
+    ["header"],
+  );
+});
+
+test("stopping while workers wait for a slot resolves run() without starting them", async () => {
+  const h = harness(["54", "55", "56"], hang);
+  await delay(150);
+  const stopped = h.finish();
+  const settled = await Promise.race([stopped.then(() => "resolved"), delay(2000).then(() => "stuck")]);
+  assert.equal(settled, "resolved");
+  assert.equal(h.limits().maxTotal, MAX_IN_FLIGHT, "the queued workers never started a request");
+});
+
+test("an error inside a burst stops polling and rejects run() with that error", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => new Response("")) as typeof fetch;
+  let calls = 0;
+  const failure = Error("viewer push failed");
+  const poller = new Poller(
+    [new GameStore("E2026", "54", "live")],
+    3000,
+    () => {
+      calls++;
+      throw failure;
+    },
+    () => {},
+  );
+  try {
+    await assert.rejects(poller.run(), failure);
+    assert.equal(poller.stop.signal.aborted, true);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("the startup schedule line states the burst caps and the expected request rate", () => {
   const line = describeSchedule(10_000, 6);
   assert.match(line, /fetched together and pushed as one update/);

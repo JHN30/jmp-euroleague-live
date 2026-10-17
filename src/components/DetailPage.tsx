@@ -4,6 +4,7 @@ import { useFreshIds } from "../fresh.ts";
 import { detailViews, type DetailView } from "../lib/detail.ts";
 import { eventRows } from "../lib/events.ts";
 import { keyMoments, momentRow } from "../lib/moments.ts";
+import { currentScore, reconcileBox } from "../lib/scoring.ts";
 import { focusRing } from "../lib/styles.ts";
 import type { RevealedPlays } from "../reveal.ts";
 import { Compare, Evolution, EvolutionLegend, QuarterTable } from "./charts.tsx";
@@ -17,8 +18,8 @@ function GameSummary({ game }: { game: GameState }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
       <Panel>
-        <PanelTitle title="Quarter by quarter" note="Reported period totals" />
-        <QuarterTable box={game.data.boxscore} />
+        <PanelTitle title="Quarter by quarter" note="Current period follows the latest reported score" />
+        <QuarterTable box={reconcileBox(game.data.boxscore, currentScore(game.data), game.data.header?.period)} />
       </Panel>
       <Panel>
         <PanelTitle title="Team comparison" note="Independent feeds can update at different times" />
@@ -31,7 +32,7 @@ function GameSummary({ game }: { game: GameState }) {
 function ScoreEvolution({ game }: { game: GameState }) {
   return (
     <Panel>
-      <PanelTitle title="Score evolution" note="Cumulative points by feed minute" />
+      <PanelTitle title="Score evolution" note="Cumulative points by minute, carried to the latest reported score" />
       <Evolution game={game} animate />
       <EvolutionLegend game={game} />
     </Panel>

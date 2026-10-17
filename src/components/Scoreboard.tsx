@@ -4,6 +4,7 @@ import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
 import { gameStatus, type StatusTone } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
+import { currentScore, reconcileBox } from "../lib/scoring.ts";
 import { Dot } from "./ui.tsx";
 
 /** Points per period for both teams, as small as a table gets: team codes, one number per period, then the total. */
@@ -119,7 +120,8 @@ export function Scoreboard({
   action?: ReactNode;
 }) {
   const h = game.data.header;
-  const [homeGain, awayGain] = useScoreGains(h?.score, game.key);
+  const score = currentScore(game.data);
+  const [homeGain, awayGain] = useScoreGains(score, game.key);
   const latestValid =
     Object.values(game.sources)
       .map((s) => s.validAt)
@@ -172,9 +174,9 @@ export function Scoreboard({
           <strong
             className={`block whitespace-nowrap text-4xl font-black leading-none tracking-tight tabular-nums sm:text-6xl ${fill ? "lg:text-5xl 2xl:text-6xl" : ""}`}
           >
-            <TeamScore value={h?.score[0]} gain={homeGain} side="home" />
+            <TeamScore value={score?.[0]} gain={homeGain} side="home" />
             <span className="px-1.5 text-2xl font-normal text-base-content/40 sm:px-3 sm:text-4xl">:</span>
-            <TeamScore value={h?.score[1]} gain={awayGain} side="away" />
+            <TeamScore value={score?.[1]} gain={awayGain} side="away" />
           </strong>
           {/* On the dashboard the clock and status share one row, so the header fits short screens. */}
           <div
@@ -198,7 +200,7 @@ export function Scoreboard({
       </div>
       {fill && !!game.data.boxscore?.length && (
         <div className="border-t border-base-300 px-3 py-2">
-          <PeriodScores box={game.data.boxscore} home={h?.homeCode ?? ""} away={h?.awayCode ?? ""} period={h?.period} />
+          <PeriodScores box={reconcileBox(game.data.boxscore, score, h?.period)!} home={h?.homeCode ?? ""} away={h?.awayCode ?? ""} period={h?.period} />
         </div>
       )}
       <div

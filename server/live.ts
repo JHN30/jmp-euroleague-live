@@ -139,6 +139,8 @@ export class Poller {
     this.log(
       `${timestamp()} ACCESS RESTRICTED: HTTP ${httpStatus} from ${from}. All polling stopped for every game; review before restarting.`,
     );
+    // Queued workers must see the stop now; a schedule restriction comes with no release that would wake them.
+    this.wake();
   }
 
   /** Reads the schedule: the first time, then at most hourly while some game has not opened. */
@@ -240,7 +242,11 @@ export class Poller {
       let endpoint: Endpoint | undefined;
       while ((endpoint = queue.shift()) && (await this.acquire())) {
         try {
+          // A stop or restriction can land between taking the slot and resuming here; no request starts after it.
+          if (this.done) break;
           const result = await fetchEndpoint(store, endpoint, fetch, this.stop.signal);
+          // Aborted by the stop before any response: not an observation. A response that arrived is still recorded.
+          if (this.stop.signal.aborted && !result.httpStatus) break;
           // Restrict at once, not when the burst settles: the log names the first 403/429 and viewers see the stop now.
           if (result.outcome === "blocked" && !this.blocked) {
             this.settle(store, endpoint, result);
@@ -253,11 +259,11 @@ export class Poller {
       }
     };
     await Promise.all(Array.from({ length: GAME_IN_FLIGHT }, worker));
-    if (this.stop.signal.aborted) return;
     for (const endpoint of due) {
       const result = results.get(endpoint);
       if (result) this.settle(store, endpoint, result);
     }
+    if (this.stop.signal.aborted) return;
     if (this.blocked) for (const game of this.stores) this.changed(game);
     else this.changed(store);
   }

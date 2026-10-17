@@ -1,5 +1,6 @@
 import type { Comparison, GameState } from "../../shared/model.ts";
 import { periodColumns } from "../lib/quarters.ts";
+import { currentScore, extendEvolution, lastScoringPlay, playMinute } from "../lib/scoring.ts";
 import { tableClass, tdClass, thClass } from "../lib/styles.ts";
 import { useElementSize } from "../element-size.ts";
 import { useSeriesTween } from "../series-tween.ts";
@@ -12,7 +13,10 @@ import { Empty } from "./ui.tsx";
  */
 export function Evolution({ game, fill = false, animate = false }: { game: GameState; fill?: boolean; animate?: boolean }) {
   const [box, size] = useElementSize<HTMLDivElement>();
-  const e = useSeriesTween(game.data.evolution, game.key, animate);
+  // The Evolution feed trails the scoreboard by up to ~50 s, so its line is carried to the current score.
+  const scoring = lastScoringPlay(game.data.playbyplay?.plays);
+  const series = extendEvolution(game.data.evolution, currentScore(game.data), scoring && playMinute(scoring));
+  const e = useSeriesTween(series, game.key, animate);
   if (!e?.minutes.length) return <Empty text="Waiting for scoring progression." />;
   // Below `lg` the dashboard stacks and panels have no fixed height, so the chart keeps its usual shape there.
   const desktop = window.matchMedia("(min-width: 64rem)").matches;
