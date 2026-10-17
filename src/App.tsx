@@ -1,23 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePlayback } from "./playback.ts";
+import { useDetail } from "./detail.ts";
 import { useRevealedPlays } from "./reveal.ts";
 import { useGameFeed } from "./socket.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
 import { DashboardTab } from "./components/DashboardTab.tsx";
+import { DetailPage } from "./components/DetailPage.tsx";
 import { Footer } from "./components/Footer.tsx";
 import { Header, PageHeading } from "./components/Header.tsx";
-import { OverviewTab } from "./components/OverviewTab.tsx";
 import { PlayByPlayTab } from "./components/PlayByPlayTab.tsx";
 import { ReplayLab } from "./components/ReplayLab.tsx";
 import { Scoreboard } from "./components/Scoreboard.tsx";
 import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
+import type { DetailView } from "./lib/detail.ts";
 import { startText } from "./lib/format.ts";
 import { alertClass, focusRing, selectClass } from "./lib/styles.ts";
 
 const STALE_MS = 90_000;
 // A finished game's timeline carries game data only, so playback has no Source health.
-const playbackTabs: TabName[] = ["Dashboard", "Overview", "Box score", "Play-by-play"];
+const playbackTabs: TabName[] = ["Dashboard", "Box score", "Play-by-play"];
 
 export function App() {
   const feed = useGameFeed();
@@ -26,9 +28,21 @@ export function App() {
   const game = playback.active ? playback.game : feed.game;
   const error = playback.active ? playback.error || feed.error : feed.error;
   const control = playback.active ? playback.control : feed.control;
-  // Overview and Play-by-play show the same revealed plays.
+  // The Plays detail view and Play-by-play show the same revealed plays.
   const revealed = useRevealedPlays(game);
   const [tab, setTab] = useState<TabName>("Dashboard");
+  const [detail, openDetail, closeDetail] = useDetail();
+  // The panel whose Details button opened the view, so focus returns to it when the dashboard comes back.
+  const openedFrom = useRef<string | null>(null);
+  const open = (view: DetailView, from: string) => {
+    openedFrom.current = from;
+    openDetail(view);
+  };
+  const chooseTab = (name: TabName) => {
+    openedFrom.current = null;
+    if (detail) closeDetail();
+    setTab(name);
+  };
   const [team, setTeam] = useState(0);
   const [period, setPeriod] = useState("All periods");
   const [scoring, setScoring] = useState(false);
@@ -48,7 +62,7 @@ export function App() {
 
   const view: TabName = playback.active && tab === "Source health" ? "Dashboard" : tab;
   // On desktop the dashboard's grid is one full screen; the page header, controls, and tabs sit above it.
-  const dashboard = view === "Dashboard" && !!game;
+  const dashboard = view === "Dashboard" && !detail && !!game;
   const replay = playback.active ? playback.replay : game?.replay;
   const reference = game && game.mode !== "live" ? (replay?.position ?? now) : now;
   const headerValidAt = game?.sources.header.validAt;
@@ -115,17 +129,21 @@ export function App() {
               />
             )}
             <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
-              <Tabs current={view} onChange={setTab} names={playback.active ? playbackTabs : undefined} />
+              <Tabs current={view} onChange={chooseTab} names={playback.active ? playbackTabs : undefined} />
               <TabPanel current={view}>
-                {view === "Dashboard" && (
+                {view === "Dashboard" && detail && (
+                  <DetailPage view={detail} game={game} revealed={revealed} onBack={closeDetail} />
+                )}
+                {view === "Dashboard" && !detail && (
                   <DashboardTab
                     game={game}
                     plays={game.data.playbyplay?.plays ?? []}
                     reference={reference}
                     stale={stale}
+                    onOpen={open}
+                    restoreFocus={openedFrom.current}
                   />
                 )}
-                {view === "Overview" && <OverviewTab game={game} revealed={revealed} />}
                 {view === "Box score" && <BoxScoreTab game={game} team={team} onTeam={setTeam} />}
                 {view === "Play-by-play" && (
                   <PlayByPlayTab

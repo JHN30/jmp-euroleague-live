@@ -5,8 +5,11 @@ import { KeyPlayers } from "./KeyPlayers.tsx";
 import { KeyPlays } from "./KeyPlays.tsx";
 import { ShootingPanel, type ShootingView } from "./ShootingPanel.tsx";
 import { Scoreboard } from "./Scoreboard.tsx";
+import { DetailsButton } from "./ui.tsx";
+import type { DetailView } from "../lib/detail.ts";
 
 type Side = "home" | "away";
+type Open = (view: DetailView, from: string) => void;
 
 function DashPanel({ name, className = "", children }: { name: string; className?: string; children: ReactNode }) {
   return (
@@ -24,25 +27,33 @@ function DashPanel({ name, className = "", children }: { name: string; className
 function TeamPanel({
   side,
   title,
+  view,
+  onOpen,
   code,
   className,
   children,
 }: {
   side: Side;
   title: string;
+  view: DetailView;
+  onOpen: Open;
   code?: string;
   className: string;
   children: ReactNode;
 }) {
   const home = side === "home";
+  const name = `${side}-${title.toLowerCase().replace(/\W+/g, "-")}`;
   return (
-    <DashPanel name={`${side}-${title.toLowerCase().replace(/\W+/g, "-")}`} className={className}>
+    <DashPanel name={name} className={className}>
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-bold tracking-tight">{title}</h3>
-        <span
-          className={`rounded-field border px-2 py-0.5 text-[0.65rem] font-extrabold tracking-wide ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
-        >
-          {code || (home ? "Home" : "Away")}
+        <span className="flex items-center gap-2">
+          <DetailsButton view={view} from={name} onOpen={onOpen} team={code || (home ? "Home" : "Away")} />
+          <span
+            className={`rounded-field border px-2 py-0.5 text-[0.65rem] font-extrabold tracking-wide ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
+          >
+            {code || (home ? "Home" : "Away")}
+          </span>
         </span>
       </div>
       {children}
@@ -57,24 +68,26 @@ function TeamColumn({
   plays,
   shooting,
   onShooting,
+  onOpen,
 }: {
   side: Side;
   game: GameState;
   plays: Play[];
   shooting: ShootingView;
   onShooting: (view: ShootingView) => void;
+  onOpen: Open;
 }) {
   const header = game.data.header;
   const code = side === "home" ? header?.homeCode : header?.awayCode;
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2 lg:h-full">
-      <TeamPanel side={side} title="Key players" code={code} className="lg:flex-none">
+      <TeamPanel side={side} title="Key players" view="players" onOpen={onOpen} code={code} className="lg:flex-none">
         <KeyPlayers boxscore={game.data.boxscore} side={side} />
       </TeamPanel>
-      <TeamPanel side={side} title="Key plays" code={code} className="lg:min-h-0 lg:flex-1">
+      <TeamPanel side={side} title="Key plays" view="plays" onOpen={onOpen} code={code} className="lg:min-h-0 lg:flex-1">
         <KeyPlays plays={plays} code={code ?? ""} header={header} gameKey={game.key} />
       </TeamPanel>
-      <TeamPanel side={side} title="Shooting" code={code} className="lg:flex-none">
+      <TeamPanel side={side} title="Shooting" view="shooting" onOpen={onOpen} code={code} className="lg:flex-none">
         <ShootingPanel game={game} side={side} view={shooting} onView={onShooting} />
       </TeamPanel>
     </div>
@@ -90,11 +103,16 @@ export function DashboardTab({
   plays,
   reference,
   stale,
+  onOpen,
+  restoreFocus,
 }: {
   game: GameState;
   plays: Play[];
   reference: number;
   stale: boolean;
+  onOpen: Open;
+  /** The panel whose Details button opened the view just closed; it gets focus back. */
+  restoreFocus: string | null;
 }) {
   // Both Shooting panels show the same view; another game starts again from the heat map.
   const [choice, setChoice] = useState<{ key: string; view: ShootingView }>({ key: game.key, view: "zones" });
@@ -103,6 +121,11 @@ export function DashboardTab({
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (window.matchMedia("(min-width: 64rem)").matches) grid.current?.scrollIntoView({ block: "start" });
+    // Only when the dashboard opens: later renders must not steal focus.
+    if (restoreFocus)
+      grid.current
+        ?.querySelector<HTMLElement>(`[data-testid=detail-open][data-from="${CSS.escape(restoreFocus)}"]`)
+        ?.focus({ preventScroll: true });
   }, []);
   return (
     <div
@@ -112,19 +135,29 @@ export function DashboardTab({
     >
       <div className="order-first flex min-h-0 min-w-0 flex-col gap-2 lg:order-0 lg:col-start-2 lg:row-start-1">
         <div className="min-h-0 lg:flex-48" data-testid="dashboard-header">
-          <Scoreboard game={game} plays={plays} reference={reference} stale={stale} fill />
+          <Scoreboard
+            game={game}
+            plays={plays}
+            reference={reference}
+            stale={stale}
+            fill
+            action={<DetailsButton view="game-summary" from="header" onOpen={onOpen} />}
+          />
         </div>
         <DashPanel name="score-evolution" className="lg:flex-48">
-          <h3 className="mb-3 text-sm font-bold tracking-tight">Score evolution</h3>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h3 className="text-sm font-bold tracking-tight">Score evolution</h3>
+            <DetailsButton view="score-evolution" from="score-evolution" onOpen={onOpen} />
+          </div>
           <Evolution game={game} fill animate />
           <EvolutionLegend game={game} />
         </DashPanel>
       </div>
       <div className="min-h-0 lg:col-start-1 lg:row-start-1">
-        <TeamColumn side="home" game={game} plays={plays} shooting={shooting} onShooting={setShooting} />
+        <TeamColumn side="home" game={game} plays={plays} shooting={shooting} onShooting={setShooting} onOpen={onOpen} />
       </div>
       <div className="min-h-0 lg:col-start-3 lg:row-start-1">
-        <TeamColumn side="away" game={game} plays={plays} shooting={shooting} onShooting={setShooting} />
+        <TeamColumn side="away" game={game} plays={plays} shooting={shooting} onShooting={setShooting} onOpen={onOpen} />
       </div>
     </div>
   );

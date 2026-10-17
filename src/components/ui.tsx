@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { detailViews, type DetailView } from "../lib/detail.ts";
+import { focusRing } from "../lib/styles.ts";
 
 export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`panel min-w-0 p-4 sm:p-5 ${className}`}>{children}</section>;
@@ -27,4 +29,31 @@ export function Empty({ text }: { text: string }) {
 export function Dot({ tone }: { tone: "live" | "idle" | "warn" }) {
   const color = tone === "live" ? "bg-success" : tone === "warn" ? "bg-warning" : "bg-base-content/40";
   return <i className={`inline-block size-1.5 shrink-0 rounded-full ${color}`} aria-hidden="true" />;
+}
+
+/** The small button on a dashboard panel that opens its detail view. `from` names the panel, so focus can return to it. */
+export function DetailsButton({
+  view,
+  from,
+  onOpen,
+  team,
+}: {
+  view: DetailView;
+  from: string;
+  onOpen: (view: DetailView, from: string) => void;
+  team?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(view, from)}
+      aria-label={`Open ${detailViews[view]} details${team ? ` (${team})` : ""}`}
+      className={`shrink-0 rounded-field border border-base-300 px-2 py-0.5 text-[0.65rem] font-bold text-base-content/70 hover:border-primary/60 hover:text-primary ${focusRing}`}
+      data-testid="detail-open"
+      data-detail={view}
+      data-from={from}
+    >
+      Details ›
+    </button>
+  );
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { GameState, Play } from "../../shared/model.ts";
 import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
 import { gameStatus, type StatusTone } from "../lib/moments.ts";
@@ -107,12 +108,15 @@ export function Scoreboard({
   reference,
   stale,
   fill = false,
+  action,
 }: {
   game: GameState;
   plays: Play[];
   reference: number;
   stale: boolean;
   fill?: boolean;
+  /** Shown at the right of the top bar (the dashboard's Details button). */
+  action?: ReactNode;
 }) {
   const h = game.data.header;
   const [homeGain, awayGain] = useScoreGains(h?.score, game.key);
@@ -152,9 +156,12 @@ export function Scoreboard({
           {live && <Dot tone="live" />}
           {phaseLabel}
         </span>
-        <span className="micro-label text-[0.65rem]">
-          Round {h?.round || "—"} · Game {game.game}
-          {h?.date ? ` · ${h.date}` : ""}
+        <span className="flex items-center gap-3">
+          <span className="micro-label text-[0.65rem]">
+            Round {h?.round || "—"} · Game {game.game}
+            {h?.date ? ` · ${h.date}` : ""}
+          </span>
+          {action}
         </span>
       </div>
       <div
