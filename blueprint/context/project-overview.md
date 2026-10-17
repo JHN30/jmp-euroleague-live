@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 8ed49e851a0ce4a2a573025c7395af6ff2941299fb32b52f9c9b6f6e8dacbfdb -->
+<!-- blueprint:source-hash f10811407b1e19357c7361707efde8849fe8c15ea3e59d3dd437ec9b48006870 -->
 
 > A standalone, local live game centre that polls the official EuroLeague live feed from one server and pushes complete game state to a React page, used to prove and polish the approach before it moves into the main JMP EuroLeague project.
 
@@ -61,6 +61,7 @@ Next, in build-plan order:
     - 24c. **Animated shooting panel** - per team, zone heat map by default, click to switch to the shot chart; new shots drop in as O or X, zone numbers count up and fade in.
     - 24d. **Animated score evolution** - the chart animates as new points arrive.
     - 24e. **Detail pages** - each panel opens a full detail view; the current Overview content moves there.
+25. **Recorded games 55–60 in playback** - a script that turns a live recording folder into a playback recording in `data/`, and playback mode serving every game found there, each with its own opening moment, selectable in the page.
 
 > Delivery split: live games use Socket.IO push (22); finished games use a cached download played in the browser (21). The server-side replay stays as a test tool for the live path.
 
