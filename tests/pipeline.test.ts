@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {loadRecording,Replay} from '../server/replay.ts';
 import {normalize} from '../server/adapters.ts';
 import {GameStore} from '../server/state.ts';
-import {fetchEndpoint,Poller,nextPollDelay} from '../server/live.ts';
+import {fetchEndpoint,MAX_IN_FLIGHT,Poller,nextPollDelay} from '../server/live.ts';
 import {endpoints,type Endpoint} from '../shared/model.ts';
 const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
 const header=recording.events.find(e=>e.endpoint==='header'&&e.data)!.data as Record<string,unknown>;
@@ -74,10 +74,15 @@ test('scheduler backs off independently and slows supplementary/final feeds',()=
  source.status='empty';source.failures=1;assert.equal(nextPollDelay(source,'header',30000),60000);
  source.failures=9;assert.equal(nextPollDelay(source,'header',30000),300000);
 });
-test('a restriction stops every game before another endpoint request',async()=>{
- const original=globalThis.fetch;let calls=0;const a=state(),b=new GameStore('E2026','49','live');
- globalThis.fetch=async()=>{calls++;return new Response('',{status:429});};
- try{const poller=new Poller([a,b],30000,()=>{},()=>{});await poller.run();assert.equal(calls,1);assert.equal(a.state.halted,true);assert.equal(b.state.halted,true);}
+test('a restriction stops every game: no request starts once the first 429 is applied',async()=>{
+ const original=globalThis.fetch;let calls=0,late=0;const a=state(),b=new GameStore('E2026','49','live');const lines:string[]=[];
+ globalThis.fetch=async()=>{calls++;if(a.state.halted||b.state.halted)late++;await new Promise(r=>setTimeout(r,5));return new Response('',{status:429});};
+ try{
+  const poller=new Poller([a,b],30000,()=>{},l=>lines.push(l));await poller.run();
+  assert.ok(calls<=MAX_IN_FLIGHT,`only requests already in flight complete, saw ${calls}`);assert.equal(late,0);
+  assert.equal(a.state.halted,true);assert.equal(b.state.halted,true);
+  assert.equal(lines.filter(l=>l.includes('ACCESS RESTRICTED')).length,1);
+ }
  finally{globalThis.fetch=original;}
 });
 test('apply classifies each observation for the terminal log',()=>{

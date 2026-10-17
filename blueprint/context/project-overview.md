@@ -30,7 +30,7 @@ No accounts or access tiers.
 Shipped (items 1 to 9 adopted from the existing code; the list below follows build-plan order, with 19 still open):
 
 1. **Recorded replay** - E2026 game 48 replayed from the bundled recording with shared play/seek/speed controls.
-2. **Live polling scheduler** - sequential scheduler for up to 12 games x 7 endpoints; core every interval, supplementary every 2x; per-endpoint backoff; 10-minute final-game window; global stop on 403/429.
+2. **Live polling scheduler** - one scheduler for up to 12 games x 7 endpoints; each game fetches its due endpoints together and pushes one update per burst, games run independently, at most 2 requests per game and 4 in total at once; core every interval, supplementary every 2x; per-endpoint backoff; 10-minute final-game window; global stop on 403/429 (no request starts after the first one is applied).
 3. **Normalization and source health** - adapters, last-valid-data retention, checked/valid/changed/next-check times, phase derivation including overtime.
 4. **Real-time delivery** - Socket.IO game rooms with full snapshots, resubscribe on reconnect and tab resume, stall detection, following server game-list changes.
 5. **Live game centre UI** - scoreboard plus Box score, Play-by-play, Source health tabs (an Overview tab was first, then became the detail views of 24e).

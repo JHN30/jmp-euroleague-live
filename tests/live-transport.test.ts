@@ -37,7 +37,9 @@ test('live polling sends one snapshot then only changes, including health-only u
   assert.ok(games.length===1);
   assert.equal(full,1,'one full snapshot, on watch');
   const healthOnly=updates.filter(u=>!u.data);
-  assert.ok(healthOnly.length>0&&healthOnly.every(u=>Object.keys(u.sources!).length===1&&JSON.stringify(u).length<1000),'health-only updates carry one source, no data, under 1 kB');
+  // One update per burst: a health-only update carries every checked source of that burst, no data, and stays small.
+  assert.ok(healthOnly.length>0&&healthOnly.every(u=>u.sources&&JSON.stringify(u).length<2000),'health-only updates carry sources, no data, under 2 kB');
+  assert.ok(healthOnly.some(u=>Object.keys(u.sources!).length>1),'a burst is pushed as one update with several sources');
   // The state rebuilt from updates equals a fresh full snapshot. Socket.IO keeps order, so every update sent before the
   // re-watch snapshot has been applied when it arrives; the listener above has just pushed it, so the rebuilt state is at(-2).
   const fresh=new Promise<[GameState,GameState]>(resolve=>socket.once('snapshot',(s:GameState)=>resolve([snapshots.at(-2)!,s])));
@@ -52,6 +54,7 @@ test('live polling sends one snapshot then only changes, including health-only u
   assert.ok(lines.some(l=>l[1]==='points'&&l[3]!=='empty'&&l[4]==='6.0'));
   assert.ok(lines.some(l=>l[1]==='header'&&l[3]==='empty'&&l[4]==='6.0'));
   assert.match(server.output(),/--interval 3s/);
+  assert.match(server.output(),/Schedule: .*pushed as one update, at most 2 requests per game and 4 in total at once; about 1\.7 req\/s with 1 game open/);
   assert.match(server.output(),/socket \S+ connected via polling/);
   assert.match(server.output(),/socket \S+ watching E2026:48 at revision \d+/);
   socket.disconnect();
@@ -78,7 +81,8 @@ test('an access restriction stops all polling, is pushed to viewers, and is logg
   assert.match(server.output(),/HTTP 429 .* blocked\s+next —/);
   assert.match(server.output(),/ACCESS RESTRICTED: HTTP 429 from E2026:48 header\. All polling stopped/);
   const fetches=()=>server.output().match(/ HTTP (\d{3}|---) /g)?.length;
-  const before=fetches();await delay(3500);assert.equal(fetches(),before,'no requests after the restriction');
+  // Requests already in flight when the 429 landed still finish and are logged; none may start after it.
+  await delay(500);const before=fetches();await delay(3500);assert.equal(fetches(),before,'no requests after the restriction');
  }finally{socket.disconnect();await server.stop();}
 });
 test('live mode writes the terminal log to logs/ as it runs, complete even when the process is killed',{timeout:30000},async()=>{

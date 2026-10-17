@@ -68,7 +68,7 @@ test("a game whose opening time has passed, and a game missing from the schedule
   );
   try {
     await delay(700);
-    // The scheduler is sequential, so only the first game has requests yet; all three are open.
+    // All three games are open; each has started its first burst.
     assert.deepEqual([...h.poller.opened].sort(), ["E2026:54", "E2026:55", "E2026:056"].sort());
     assert.ok(h.requests.length > 0);
     assert.match(h.text(), /E2026:54 polling opens/);

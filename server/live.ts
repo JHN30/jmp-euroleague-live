@@ -16,7 +16,10 @@ export type FetchResult = {
   etag: string;
   cacheControl: string;
 };
-export const REQUEST_GAP_MS = 400,
+// At most MAX_IN_FLIGHT upstream requests at once across all games, and GAME_IN_FLIGHT per game, so one game whose
+// requests hang until the 10 s timeout cannot take every slot.
+export const MAX_IN_FLIGHT = 4,
+  GAME_IN_FLIGHT = 2,
   LOOP_TICK_MS = 250,
   MAX_BACKOFF_MS = 5 * 60_000,
   FINAL_MIN_MS = 60_000,
@@ -83,10 +86,11 @@ export function nextPollDelay(source: SourceState, endpoint: Endpoint, interval:
   return source.status === "ok" ? slow : Math.min(MAX_BACKOFF_MS, slow * 2 ** Math.min(source.failures, 4));
 }
 
-// One-line description of the cadence an interval produces, printed at startup.
-export function describeSchedule(interval: number) {
+// One-line description of the cadence an interval produces for `games` open games, printed at startup.
+export function describeSchedule(interval: number, games: number) {
   const s = (ms: number) => `${+(ms / 1000).toFixed(1)}s`;
-  return `core ${coreEndpoints.join("/")} every ${s(interval)}, supplementary every ${s(interval * 2)}; failures/empty bodies back off ×2 per consecutive failure (max ×16, cap ${s(MAX_BACKOFF_MS)}); final games ≥${s(FINAL_MIN_MS)} for ${s(FINAL_WINDOW_MS)}; ${REQUEST_GAP_MS}ms between requests`;
+  const perGame = coreEndpoints.length / interval + (endpoints.length - coreEndpoints.length) / (interval * 2);
+  return `core ${coreEndpoints.join("/")} every ${s(interval)}, supplementary every ${s(interval * 2)}; failures/empty bodies back off ×2 per consecutive failure (max ×16, cap ${s(MAX_BACKOFF_MS)}); final games ≥${s(FINAL_MIN_MS)} for ${s(FINAL_WINDOW_MS)}; each game's due endpoints are fetched together and pushed as one update, at most ${GAME_IN_FLIGHT} requests per game and ${MAX_IN_FLIGHT} in total at once; about ${(games * perGame * 1000).toFixed(1)} req/s with ${games} game${games === 1 ? "" : "s"} open`;
 }
 
 export const timestamp = () => new Date().toISOString();
@@ -99,7 +103,8 @@ export type ScheduleOptions = {
   observe?: (result: ScheduleResult) => void;
 };
 
-// One sequential scheduler for every configured game and endpoint. Visitors never add upstream requests.
+// One scheduler for every configured game and endpoint: per-game bursts under MAX_IN_FLIGHT and GAME_IN_FLIGHT.
+// Visitors never add upstream requests.
 export class Poller {
   stop = new AbortController();
   blocked = false;
@@ -110,6 +115,10 @@ export class Poller {
   opened = new Set<string>();
   scheduleRead = false;
   scheduleDue = 0;
+  private bursts = new Map<string, Promise<void>>();
+  private inFlight = 0;
+  private waiting: (() => void)[] = [];
+  private failure: { error: unknown } | null = null;
   constructor(
     public stores: GameStore[],
     public interval: number,
@@ -121,6 +130,7 @@ export class Poller {
 
   /** Stops every game after a 403/429 from `from` (a game endpoint or the schedule). */
   private restrict(httpStatus: number, from: string) {
+    if (this.blocked) return;
     this.blocked = true;
     for (const game of this.stores) {
       game.state.halted = true;
@@ -181,61 +191,120 @@ export class Poller {
     }
   }
 
+  /** Stopped or restricted; any halted game counts, so no request starts once a 403/429 has been applied. */
+  private get done() {
+    return this.stop.signal.aborted || this.blocked || this.stores.some((s) => s.state.halted);
+  }
+
+  private async acquire() {
+    while (this.inFlight >= MAX_IN_FLIGHT && !this.done) await new Promise<void>((resolve) => this.waiting.push(resolve));
+    if (this.done) return false;
+    this.inFlight++;
+    return true;
+  }
+
+  private release() {
+    this.inFlight--;
+    if (this.done) this.wake();
+    else this.waiting.shift()?.();
+  }
+
+  private wake() {
+    for (const resolve of this.waiting.splice(0)) resolve();
+  }
+
+  /** True once a final game has stayed final for FINAL_WINDOW_MS; it is then no longer polled. */
+  private finalDone(store: GameStore) {
+    const { key } = store.state;
+    if (store.state.phase !== "final") {
+      this.finalSince.delete(key);
+      this.finished.delete(key);
+      return false;
+    }
+    if (!this.finalSince.has(key)) this.finalSince.set(key, Date.now());
+    if (Date.now() - this.finalSince.get(key)! <= FINAL_WINDOW_MS) return false;
+    if (!this.finished.has(key)) {
+      this.finished.add(key);
+      for (const s of Object.values(store.state.sources)) s.nextCheckAt = null;
+      this.log(`${timestamp()} ${key} final for ${FINAL_WINDOW_MS / 60_000} min: polling finished for this game`);
+      this.changed(store);
+    }
+    return true;
+  }
+
+  /** Fetches a game's due endpoints concurrently, then logs them in endpoint order and pushes one update. */
+  private async burst(store: GameStore, due: Endpoint[]) {
+    const queue = [...due];
+    const results = new Map<Endpoint, FetchResult>();
+    const worker = async () => {
+      let endpoint: Endpoint | undefined;
+      while ((endpoint = queue.shift()) && (await this.acquire())) {
+        try {
+          const result = await fetchEndpoint(store, endpoint, fetch, this.stop.signal);
+          // Restrict at once, not when the burst settles: the log names the first 403/429 and viewers see the stop now.
+          if (result.outcome === "blocked" && !this.blocked) {
+            this.settle(store, endpoint, result);
+            this.restrict(result.httpStatus, `${store.state.key} ${endpoint}`);
+            for (const game of this.stores) this.changed(game);
+          } else results.set(endpoint, result);
+        } finally {
+          this.release();
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: GAME_IN_FLIGHT }, worker));
+    if (this.stop.signal.aborted) return;
+    for (const endpoint of due) {
+      const result = results.get(endpoint);
+      if (result) this.settle(store, endpoint, result);
+    }
+    if (this.blocked) for (const game of this.stores) this.changed(game);
+    else this.changed(store);
+  }
+
+  private settle(store: GameStore, endpoint: Endpoint, result: FetchResult) {
+    this.observe?.(store, endpoint, result);
+    const s = store.state.sources[endpoint];
+    const backoff = nextPollDelay(s, endpoint, this.interval, store.state.phase === "final");
+    this.next.set(`${store.state.key}:${endpoint}`, Date.now() + backoff);
+    const halted = store.state.halted;
+    if (!halted) s.nextCheckAt = new Date(Date.now() + backoff).toISOString();
+    this.log(
+      `${timestamp()} ${pad(store.state.key, 10)} ${pad(endpoint, 15)} HTTP ${pad(result.httpStatus || "---", 3)} ${String(result.durationMs).padStart(5)}ms ${String(result.bytes).padStart(8)}B ${pad(result.outcome, 9)} ${halted ? "next —" : `next ${(backoff / 1000).toFixed(1)}s`}${s.failures ? ` (failures ${s.failures})` : ""}${s.error && result.outcome !== "empty" ? ` ${s.error}` : ""}`,
+    );
+  }
+
+  /** Each tick starts a burst for every open game with due endpoints and none in flight; games never wait on each other. */
   async run() {
-    while (!this.stop.signal.aborted && !this.blocked) {
+    const wake = () => this.wake();
+    this.stop.signal.addEventListener("abort", wake);
+    while (!this.done) {
       if (
         this.schedule &&
         Date.now() >= this.scheduleDue &&
         (!this.scheduleRead || this.stores.some((s) => !this.opened.has(s.state.key)))
       )
         await this.readSchedule(this.schedule);
-      if (this.stop.signal.aborted || this.blocked) break;
+      if (this.done) break;
       this.updateOpen();
       for (const store of this.stores) {
-        if (this.stop.signal.aborted || this.blocked) break;
-        if (!this.opened.has(store.state.key)) continue;
-        if (store.state.phase === "final") {
-          if (!this.finalSince.has(store.state.key)) this.finalSince.set(store.state.key, Date.now());
-          if (Date.now() - this.finalSince.get(store.state.key)! > FINAL_WINDOW_MS) {
-            if (!this.finished.has(store.state.key)) {
-              this.finished.add(store.state.key);
-              for (const s of Object.values(store.state.sources)) s.nextCheckAt = null;
-              this.log(
-                `${timestamp()} ${store.state.key} final for ${FINAL_WINDOW_MS / 60_000} min: polling finished for this game`,
-              );
-              this.changed(store);
-            }
-            continue;
-          }
-        } else {
-          this.finalSince.delete(store.state.key);
-          this.finished.delete(store.state.key);
-        }
-        for (const endpoint of endpoints) {
-          if (this.stop.signal.aborted || this.blocked) break;
-          const key = `${store.state.key}:${endpoint}`;
-          if ((this.next.get(key) ?? 0) > Date.now()) continue;
-          const result = await fetchEndpoint(store, endpoint, fetch, this.stop.signal);
-          if (this.stop.signal.aborted) break;
-          this.observe?.(store, endpoint, result);
-          const s = store.state.sources[endpoint];
-          const backoff = nextPollDelay(s, endpoint, this.interval, store.state.phase === "final");
-          this.next.set(key, Date.now() + backoff);
-          const restricted = store.state.halted;
-          if (!restricted) s.nextCheckAt = new Date(Date.now() + backoff).toISOString();
-          this.log(
-            `${timestamp()} ${pad(store.state.key, 10)} ${pad(endpoint, 15)} HTTP ${pad(result.httpStatus || "---", 3)} ${String(result.durationMs).padStart(5)}ms ${String(result.bytes).padStart(8)}B ${pad(result.outcome, 9)} ${restricted ? "next —" : `next ${(backoff / 1000).toFixed(1)}s`}${s.failures ? ` (failures ${s.failures})` : ""}${s.error && result.outcome !== "empty" ? ` ${s.error}` : ""}`,
-          );
-          if (restricted) this.restrict(result.httpStatus, `${store.state.key} ${endpoint}`);
-          this.changed(store);
-          if (this.blocked) {
-            for (const game of this.stores) if (game !== store) this.changed(game);
-            break;
-          }
-          await delay(REQUEST_GAP_MS, undefined, { signal: this.stop.signal }).catch(() => {});
-        }
+        const { key } = store.state;
+        if (this.done) break;
+        if (this.bursts.has(key) || !this.opened.has(key) || this.finalDone(store)) continue;
+        const due = endpoints.filter((e) => (this.next.get(`${key}:${e}`) ?? 0) <= Date.now());
+        if (!due.length) continue;
+        const burst = this.burst(store, due)
+          .catch((e: unknown) => {
+            this.failure ??= { error: e };
+            this.stop.abort();
+          })
+          .finally(() => this.bursts.delete(key));
+        this.bursts.set(key, burst);
       }
       await delay(LOOP_TICK_MS, undefined, { signal: this.stop.signal }).catch(() => {});
     }
+    await Promise.all(this.bursts.values());
+    this.stop.signal.removeEventListener("abort", wake);
+    if (this.failure) throw this.failure.error;
   }
 }

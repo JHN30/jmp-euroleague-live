@@ -214,7 +214,7 @@ server.listen(port, "127.0.0.1", () => {
     log(`Playback ${g.listing.key}: ${g.listing.header?.homeCode ?? "?"}–${g.listing.header?.awayCode ?? "?"}, ${g.listing.phase} (timeline built on first request)`);
   if (poller) {
     log(`Games ${stores.map((s) => s.state.key).join(", ")} · --interval ${intervalSeconds}s`);
-    log(`Schedule: ${describeSchedule(interval)}`);
+    log(`Schedule: ${describeSchedule(interval, stores.length)}`);
     log(`Start times: the season schedule is read at startup; each game is polled from ${OPEN_BEFORE_MS / 60_000} min before its start`);
     if (logFile) log(`Logging to ${logFile}`);
     for (const r of recorders.values()) log(`Recording to ${r.folder}`);
