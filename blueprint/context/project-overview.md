@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash f10811407b1e19357c7361707efde8849fe8c15ea3e59d3dd437ec9b48006870 -->
+<!-- blueprint:source-hash 37c0be94e40664db6f8ee926d697be453337775d43c0d4a06e24519dad0e1492 -->
 
 > A standalone, local live game centre that polls the official EuroLeague live feed from one server and pushes complete game state to a React page, used to prove and polish the approach before it moves into the main JMP EuroLeague project.
 
@@ -27,13 +27,13 @@ No accounts or access tiers.
 
 ## Features
 
-Shipped (items 1 to 9 adopted from the existing code):
+Shipped (items 1 to 9 adopted from the existing code; the list below follows build-plan order, with 19 still open):
 
 1. **Recorded replay** - E2026 game 48 replayed from the bundled recording with shared play/seek/speed controls.
 2. **Live polling scheduler** - sequential scheduler for up to 12 games x 7 endpoints; core every interval, supplementary every 2x; per-endpoint backoff; 10-minute final-game window; global stop on 403/429.
 3. **Normalization and source health** - adapters, last-valid-data retention, checked/valid/changed/next-check times, phase derivation including overtime.
 4. **Real-time delivery** - Socket.IO game rooms with full snapshots, resubscribe on reconnect and tab resume, stall detection, following server game-list changes.
-5. **Live game centre UI** - scoreboard plus Overview, Box score, Play-by-play, Source health tabs.
+5. **Live game centre UI** - scoreboard plus Box score, Play-by-play, Source health tabs (an Overview tab was first, then became the detail views of 24e).
 6. **Strict CLI** - validated arguments, minimum 3 s interval, startup schedule summary.
 7. **Request logging** - one line per request plus socket events, mirrored to `logs/`.
 8. **Live recording** - research-monitor `observations.csv` and changed raw snapshots under `recordings/`.
@@ -52,16 +52,17 @@ Shipped (items 1 to 9 adopted from the existing code):
 22. **Live change updates** - full state once on join, then only changed endpoints; nothing beyond keep-alive when nothing changes.
 23. **Start-time scheduling** - read the season schedule once from the v2 games endpoint; poll each configured game from 10 minutes before its UTC start until 10 minutes after final; show "starts at" for games not yet open.
 
+24. **Main dashboard** - one-screen desktop dashboard from the layout sketch (`blueprint/reference/main-dashboard-layout.png`), each panel opening its own detail page. *Headline user-facing feature.*
+    - 24a. **Dashboard layout and main header** - desktop grid that fits the viewport on load (home panels left, header and score evolution centre, away panels right); header with score, placeholder crests, period and clock, timeouts and TV timeouts, animated +1/+2/+3 under the team that scored.
+    - 24b. **Key players and key plays** - per team: PTS, REB, AST leaders and that team's recent baskets, timeouts, and technical, unsportsmanlike, and disqualifying fouls.
+    - 24c. **Animated shooting panel** - per team, zone heat map by default, click to switch to the shot chart (both teams together); new shots drop in as O or X, zone numbers count up and fade in.
+    - 24d. **Animated score evolution** - the chart animates as new points arrive.
+    - 24e. **Detail pages** - each panel opens a full detail view (Game summary, Score evolution, Players, Plays, Shooting); the Overview tab's content moved there.
+25. **Recorded games 55–60 in playback** - `npm run record` turns a live recording folder into a playback recording in `data/`; playback serves every game found there, each with its own opening moment, selectable in the page.
+
 Next, in build-plan order:
 
 19. **Faster concurrent polling** - concurrent requests toward a 5 s interval across 6 to 10 games without being blocked.
-24. **Main dashboard** - one-screen desktop dashboard from the layout sketch (`blueprint/reference/main-dashboard-layout.png`), each panel opening its own detail page. *Headline user-facing feature.*
-    - 24a. **Dashboard layout and main header** - desktop grid that fits the viewport on load (home panels left, header and score evolution centre, away panels right); header with score, placeholder crests, period and clock, timeouts and TV timeouts, animated +1/+2/+3 under the team that scored.
-    - 24b. **Key players and key plays** - per team: PTS, REB, AST leaders (initials avatar, name, stat) and that team's recent baskets, timeouts, and technical, unsportsmanlike, and disqualifying fouls.
-    - 24c. **Animated shooting panel** - per team, zone heat map by default, click to switch to the shot chart; new shots drop in as O or X, zone numbers count up and fade in.
-    - 24d. **Animated score evolution** - the chart animates as new points arrive.
-    - 24e. **Detail pages** - each panel opens a full detail view; the current Overview content moves there.
-25. **Recorded games 55–60 in playback** - a script that turns a live recording folder into a playback recording in `data/`, and playback mode serving every game found there, each with its own opening moment, selectable in the page.
 
 > Delivery split: live games use Socket.IO push (22); finished games use a cached download played in the browser (21). The server-side replay stays as a test tool for the live path.
 
@@ -73,14 +74,14 @@ No database. State is in memory per server process and rebuilt from the feed. Ty
 
 - `key` (string) - `"<season>:<game>"`, e.g. `E2026:54`; also the Socket.IO room name
 - `season` (string, `E\d{4}`), `game` (string, 1 to 4 digits)
-- `mode` (`"live" | "replay"`)
+- `mode` (`"live" | "replay" | "playback"`)
 - `revision` (number) - increments on every applied observation
 - `sourceTime` (ISO string) - time of the latest observation
 - `phase` (`waiting | pregame | in-progress | finalizing | final`)
 - `sources` (Record<Endpoint, SourceState>) - one per endpoint
 - `data` (Partial<EndpointData>) - last valid normalized data per endpoint
 - `halted` (boolean) - true after a 403/429
-- `replay?` - `{start, end, position, playing, speed}` in replay mode
+- `replay?` - `{start, end, tipOff?, position, playing, speed}` in replay and playback
 
 ### SourceState (per endpoint)
 
@@ -108,7 +109,7 @@ No database. State is in memory per server process and rebuilt from the feed. Ty
 ### RecordingEvent / Recording (replay fixture)
 
 - `RecordingEvent`: `at` (ms), `endpoint`, `httpStatus`, `error?`, `data?` (raw JSON)
-- `Recording`: `{season, game, events[]}`; bundled as `data/E2026-48.json.gz` (8,617 observations, 823 snapshots)
+- `Recording`: `{season, game, events[]}`; game 48 is bundled as `data/E2026-48.json.gz` (8,617 observations, 823 snapshots), and any live recording folder becomes `data/<season>-<game>.json.gz` with `npm run record` (`data/` and `recordings/` are git-ignored)
 
 ### Schedule (feature 23; read-only, not stored)
 
@@ -146,14 +147,14 @@ Not applicable; neither the demo nor the production project makes money at prese
 
 Visual first: charts and graphics wherever they read better than numbers, for both quick checks and advanced stats. Dark, broadcast-style ("The game, as it happens") with orange/blue team accents. Clock and scores shown exactly as reported, never simulated. Source conditions shown honestly. Users must never miss events when several arrive at once.
 
-Single page at `/` (game selector when several games are configured):
+Single page at `/` (game selector when several games are configured or recorded):
 
 - Scoreboard - teams, score, period/clock, phase, last valid response
-- Replay lab - replay mode only
-- Tabs: **Overview** (Game flow: evolution, key moments, quarters, latest plays; Players: top performers; Team stats: comparison; Shooting: zone heat maps and shot charts per team), **Box score**, **Play-by-play** (period, scoring and key-moments filters), **Source health** (per-endpoint status and times)
+- Replay lab - replay and playback modes (per-game title and tip-off shortcut)
+- Tabs: **Dashboard** (the main screen below; each panel's `Details` button opens a view at `#/dashboard/<view>`: Game summary = quarters and team comparison, Score evolution, Players = top performers, Plays = key moments and latest possessions, Shooting = zone heat maps and shot charts), **Box score**, **Play-by-play** (period, scoring and key-moments filters), **Source health** (per-endpoint status and times; not in playback)
 - `/api/games` - JSON state for all games
 
-Planned main dashboard (24) becomes the main screen, fitting one desktop screen on load (sketch: `blueprint/reference/main-dashboard-layout.png`):
+The main dashboard (24) is the main screen, fitting one desktop screen on load (sketch: `blueprint/reference/main-dashboard-layout.png`):
 
 | Left (home) | Centre | Right (away) |
 |---|---|---|
@@ -161,7 +162,7 @@ Planned main dashboard (24) becomes the main screen, fitting one desktop screen 
 | Key plays | | Key plays |
 | Shooting (zone heat map default, click for shot chart) | Score evolution | Shooting |
 
-- Updates animate so the page feels live; each panel opens a detail page (24e), where today's Overview content moves.
+- Updates animate so the page feels live; each panel opens a detail page (24e), which is where the former Overview content now lives.
 - Box score, Play-by-play, and Source health stay available.
 - Phones get their own layout later (not yet planned).
 - Crests and player photos are placeholders or initials: none of the seven live endpoints supply images, and no other v2/v3 APIs are used.
