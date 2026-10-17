@@ -218,6 +218,13 @@
   .viz-svg .line-away {
     stroke: var(--color-secondary);
   }
+  /* The head of an animated line. */
+  .viz-svg .head-home {
+    fill: var(--color-primary);
+  }
+  .viz-svg .head-away {
+    fill: var(--color-secondary);
+  }
   /* The chart scales with its box; keep axis labels legible when a phone shrinks it to half size. */
   @media (max-width: 39.999rem) {
     .viz-svg text {

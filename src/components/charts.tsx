@@ -2,15 +2,17 @@ import type { Comparison, GameState } from "../../shared/model.ts";
 import { periodColumns } from "../lib/quarters.ts";
 import { tableClass, tdClass, thClass } from "../lib/styles.ts";
 import { useElementSize } from "../element-size.ts";
+import { useSeriesTween } from "../series-tween.ts";
 import { Empty } from "./ui.tsx";
 
 /**
  * `fill` draws the chart at its container's measured size, for fixed-height dashboard panels, so it uses the whole
- * panel and its labels stay at their normal size. Otherwise it scales with the width at a fixed shape.
+ * panel and its labels stay at their normal size. Otherwise it scales with the width at a fixed shape. `animate` moves the
+ * lines to newly reported points instead of jumping, and marks the head of each line.
  */
-export function Evolution({ game, fill = false }: { game: GameState; fill?: boolean }) {
+export function Evolution({ game, fill = false, animate = false }: { game: GameState; fill?: boolean; animate?: boolean }) {
   const [box, size] = useElementSize<HTMLDivElement>();
-  const e = game.data.evolution;
+  const e = useSeriesTween(game.data.evolution, game.key, animate);
   if (!e?.minutes.length) return <Empty text="Waiting for scoring progression." />;
   // Below `lg` the dashboard stacks and panels have no fixed height, so the chart keeps its usual shape there.
   const desktop = window.matchMedia("(min-width: 64rem)").matches;
@@ -19,8 +21,13 @@ export function Evolution({ game, fill = false }: { game: GameState; fill?: bool
     height = measured ? size.height : 220,
     max = Math.max(20, ...e.home, ...e.away),
     last = Math.max(40, ...e.minutes);
-  const points = (v: number[]) =>
-    v.map((p, i) => `${36 + ((e.minutes[i] ?? i) / last) * (width - 54)},${height - 28 - (p / max) * (height - 48)}`).join(" ");
+  const at = (p: number, i: number) => [36 + ((e.minutes[i] ?? i) / last) * (width - 54), height - 28 - (p / max) * (height - 48)];
+  const points = (v: number[]) => v.map((p, i) => at(p, i).join(",")).join(" ");
+  const head = (v: number[], side: string) => {
+    if (!animate || !v.length) return null;
+    const [x, y] = at(v.at(-1)!, v.length - 1);
+    return <circle cx={x} cy={y} r={4} className={`head head-${side}`} aria-hidden="true" data-testid="evolution-head" data-side={side} />;
+  };
   const minuteMarks = [
     0,
     10,
@@ -61,6 +68,8 @@ export function Evolution({ game, fill = false }: { game: GameState; fill?: bool
         ))}
         <polyline points={points(e.home)} className="line line-home" />
         <polyline points={points(e.away)} className="line line-away" />
+        {head(e.home, "home")}
+        {head(e.away, "away")}
       </svg>
     </div>
   );

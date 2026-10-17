@@ -116,7 +116,7 @@ export function DashboardTab({
         </div>
         <DashPanel name="score-evolution" className="lg:flex-48">
           <h3 className="mb-3 text-sm font-bold tracking-tight">Score evolution</h3>
-          <Evolution game={game} fill />
+          <Evolution game={game} fill animate />
           <EvolutionLegend game={game} />
         </DashPanel>
       </div>

@@ -151,6 +151,10 @@ test('a finished game downloads once and plays in the browser without a socket',
   assert.ok(markers.includes('circle')&&markers.includes('path'),'made and missed markers');
   // Dashboard shooting panels: both teams' heat maps first; a click on either switches both to shot charts, and back.
   await tab(browser,'Dashboard');
+  // Score evolution: each line has a head dot on its last point, and the drawn points are the recording's own series.
+  const heads=await browser.evaluate<string[]>(`['home','away'].map(side=>{const p=document.querySelector('[data-testid=dashboard] polyline.line-'+side);const h=document.querySelector('[data-testid=dashboard] [data-testid=evolution-head][data-side='+side+']');const pts=p.getAttribute('points').trim().split(' ');const last=pts.at(-1).split(',').map(Number);return [pts.length,Math.abs(last[0]-Number(h.getAttribute('cx')))<0.01&&Math.abs(last[1]-Number(h.getAttribute('cy')))<0.01].join(':')})`);
+  assert.deepEqual(heads,[`${recordedStore.state.data.evolution!.home.length}:true`,`${recordedStore.state.data.evolution!.away.length}:true`]);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=overview-group] [data-testid=evolution-head]').length`),0);
   // The header carries compact period scores under team codes; the total matches the final score.
   assert.equal(await browser.evaluate<string>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody th')].map(t=>t.textContent).join(',')`),`${recordedStore.state.data.header!.homeCode},${recordedStore.state.data.header!.awayCode}`);
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody tr')].map(r=>r.lastElementChild.textContent)`),['100','82']);
