@@ -84,7 +84,7 @@ export function usePlayback(listing: GameListing | undefined) {
     });
   };
 
-  const replay = timeline ? { start: timeline.start, end: timeline.end, ...clock } : null;
+  const replay = timeline ? { start: timeline.start, end: timeline.end, tipOff: timeline.tipOff, ...clock } : null;
   return {
     active: !!key,
     game,

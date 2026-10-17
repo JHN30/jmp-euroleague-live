@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadRecordings } from "../server/replay.ts";
 import { root, startServer, type RunningServer } from "./support/server.ts";
 
 type Reply = { status: number; headers: Record<string, string | string[] | undefined>; body: string };
@@ -83,7 +85,10 @@ test("production HTTP contract: API, static files, 404, traversal", { skip: !bui
     assert.equal(api.headers["cache-control"], "no-store");
     assert.equal(api.headers["x-powered-by"], undefined);
     const games = JSON.parse(api.body);
-    assert.equal(games.length, 1);
+    // Every game file in data/ is a playback game; game 48 is first and so the default.
+    const expected = loadRecordings(fileURLToPath(new URL("../data", import.meta.url))).recordings.map((r) => `${r.season}:${r.game}`);
+    assert.deepEqual(games.map((g: { key: string }) => g.key), expected);
+    assert.equal(games[0].key, "E2026:48");
     assert.deepEqual(Object.keys(games[0]).sort(), ["game", "header", "key", "mode", "phase", "season"]);
     assert.equal(games[0].mode, "playback");
     assert.equal(games[0].phase, "final");

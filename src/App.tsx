@@ -81,6 +81,7 @@ export function App() {
               {games.map((g) => (
                 <option value={g.key} key={g.key}>
                   {g.key}
+                  {g.header ? ` · ${g.header.homeCode}–${g.header.awayCode}` : ""}
                   {g.schedule && (g.phase === "waiting" || g.phase === "pregame") ? ` · starts ${startText(g.schedule)}` : ""}
                 </option>
               ))}
@@ -107,6 +108,7 @@ export function App() {
             {replay && (
               <ReplayLab
                 replay={replay}
+                header={game.data.header}
                 ready={playback.active || connected}
                 shared={!playback.active}
                 control={control}

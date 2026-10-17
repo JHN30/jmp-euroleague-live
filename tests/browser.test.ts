@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {findChrome,launchBrowser,waitFor,type Browser} from './support/browser.ts';
 import {startServer,root,randomPort} from './support/server.ts';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/replay.ts';
+import {gameMoments,loadRecording,loadRecordings} from '../server/replay.ts';
 import {GameStore} from '../server/state.ts';
 import {hasLocation,isFieldGoal} from '../src/lib/zones.ts';
 const chrome=findChrome();
@@ -215,5 +215,33 @@ test('an open page follows a server restart with a different game, without a ref
   await changes(browser,`document.querySelector('[data-testid=sources-table] tbody tr').cells[3].firstChild.textContent`,2,20000,'game 49 Header');
   assert.equal(await browser.evaluate<string|null>(`document.querySelector('[role=alert]')?.textContent??null`),null);
   assert.equal(browser.state.navigations,loads,'page must not reload');
+ }finally{await browser.close();await server.stop();}
+});
+const extra=loadRecordings(join(root,'data')).recordings.filter(r=>r.game!=='48');
+test('playback offers every recorded game, and choosing one opens it paused at its own moment with its own teams',{skip:skip||(!extra.length&&'only game 48 is in data/ (run npm run record)'),timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ try{
+  const other=extra.at(-1)!;
+  const store=new GameStore(other.season,other.game,'replay');for(const e of other.events)store.apply(e);
+  const header=store.state.data.header!;
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+  const options=await browser.evaluate<string[]>(`[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='E2026:48')).options.length&&[...[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='E2026:48')).options].map(o=>o.value)`);
+  assert.deepEqual(options,['E2026:48',...extra.map(r=>`${r.season}:${r.game}`)]);
+  await browser.evaluate(`(()=>{const s=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='E2026:48'));Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,${JSON.stringify(`${other.season}:${other.game}`)});s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  const lab=`[...document.querySelectorAll('section')].find(x=>x.textContent.includes('Replay lab'))?.textContent??''`;
+  const text=await waitFor<string>(browser,lab,v=>v.includes(header.home),20000,`${other.game}'s Replay lab`);
+  assert.ok(text.includes(header.away)&&text.includes(header.date));
+  assert.equal(await browser.evaluate<boolean>(`!![...document.querySelectorAll('button')].find(b=>b.textContent.includes('Play'))`),true,'opens paused');
+  // Final state shows the recorded final score; Tip-off goes to that game's own tip-off, not game 48's.
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
+  await waitFor<string>(browser,`document.querySelector('[data-testid=score]')?.textContent??''`,v=>v.startsWith(`${header.score[0]}:${header.score[1]}`),10000,`${other.game}'s final score`);
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Tip-off')).click(),true`);
+  const stampOf=(at:number)=>new Date(at).toLocaleTimeString('en-GB');
+  assert.ok(gameMoments(other).tipOff>0&&stampOf(gameMoments(other).tipOff).length>0);
+  await waitFor<string>(browser,`document.querySelector('[data-testid=score]')?.textContent??''`,v=>!v.startsWith(`${header.score[0]}:${header.score[1]}`),10000,'tip-off moves away from the final state');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });

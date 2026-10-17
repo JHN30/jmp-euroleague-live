@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { Server } from "socket.io";
-import { Replay, loadRecording } from "./replay.ts";
+import { Replay, loadRecordings } from "./replay.ts";
 import { GameStore } from "./state.ts";
 import { finishedGame } from "./timeline.ts";
 import { diffState } from "./changes.ts";
@@ -70,10 +70,16 @@ const log = (line: string) => {
     monitor?.addLogBytes(Buffer.byteLength(text));
   }
 };
-const recording = live ? null : loadRecording(resolve(root, "data/E2026-48.json.gz"));
+// Playback serves every game in data/; the shared --replay test tool replays the first, game 48 in the bundled set.
+const available = live ? null : loadRecordings(resolve(root, "data"));
+if (available) {
+  for (const warning of available.warnings) console.warn(`data/${warning}`);
+  if (!available.recordings.length) throw Error("No recordings found in data/. Add E2026-48.json.gz or run npm run record.");
+}
+const recording = available?.recordings[0] ?? null;
 const replay = recording && replaying ? new Replay(recording) : null;
 const finished = new Map(
-  recording && !replaying ? [finishedGame(recording)].map((g) => [g.listing.key, g] as const) : [],
+  available && !replaying ? available.recordings.map(finishedGame).map((g) => [g.listing.key, g] as const) : [],
 );
 const stores = live ? games.map((g) => new GameStore(season, g, "live")) : [];
 // Live runs also record observations.csv and changed raw snapshots per game, in the research-monitor format.
@@ -205,7 +211,7 @@ let resourceTimer: NodeJS.Timeout | null = null;
 server.listen(port, "127.0.0.1", () => {
   log(`JMP Live · ${mode} · ${production ? "production" : "dev"} · http://localhost:${port}`);
   for (const g of finished.values())
-    log(`Playback ${g.listing.key}: timeline ${(g.body.length / 1e3).toFixed(0)} kB, ${(g.gzip.length / 1e3).toFixed(0)} kB gzip`);
+    log(`Playback ${g.listing.key}: ${g.listing.header?.homeCode ?? "?"}–${g.listing.header?.awayCode ?? "?"}, ${g.listing.phase} (timeline built on first request)`);
   if (poller) {
     log(`Games ${stores.map((s) => s.state.key).join(", ")} · --interval ${intervalSeconds}s`);
     log(`Schedule: ${describeSchedule(interval)}`);

@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:3000**. The default is **finished game playback** of your E2026 / game 48 recording. The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no Socket.IO connection, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so playback has no Source health tab.
+Open **http://localhost:3000**. The default is **finished game playback** of every recording in `data/`: game 48 opens first, and the `Game` selector switches to any other game (for example the live recordings of games 55 to 60 after `npm run record`, below). The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no Socket.IO connection, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so playback has no Source health tab.
 
 To test the live delivery path with the same recording, use the shared replay. The server plays the recording and pushes it over Socket.IO, with controls shared by every connected viewer and a full Source health tab:
 
@@ -128,7 +128,8 @@ server/routes/games.ts  /api/games listing and /api/games/:season/:game/timeline
 server/index.ts      Express app (Vite in dev, dist/ in production), Socket.IO rooms, CLI
 shared/model.ts      Typed state, listing, and timeline contracts
 src/                 React interface (src/playback.ts plays a downloaded timeline; src/socket.ts follows pushed games)
-data/E2026-48.json.gz  Recording fixture (gzip JSON)
+data/E2026-<game>.json.gz  Recordings (gzip JSON): game 48 is the bundled fixture; others come from `npm run record`
+scripts/record.ts      Live recording folder → data/ playback recording
 scripts/inventory.ts Endpoint data inventory generator (docs/data-inventory.md)
 tests/               Recorded data, failures, OT, and transport checks
 ```
@@ -150,6 +151,18 @@ npm run inventory -- ../euroleague-live-test/monitor-E2026-45-live ../euroleague
 It reads only local files and never contacts EuroLeague. Other feeds (`v2_*`) and empty bodies are counted and skipped; a folder for a game already included is skipped as a duplicate. `--out <file>` writes elsewhere.
 
 The fixture's events contain `at` (original monitor observation/request-start time in Unix milliseconds), `endpoint`, `httpStatus`, optional `error`, and optional raw `data`. Changed/initial snapshots are paired in endpoint order with CSV first/change observations. Unchanged successful observations refresh health without duplicating response bodies. This preserves the monitor's observation order; timestamps are not guaranteed upstream publication times. Browser timestamps use the viewer's timezone.
+
+## Playing recorded live games
+
+A live run's `recordings/monitor-<season>-<game>-live-only/` folder becomes a playback game with:
+
+```powershell
+npm run record -- recordings/monitor-E2026-55-live-only recordings/monitor-E2026-56-live-only
+```
+
+Each folder is written to `data/<season>-<game>.json.gz` (one event per `observations.csv` row, with the next saved snapshot attached to every changed or first-observation row). It is offline and reads only the folders you give it. A folder that does not pair up (name, missing files, snapshot counts, invalid JSON) is reported by name and skipped; the others still convert, and the command exits with status 1. Game 48's bundled file is never overwritten. `data/` and `recordings/` are git-ignored, so converted games stay on your machine.
+
+Start the server as usual; every game in `data/` is listed, ordered by game number. Each game's timeline is built the first time it is requested (about two seconds), then cached. A game opens paused 20 minutes after its first play-by-play play; `Tip-off` jumps to that first play.
 
 ## Boundaries and next validation
 

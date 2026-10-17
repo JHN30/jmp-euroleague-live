@@ -12,7 +12,8 @@
     "start": "node --import tsx server/index.ts --production",
     "test": "node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "inventory": "node --import tsx scripts/inventory.ts"
+    "inventory": "node --import tsx scripts/inventory.ts",
+    "record": "node --import tsx scripts/record.ts"
   },
   "dependencies": {
     "express": "^5.3.0",

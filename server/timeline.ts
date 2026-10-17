@@ -1,6 +1,6 @@
 import {gzipSync} from 'node:zlib';
 import {GameStore} from './state.ts';
-import {openAt} from './replay.ts';
+import {gameMoments} from './replay.ts';
 import {diffData} from './changes.ts';
 import type {EndpointData,GameListing,GameState,Recording,Timeline} from '../shared/model.ts';
 /** Game-data changes of a recording as frames the browser replays. Every endpoint is compared after each event because
@@ -15,12 +15,16 @@ export function buildTimeline(recording:Recording):Timeline{
   if(changes)emitted=structuredClone(store.state.data);
   if(changes||store.state.phase!==phase){phase=store.state.phase;frames.push({at:event.at,phase,changes:changes??{}});}
  }
- return {key:store.state.key,season:recording.season,game:recording.game,start:recording.events[0].at,end:recording.events.at(-1)!.at,open:openAt(recording),frames};
+ return {key:store.state.key,season:recording.season,game:recording.game,start:recording.events[0].at,end:recording.events.at(-1)!.at,...gameMoments(recording),frames};
 }
-/** A finished game ready to serve: its listing and the timeline body, encoded once. */
+/**
+ * A finished game ready to serve: its listing now, and the timeline body, encoded once on first use. Building a timeline
+ * takes about two seconds, so a server holding many games starts at once and pays for a game when it is first requested.
+ */
 export function finishedGame(recording:Recording){
- const timeline=buildTimeline(recording),body=Buffer.from(JSON.stringify(timeline));
  const final=new GameStore(recording.season,recording.game,'replay');for(const e of recording.events)final.apply(e);
- const listing:GameListing={key:timeline.key,season:timeline.season,game:timeline.game,mode:'playback',phase:final.state.phase,header:final.state.data.header};
- return {listing,timeline,body,gzip:gzipSync(body)};
+ const listing:GameListing={key:final.state.key,season:recording.season,game:recording.game,mode:'playback',phase:final.state.phase,header:final.state.data.header};
+ let built:{timeline:Timeline;body:Buffer;gzip:Buffer}|undefined;
+ const build=()=>built??=(()=>{const timeline=buildTimeline(recording),body=Buffer.from(JSON.stringify(timeline));return {timeline,body,gzip:gzipSync(body)};})();
+ return {listing,get timeline(){return build().timeline;},get body(){return build().body;},get gzip(){return build().gzip;}};
 }

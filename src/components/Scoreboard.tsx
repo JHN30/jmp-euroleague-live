@@ -63,7 +63,7 @@ function Team({ side, code, name, compact }: { side: "home" | "away"; code?: str
   const home = side === "home";
   return (
     <div
-      className={`flex min-w-0 flex-col items-center gap-2 text-center sm:gap-4 ${home ? "sm:flex-row sm:text-left" : "sm:flex-row-reverse sm:text-right"}`}
+      className={`flex min-w-0 flex-col items-center gap-2 text-center sm:gap-4 ${home ? "sm:flex-row sm:text-left" : "sm:flex-row-reverse sm:text-right"} ${compact ? `lg:flex-col lg:gap-2 lg:text-center ${home ? "2xl:flex-row 2xl:gap-4 2xl:text-left" : "2xl:flex-row-reverse 2xl:gap-4 2xl:text-right"}` : ""}`}
     >
       <div
         className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-black tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-14 lg:text-base" : ""} ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}

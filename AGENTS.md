@@ -322,7 +322,7 @@ checks do not make the Blueprint unusable.
 
 ## Commands
 
-- Dev server (finished game playback of recorded game 48, no socket): `npm run dev` (http://localhost:3000)
+- Dev server (finished game playback of every recording in `data/`, no socket; game 48 first): `npm run dev` (http://localhost:3000)
 - Dev server, shared Socket.IO replay of game 48 (tests the live delivery path): `npm run dev -- --replay`
 - Dev server, live games: `npm run dev -- --live --season E2026 --games 54 --interval 10`
   (server arguments go after `--`; writes `logs/` and `recordings/` unless `--no-log` /
@@ -331,6 +331,8 @@ checks do not make the Blueprint unusable.
 - Production server (requires a build): `npm start`, live:
   `npm start -- --live --season E2026 --games 54 --interval 10`
 - Typecheck: `npm run typecheck`
+- Convert live recordings into playback games (writes `data/<season>-<game>.json.gz`; offline):
+  `npm run record -- recordings/monitor-E2026-55-live-only [more folders]`
 - Endpoint data inventory (regenerates `docs/data-inventory.md`; offline):
   `npm run inventory -- ../euroleague-live-test/monitor-E2026-45-live ../euroleague-live-test/monitor-E2026-46-live`
   (add `recordings/monitor-…` folders from live runs)

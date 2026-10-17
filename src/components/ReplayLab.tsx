@@ -1,4 +1,4 @@
-import type { GameState } from "../../shared/model.ts";
+import type { GameState, Header } from "../../shared/model.ts";
 import { stamp } from "../lib/format.ts";
 import { focusRing, selectClass } from "../lib/styles.ts";
 
@@ -7,11 +7,13 @@ type Replay = NonNullable<GameState["replay"]>;
 /** Playback controls: shared by every viewer in --replay mode, or this viewer's own for a downloaded finished game. */
 export function ReplayLab({
   replay: r,
+  header,
   ready,
   shared,
   control,
 }: {
   replay: Replay;
+  header?: Header;
   ready: boolean;
   shared: boolean;
   control: (command: unknown) => void;
@@ -22,7 +24,9 @@ export function ReplayLab({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <b className="text-sm font-bold text-primary">↻ Replay lab</b>
         <span className="order-3 w-full text-xs text-base-content/65 sm:order-none sm:w-auto">
-          Hapoel–Beşiktaş · 14 Oct 2026 · {shared ? "shared playback" : "your own playback"}
+          {[header && `${header.home} – ${header.away}`, header?.date, shared ? "shared playback" : "your own playback"]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
         <time className="ml-auto text-sm font-bold tabular-nums">{stamp(r.position)}</time>
       </div>
@@ -66,12 +70,11 @@ export function ReplayLab({
         <button className={shortcut} onClick={() => control({ action: "seek", position: r.start })}>
           Pregame
         </button>
-        <button
-          className={shortcut}
-          onClick={() => control({ action: "seek", position: Date.parse("2026-10-14T16:01:00Z") })}
-        >
-          Tip-off
-        </button>
+        {r.tipOff !== undefined && (
+          <button className={shortcut} onClick={() => control({ action: "seek", position: r.tipOff })}>
+            Tip-off
+          </button>
+        )}
         <button className={shortcut} onClick={() => control({ action: "seek", position: r.end })}>
           Final state
         </button>

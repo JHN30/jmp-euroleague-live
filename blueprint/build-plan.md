@@ -39,4 +39,4 @@ Items 1 to 9 shipped before this project adopted the Blueprint workflow.
   - [x] 24c. **Animated shooting panel** - per team, zone heat map by default and click to switch to the shot chart; new shots drop onto the court as O or X, zone numbers count up and fade in
   - [ ] 24d. **Animated score evolution** - the score evolution chart animates as new points arrive
   - [ ] 24e. **Detail pages** - each dashboard panel opens a full detail view; the current Overview content moves there
-- [ ] 25. **Recorded games 55–60 in playback** - a script that turns a live recording folder into a playback recording in data/, and playback mode serving every game found there, each with its own opening moment, selectable in the page
+- [x] 25. **Recorded games 55–60 in playback** - a script that turns a live recording folder into a playback recording in data/, and playback mode serving every game found there, each with its own opening moment, selectable in the page
