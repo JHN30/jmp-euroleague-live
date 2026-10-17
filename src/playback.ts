@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameListing, GameState, Timeline } from "../shared/model.ts";
 import { applyFrame, framesUntil, initialState } from "./lib/playback.ts";
 
-const SPEEDS = [1, 30, 60, 300],
+const SPEEDS = [1, 2, 5, 10, 30, 50],
   TICK_MS = 250;
 type Clock = { position: number; playing: boolean; speed: number };
 // Messages for the failures this download expects; anything else is reported as a failed download.
@@ -14,7 +14,7 @@ export function usePlayback(listing: GameListing | undefined) {
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [clock, setClock] = useState<Clock>({ position: 0, playing: false, speed: 60 });
+  const [clock, setClock] = useState<Clock>({ position: 0, playing: false, speed: 10 });
   const applied = useRef<{ timeline: Timeline; count: number; state: GameState } | null>(null);
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export function usePlayback(listing: GameListing | undefined) {
       })
       .then((t: Timeline) => {
         if (!Array.isArray(t?.frames) || t.key !== key) throw new PlaybackError("The downloaded game timeline is not valid.");
-        setClock({ position: t.open, playing: false, speed: 60 });
+        setClock({ position: t.open, playing: false, speed: 10 });
         setTimeline(t);
       })
       .catch((e) => {

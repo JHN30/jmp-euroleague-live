@@ -59,7 +59,7 @@ export function ReplayLab({
           value={r.speed}
           onChange={(e) => control({ action: "speed", speed: Number(e.target.value) })}
         >
-          {[1, 30, 60, 300].map((n) => (
+          {[1, 2, 5, 10, 30, 50].map((n) => (
             <option key={n} value={n}>
               {n}× speed
             </option>

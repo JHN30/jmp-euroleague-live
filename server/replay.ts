@@ -32,7 +32,7 @@ export function loadRecordings(dir:string){
  return {recordings:loaded,warnings};
 }
 export class Replay {
- moments:{tipOff:number;open:number};store:GameStore;position:number;start:number;end:number;index=0;playing=false;speed=60;
+ moments:{tipOff:number;open:number};store:GameStore;position:number;start:number;end:number;index=0;playing=false;speed=10;
  constructor(public recording:Recording){
   if(!recording.events.length)throw Error('Recording has no events');
   this.store=new GameStore(recording.season,recording.game,'replay');
@@ -54,7 +54,7 @@ export class Replay {
   if(c.action==='seek'&&typeof c.position==='number'&&Number.isFinite(c.position))this.seek(c.position);
   else if(c.action==='play')this.playing=this.position<this.end;
   else if(c.action==='pause')this.playing=false;
-  else if(c.action==='speed'&&[1,30,60,300].includes(Number(c.speed)))this.speed=Number(c.speed);
+  else if(c.action==='speed'&&[1,2,5,10,30,50].includes(Number(c.speed)))this.speed=Number(c.speed);
   else throw Error('Invalid replay command');
   this.sync();
  }

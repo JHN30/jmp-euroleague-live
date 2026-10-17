@@ -105,6 +105,8 @@ test('a finished game downloads once and plays in the browser without a socket',
   const button=(label:string)=>`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(label)})).click(),true`;
   const moment=`document.querySelector('[data-testid=score]').textContent+'|'+document.querySelector('time').textContent`;
   const before=await browser.evaluate<string>(moment);
+  // The opening wait for tip-off would outlast the test at the default speed, so play at 50x.
+  await browser.evaluate(`(()=>{const s=document.querySelector('#speed');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'50');s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await browser.evaluate(button('Play'));
   await waitFor<string>(browser,moment,v=>v.split('|')[1]!==before.split('|')[1],10000,'playback to advance');
   // A basket shows +1/+2/+3 under the scoring team, drawn by CSS so the score's text never changes.
