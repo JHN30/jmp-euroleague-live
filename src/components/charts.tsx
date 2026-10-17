@@ -1,12 +1,21 @@
 import type { Comparison, GameState } from "../../shared/model.ts";
 import { tableClass, tdClass, thClass } from "../lib/styles.ts";
+import { useElementSize } from "../element-size.ts";
 import { Empty } from "./ui.tsx";
 
-export function Evolution({ game }: { game: GameState }) {
+/**
+ * `fill` draws the chart at its container's measured size, for fixed-height dashboard panels, so it uses the whole
+ * panel and its labels stay at their normal size. Otherwise it scales with the width at a fixed shape.
+ */
+export function Evolution({ game, fill = false }: { game: GameState; fill?: boolean }) {
+  const [box, size] = useElementSize<HTMLDivElement>();
   const e = game.data.evolution;
   if (!e?.minutes.length) return <Empty text="Waiting for scoring progression." />;
-  const width = 600,
-    height = 220,
+  // Below `lg` the dashboard stacks and panels have no fixed height, so the chart keeps its usual shape there.
+  const desktop = window.matchMedia("(min-width: 64rem)").matches;
+  const measured = fill && desktop && size && size.width > 100 && size.height > 80;
+  const width = measured ? size.width : 600,
+    height = measured ? size.height : 220,
     max = Math.max(20, ...e.home, ...e.away),
     last = Math.max(40, ...e.minutes);
   const points = (v: number[]) =>
@@ -20,9 +29,12 @@ export function Evolution({ game }: { game: GameState }) {
     ...Array.from({ length: Math.max(0, Math.ceil((last - 40) / 5)) }, (_, i) => 45 + i * 5),
   ];
   return (
-    <div className="rounded-field border border-base-300 bg-base-100/60 p-2 sm:p-3">
+    <div
+      ref={box}
+      className={`rounded-field border border-base-300 bg-base-100/60 p-2 sm:p-3 ${fill ? "lg:min-h-0 lg:flex-1" : ""}`}
+    >
       <svg
-        className="viz-svg"
+        className={`viz-svg ${fill ? "lg:h-full" : ""}`}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label="Cumulative scores for the home and away teams over game minutes"
@@ -49,6 +61,22 @@ export function Evolution({ game }: { game: GameState }) {
         <polyline points={points(e.home)} className="line line-home" />
         <polyline points={points(e.away)} className="line line-away" />
       </svg>
+    </div>
+  );
+}
+
+export function EvolutionLegend({ game }: { game: GameState }) {
+  const h = game.data.header;
+  return (
+    <div className="mt-3 flex justify-center gap-5 text-xs font-semibold text-base-content/70">
+      <span className="flex items-center gap-1.5">
+        <i className="inline-block h-0.5 w-4 rounded bg-primary" aria-hidden="true" />
+        {h?.homeCode || "Home"}
+      </span>
+      <span className="flex items-center gap-1.5">
+        <i className="inline-block h-0.5 w-4 rounded bg-secondary" aria-hidden="true" />
+        {h?.awayCode || "Away"}
+      </span>
     </div>
   );
 }

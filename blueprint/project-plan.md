@@ -38,10 +38,16 @@ Already working:
 - Replay of a recorded real game (E2026 game 48) with shared playback controls
 - Terminal and file logging of every request, and research-monitor recordings
   (observations CSV plus changed raw snapshots) of every live game
+- A strict command line (validated `--live`, `--season`, `--games`, `--interval`,
+  `--port`, `--production`) with a startup schedule summary
+- A test suite: pipeline, transport, mocked live transport, and headless browser tests
 
 Next (from `NOTES.txt`):
 
 - Resource and storage measurement during real runs
+- Frontend foundation matching production: Tailwind v4, React fast refresh, and the
+  page split into components
+- Express in place of the `node:http` request handler, matching production
 - Inventory of every field each endpoint provides, using recorded games as test data
 - Play-by-play that reveals bursts of new events gradually so nothing is missed
 - Team shown on every event, readable substitutions, and a key-moments view
@@ -56,6 +62,10 @@ Next (from `NOTES.txt`):
   all poll from the first tip-off
 - Faster, concurrent polling (target: every endpoint every 5 seconds) tested against
   up to 10 simultaneous games without being blocked
+- A main dashboard that fits one desktop screen: score header with key match moments,
+  per-team key players, key plays, and shooting, plus score evolution, each panel opening
+  a detail page. Crests and player photos are placeholders for now; phones get their
+  own layout later.
 
 ## 4. Data - What are we storing?
 
@@ -76,7 +86,7 @@ Recordings run roughly 10 to 25 MB per game in earlier monitor runs.
 - Node `http` server plus Socket.IO 4.8 for real-time state delivery, moving to Express to match the production app (build-plan item 20)
 - React 19 single-page frontend, built and served by Vite 7 (middleware in dev,
   static `dist/` with `--production`)
-- Plain CSS, dark theme, moving to Tailwind v4 to match the production app (build-plan item 12)
+- Tailwind v4 (`@tailwindcss/vite`) with the production dark-theme tokens, matching the production app (build-plan item 12); new UI uses Tailwind utilities
 - Tests with Node's built-in `node:test`, a mocked upstream, and a dependency-free
   headless Chrome driver
 - npm
@@ -90,9 +100,14 @@ Not applicable. Neither this demo nor the production project makes money at pres
 Visual first: stats are shown as charts and graphics wherever that makes them easier
 to read than numbers, so both quick checks and advanced stats are easy to follow.
 
-A dark, broadcast-style game centre ("The game, as it happens"): a large scoreboard,
-tabbed views (Overview, Box score, Play-by-play, Source health), and orange/blue team
-accents. The clock and scores are shown exactly as the feed reports them, never
+A dark, broadcast-style game centre ("The game, as it happens") with orange/blue team
+accents. The main screen is a dashboard that fits one desktop screen on load (layout
+sketch: `blueprint/reference/main-dashboard-layout.png`): home key players, key plays,
+and shooting on the left; the score header (crests, period and clock, timeouts and
+TV timeouts, an animated +1/+2/+3 under the team that scored) and score evolution in
+the centre; the away equivalents on the right. Updates animate so the page feels live.
+Each panel opens a detail page with the full view. The Box score, Play-by-play, and
+Source health views remain available. Phones get their own layout later. The clock and scores are shown exactly as the feed reports them, never
 simulated. Source conditions are shown honestly rather than hidden, and users should
 never miss events when several arrive at once.
 

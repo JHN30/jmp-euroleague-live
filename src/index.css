@@ -225,6 +225,62 @@
     }
   }
 
+  /* A team's +1/+2/+3 under its score: drawn from data-gain so the score's text is unchanged. It rises into place,
+     holds, and fades within GAIN_MS (src/score-gains.ts). The span remounts per gain, which restarts it. */
+  .score-gain {
+    position: relative;
+    display: inline-block;
+  }
+  .score-gain[data-gain]::after {
+    content: attr(data-gain);
+    /* Empty alt text: decorative, since screen readers already hear the new score. */
+    content: attr(data-gain) / "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    margin-top: 0.12em;
+    font-size: 0.34em;
+    font-weight: 900;
+    letter-spacing: 0;
+    color: var(--gain-color);
+    opacity: 0;
+    pointer-events: none;
+    animation: score-gain 1.6s ease-out forwards;
+  }
+  @keyframes score-gain {
+    0% {
+      opacity: 0;
+      transform: translate(-50%, 0.6em) scale(0.7);
+    }
+    18% {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1.15);
+    }
+    30% {
+      transform: translate(-50%, 0) scale(1);
+    }
+    75% {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-50%, -0.3em);
+    }
+  }
+  @keyframes score-gain-still {
+    0%,
+    100% {
+      opacity: 0;
+      transform: translateX(-50%);
+    }
+    15%,
+    75% {
+      opacity: 1;
+      transform: translateX(-50%);
+    }
+  }
+
   /* A just-revealed play: slides in, tinted with a left accent, and fades back when it stops being fresh. */
   .event-row {
     /* Room for the accent and tint without moving the text. */
@@ -260,6 +316,9 @@
     }
     .event-row {
       transition: none;
+    }
+    .score-gain[data-gain]::after {
+      animation-name: score-gain-still;
     }
   }
 }

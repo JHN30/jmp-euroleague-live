@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { GameState } from "../../shared/model.ts";
 import { useFreshIds } from "../fresh.ts";
 import type { RevealedPlays } from "../reveal.ts";
-import { Compare, Evolution, QuarterTable } from "./charts.tsx";
+import { Compare, Evolution, EvolutionLegend, QuarterTable } from "./charts.tsx";
 import { eventRows } from "../lib/events.ts";
 import { keyMoments, momentRow } from "../lib/moments.ts";
 import { EventRow } from "./events.tsx";
@@ -38,16 +38,7 @@ export function OverviewTab({ game, revealed }: { game: GameState; revealed: Rev
         <Panel>
           <PanelTitle title="Score evolution" note="Cumulative points by feed minute" />
           <Evolution game={game} />
-          <div className="mt-3 flex justify-center gap-5 text-xs font-semibold text-base-content/70">
-            <span className="flex items-center gap-1.5">
-              <i className="inline-block h-0.5 w-4 rounded bg-primary" aria-hidden="true" />
-              {h?.homeCode || "Home"}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <i className="inline-block h-0.5 w-4 rounded bg-secondary" aria-hidden="true" />
-              {h?.awayCode || "Away"}
-            </span>
-          </div>
+          <EvolutionLegend game={game} />
         </Panel>
         <Panel>
           <PanelTitle title="Key moments" note="Baskets, period ends, timeouts, fouling out, lead changes" />

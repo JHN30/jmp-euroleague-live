@@ -3,6 +3,7 @@ import { usePlayback } from "./playback.ts";
 import { useRevealedPlays } from "./reveal.ts";
 import { useGameFeed } from "./socket.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
+import { DashboardTab } from "./components/DashboardTab.tsx";
 import { Footer } from "./components/Footer.tsx";
 import { Header, PageHeading } from "./components/Header.tsx";
 import { OverviewTab } from "./components/OverviewTab.tsx";
@@ -16,7 +17,7 @@ import { alertClass, focusRing, selectClass } from "./lib/styles.ts";
 
 const STALE_MS = 90_000;
 // A finished game's timeline carries game data only, so playback has no Source health.
-const playbackTabs: TabName[] = ["Overview", "Box score", "Play-by-play"];
+const playbackTabs: TabName[] = ["Dashboard", "Overview", "Box score", "Play-by-play"];
 
 export function App() {
   const feed = useGameFeed();
@@ -27,7 +28,7 @@ export function App() {
   const control = playback.active ? playback.control : feed.control;
   // Overview and Play-by-play show the same revealed plays.
   const revealed = useRevealedPlays(game);
-  const [tab, setTab] = useState<TabName>("Overview");
+  const [tab, setTab] = useState<TabName>("Dashboard");
   const [team, setTeam] = useState(0);
   const [period, setPeriod] = useState("All periods");
   const [scoring, setScoring] = useState(false);
@@ -45,7 +46,9 @@ export function App() {
     setMoments(false);
   }, [key]);
 
-  const view: TabName = playback.active && tab === "Source health" ? "Overview" : tab;
+  const view: TabName = playback.active && tab === "Source health" ? "Dashboard" : tab;
+  // On desktop the dashboard's grid is one full screen; the page header, controls, and tabs sit above it.
+  const dashboard = view === "Dashboard" && !!game;
   const replay = playback.active ? playback.replay : game?.replay;
   const reference = game && game.mode !== "live" ? (replay?.position ?? now) : now;
   const headerValidAt = game?.sources.header.validAt;
@@ -53,9 +56,11 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <Header connected={connected} received={received} now={now} playback={playback.active} />
-      <main className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6 p-3 sm:p-5 lg:p-8">
-        <PageHeading game={game} />
+      <Header connected={connected} received={received} now={now} playback={playback.active} dashboard={dashboard} />
+      <main
+        className={`mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6 p-3 sm:p-5 lg:p-8 ${dashboard ? "lg:max-w-none lg:px-6" : ""}`}
+      >
+        {!dashboard && <PageHeading game={game} />}
         {error && (
           <div role="alert" className={`${alertClass.warning} flex flex-wrap items-center gap-x-4 gap-y-2`}>
             {error}
@@ -96,7 +101,9 @@ export function App() {
                 reviewing the restriction.
               </p>
             )}
-            <Scoreboard game={game} plays={game.data.playbyplay?.plays ?? []} reference={reference} stale={stale} />
+            {!dashboard && (
+              <Scoreboard game={game} plays={game.data.playbyplay?.plays ?? []} reference={reference} stale={stale} />
+            )}
             {replay && (
               <ReplayLab
                 replay={replay}
@@ -108,6 +115,14 @@ export function App() {
             <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
               <Tabs current={view} onChange={setTab} names={playback.active ? playbackTabs : undefined} />
               <TabPanel current={view}>
+                {view === "Dashboard" && (
+                  <DashboardTab
+                    game={game}
+                    plays={game.data.playbyplay?.plays ?? []}
+                    reference={reference}
+                    stale={stale}
+                  />
+                )}
                 {view === "Overview" && <OverviewTab game={game} revealed={revealed} />}
                 {view === "Box score" && <BoxScoreTab game={game} team={team} onTeam={setTeam} />}
                 {view === "Play-by-play" && (

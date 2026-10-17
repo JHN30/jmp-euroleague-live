@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash f7adfa9ac5c1cec792036a92f263bc8eb8bdf3c1b0001807c62a7035b4f66d72 -->
+<!-- blueprint:source-hash 169456d92997e1ee243cb04051a8b7b5c274c7a6a8b43f18876faa841787c160 -->
 
 > A standalone, local live game centre that polls the official EuroLeague live feed from one server and pushes complete game state to a React page, used to prove and polish the approach before it moves into the main JMP EuroLeague project.
 
@@ -46,15 +46,21 @@ Shipped (items 1 to 9 adopted from the existing code):
 15. **Key moments and game clock** - key-moments view; clock/status for timeouts, TV timeouts, period ends, halftime, final.
 16. **Top performers** - leaders by key box-score statistics.
 17. **Shots and zones** - per-team zone heat map (14 zones classified from shot coordinates) and a per-team court shot chart.
-18. **Overview page** - the Overview tab as four groups (Game flow, Players, Team stats, Shooting). *Headline user-facing feature.*
+18. **Overview page** - the Overview tab as four groups (Game flow, Players, Team stats, Shooting).
 20. **Express server** - Express replaces the `node:http` request handler; Socket.IO, routes, and behavior unchanged.
 21. **Finished game playback** - a finished game's compact timeline downloaded once (cacheable, no socket) and played in the browser with each viewer's own controls.
 22. **Live change updates** - full state once on join, then only changed endpoints; nothing beyond keep-alive when nothing changes.
-
-Next, in order:
-
 23. **Start-time scheduling** - read the season schedule once from the v2 games endpoint; poll each configured game from 10 minutes before its UTC start until 10 minutes after final; show "starts at" for games not yet open.
+
+Next, in build-plan order:
+
 19. **Faster concurrent polling** - concurrent requests toward a 5 s interval across 6 to 10 games without being blocked.
+24. **Main dashboard** - one-screen desktop dashboard from the layout sketch (`blueprint/reference/main-dashboard-layout.png`), each panel opening its own detail page. *Headline user-facing feature.*
+    - 24a. **Dashboard layout and main header** - desktop grid that fits the viewport on load (home panels left, header and score evolution centre, away panels right); header with score, placeholder crests, period and clock, timeouts and TV timeouts, animated +1/+2/+3 under the team that scored.
+    - 24b. **Key players and key plays** - per team: PTS, REB, AST leaders (initials avatar, name, stat) and that team's recent baskets, timeouts, and technical, unsportsmanlike, and disqualifying fouls.
+    - 24c. **Animated shooting panel** - per team, zone heat map by default, click to switch to the shot chart; new shots drop in as O or X, zone numbers count up and fade in.
+    - 24d. **Animated score evolution** - the chart animates as new points arrive.
+    - 24e. **Detail pages** - each panel opens a full detail view; the current Overview content moves there.
 
 > Delivery split: live games use Socket.IO push (22); finished games use a cached download played in the browser (21). The server-side replay stays as a test tool for the live path.
 
@@ -127,7 +133,7 @@ The live Header returns empty bodies until about 8 minutes before the start, so 
 - **Express 5 + Socket.IO 4.8** - REST `/api/games` plus real-time snapshots and replay controls; Express matches production (item 20)
 - **React 19** - single-page game centre
 - **Vite 7** - dev middleware inside the server (HMR on the same port); static `dist/` with `--production`
-- **Tailwind v4** (`@tailwindcss/vite`) - production dark-theme tokens; no daisyUI. `@vitejs/plugin-react` for fast refresh
+- **Tailwind v4** (`@tailwindcss/vite`) - production dark-theme tokens; no daisyUI; new UI uses Tailwind utilities. `@vitejs/plugin-react` for fast refresh
 - **`node:test`** - tests, with a mocked upstream and a dependency-free headless Chrome driver
 - **npm**
 
@@ -146,6 +152,19 @@ Single page at `/` (game selector when several games are configured):
 - Tabs: **Overview** (Game flow: evolution, key moments, quarters, latest plays; Players: top performers; Team stats: comparison; Shooting: zone heat maps and shot charts per team), **Box score**, **Play-by-play** (period, scoring and key-moments filters), **Source health** (per-endpoint status and times)
 - `/api/games` - JSON state for all games
 
+Planned main dashboard (24) becomes the main screen, fitting one desktop screen on load (sketch: `blueprint/reference/main-dashboard-layout.png`):
+
+| Left (home) | Centre | Right (away) |
+|---|---|---|
+| Key players (PTS, REB, AST) | Score header: crests, period/clock, timeouts, TV timeouts, animated +1/+2/+3 under the scorer | Key players |
+| Key plays | | Key plays |
+| Shooting (zone heat map default, click for shot chart) | Score evolution | Shooting |
+
+- Updates animate so the page feels live; each panel opens a detail page (24e), where today's Overview content moves.
+- Box score, Play-by-play, and Source health stay available.
+- Phones get their own layout later (not yet planned).
+- Crests and player photos are placeholders or initials: none of the seven live endpoints supply images, and no other v2/v3 APIs are used.
+
 ## Deployment
 
 Local only. Started from a terminal before games:
@@ -156,11 +175,3 @@ Local only. Started from a terminal before games:
 - No env vars, database, workers, or health path.
 
 Production deployment belongs to the main JMP EuroLeague project, not this repository.
-
-## Open questions
-
-> Minor gaps between the plans; none block the next feature.
-
-- project-plan section 5 still says "Plain CSS ... moving to Tailwind v4" although build-plan 12 is shipped; update it to Tailwind v4.
-- project-plan section 3 "Next" does not list build-plan 12 (frontend foundation) or 20 (Express); both appear only in section 5.
-- Build-plan items 6 (Strict CLI) and 9 (Test suite) are shipped but not named in project-plan section 3.

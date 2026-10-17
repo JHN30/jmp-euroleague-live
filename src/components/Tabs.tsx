@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-const tabNames = ["Overview", "Box score", "Play-by-play", "Source health"] as const;
+const tabNames = ["Dashboard", "Overview", "Box score", "Play-by-play", "Source health"] as const;
 export type TabName = (typeof tabNames)[number];
 const tabId = (name: TabName) => `tab-${name.toLowerCase().replace(/\W+/g, "-")}`;
 
@@ -37,9 +37,17 @@ export function Tabs({
   );
 }
 
-export function TabPanel({ current, children }: { current: TabName; children: ReactNode }) {
+export function TabPanel({
+  current,
+  className = "",
+  children,
+}: {
+  current: TabName;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <div id="game-view" role="tabpanel" aria-labelledby={tabId(current)} className="min-w-0">
+    <div id="game-view" role="tabpanel" aria-labelledby={tabId(current)} className={`min-w-0 ${className}`}>
       {children}
     </div>
   );

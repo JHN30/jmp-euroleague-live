@@ -7,15 +7,22 @@ export function Header({
   received,
   now,
   playback,
+  dashboard = false,
 }: {
   connected: boolean;
   received: number | null;
   now: number;
   playback: boolean;
+  /** On desktop: full width, lined up with the dashboard, and not pinned, so the dashboard can fill the screen. */
+  dashboard?: boolean;
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-base-300 bg-base-100/85 backdrop-blur">
-      <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-3 py-3 sm:px-5 lg:px-8">
+    <header
+      className={`sticky top-0 z-30 border-b border-base-300 bg-base-100/85 backdrop-blur ${dashboard ? "lg:static" : ""}`}
+    >
+      <div
+        className={`mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-3 py-3 sm:px-5 lg:px-8 ${dashboard ? "lg:max-w-none lg:px-6" : ""}`}
+      >
         <a className={`flex items-center gap-3 ${focusRing}`} href="/" aria-label="JMP Live home">
           <span className="grid size-8 -skew-x-6 place-items-center rounded-field bg-primary text-xl font-black text-primary-content">
             J

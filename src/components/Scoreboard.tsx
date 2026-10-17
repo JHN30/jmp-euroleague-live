@@ -1,22 +1,26 @@
 import type { GameState, Play } from "../../shared/model.ts";
 import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
 import { gameStatus, type StatusTone } from "../lib/moments.ts";
+import { useScoreGains, type Gain } from "../score-gains.ts";
 import { Dot } from "./ui.tsx";
 
-function Team({ side, code, name }: { side: "home" | "away"; code?: string; name?: string }) {
+/** `compact` keeps the dashboard header within its grid slot on desktop. */
+function Team({ side, code, name, compact }: { side: "home" | "away"; code?: string; name?: string; compact: boolean }) {
   const home = side === "home";
   return (
     <div
       className={`flex min-w-0 flex-col items-center gap-2 text-center sm:gap-4 ${home ? "sm:flex-row sm:text-left" : "sm:flex-row-reverse sm:text-right"}`}
     >
       <div
-        className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-black tracking-wide sm:size-16 sm:text-lg ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
+        className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-black tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-14 lg:text-base" : ""} ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
       >
         {code || (home ? "A" : "B")}
       </div>
       <div className="min-w-0">
         <span className="micro-label">{home ? "Home" : "Away"}</span>
-        <h2 className="mt-1 text-sm font-bold leading-tight sm:text-lg">{name || (home ? "Home team" : "Away team")}</h2>
+        <h2 className={`mt-1 text-sm font-bold leading-tight sm:text-lg ${compact ? "lg:text-base lg:text-balance" : ""}`}>
+          {name || (home ? "Home team" : "Away team")}
+        </h2>
       </div>
     </div>
   );
@@ -28,18 +32,36 @@ const statusTone: Record<StatusTone, string> = {
   end: "bg-base-300 text-base-content/80",
 };
 
+/** One team's score, with its +1/+2/+3 badge drawn beneath by `.score-gain::after` (outside the text content). */
+function TeamScore({ value, gain, side }: { value?: number; gain: Gain | null; side: "home" | "away" }) {
+  return (
+    <span
+      key={gain?.seq ?? 0}
+      className={`score-gain ${side === "home" ? "[--gain-color:var(--color-primary)]" : "[--gain-color:var(--color-secondary)]"}`}
+      data-gain={gain ? `+${gain.points}` : undefined}
+      data-testid={gain ? "score-gain" : undefined}
+    >
+      {value ?? "—"}
+    </span>
+  );
+}
+
+/** `fill` is the dashboard's header: it fills its grid slot and stays compact enough to fit it. */
 export function Scoreboard({
   game,
   plays,
   reference,
   stale,
+  fill = false,
 }: {
   game: GameState;
   plays: Play[];
   reference: number;
   stale: boolean;
+  fill?: boolean;
 }) {
   const h = game.data.header;
+  const [homeGain, awayGain] = useScoreGains(h?.score, game.key);
   const latestValid =
     Object.values(game.sources)
       .map((s) => s.validAt)
@@ -52,8 +74,23 @@ export function Scoreboard({
   const waiting = game.phase === "waiting" || game.phase === "pregame";
   const start = waiting ? startLabel(game.schedule, reference) : null;
   const phaseLabel = game.phase === "waiting" && start?.opens ? "Scheduled" : phaseLabels[game.phase];
+  const clockNote = (
+    <small className={`block text-[0.65rem] text-base-content/60 sm:text-xs ${fill ? "" : "mt-1"}`}>
+      {game.mode === "live" ? "Clock as reported" : "Recorded clock"}
+      {stale && <span className="text-warning"> · Feed delayed</span>}
+    </small>
+  );
+  const statusChip = status && (
+    <span
+      className={`inline-block rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wider ${statusTone[status.tone]} ${fill ? "" : "mt-2"}`}
+      title="Derived from the latest play-by-play event. A stoppage shows until the next event arrives, because the feed records no end."
+      data-testid="game-status"
+    >
+      {status.label}
+    </span>
+  );
   return (
-    <section className="panel overflow-hidden">
+    <section className={`panel overflow-hidden ${fill ? "flex h-full flex-col" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3 sm:px-5">
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-wider ${live ? "bg-success/15 text-success" : game.phase === "final" ? "bg-base-300 text-base-content/80" : "bg-primary/15 text-primary"}`}
@@ -66,41 +103,43 @@ export function Scoreboard({
           {h?.date ? ` · ${h.date}` : ""}
         </span>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-6 sm:gap-6 sm:px-6 sm:py-8">
-        <Team side="home" code={h?.homeCode} name={h?.home} />
+      <div
+        className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-6 sm:gap-6 sm:px-6 sm:py-8 ${fill ? "min-h-0 flex-1 lg:gap-4 lg:py-2" : ""}`}
+      >
+        <Team side="home" code={h?.homeCode} name={h?.home} compact={fill} />
         <div className="text-center" data-testid="score">
-          <strong className="block whitespace-nowrap text-4xl font-black leading-none tracking-tight tabular-nums sm:text-6xl">
-            {h?.score[0] ?? "—"}
+          <strong
+            className={`block whitespace-nowrap text-4xl font-black leading-none tracking-tight tabular-nums sm:text-6xl ${fill ? "lg:text-5xl 2xl:text-6xl" : ""}`}
+          >
+            <TeamScore value={h?.score[0]} gain={homeGain} side="home" />
             <span className="px-1.5 text-2xl font-normal text-base-content/40 sm:px-3 sm:text-4xl">:</span>
-            {h?.score[1] ?? "—"}
+            <TeamScore value={h?.score[1]} gain={awayGain} side="away" />
           </strong>
-          <div className="mt-3 text-xs font-bold text-primary sm:text-sm">
-            {game.phase === "final" ? "FINAL" : h?.period || phaseLabel}
-            {h?.clock && game.phase !== "final" ? ` · ${h.clock}` : ""}
+          {/* On the dashboard the clock and status share one row, so the header fits short screens. */}
+          <div
+            className={`text-xs font-bold text-primary sm:text-sm ${fill ? "mt-7 flex flex-wrap items-center justify-center gap-x-2 gap-y-1" : "mt-3"}`}
+          >
+            <span>
+              {game.phase === "final" ? "FINAL" : h?.period || phaseLabel}
+              {h?.clock && game.phase !== "final" ? ` · ${h.clock}` : ""}
+            </span>
+            {fill && statusChip}
           </div>
           {start && (
             <div className="mt-2 text-xs font-semibold text-base-content/80 sm:text-sm" data-testid="starts-at">
               {start.starts}
             </div>
           )}
-          {status && (
-            <span
-              className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wider ${statusTone[status.tone]}`}
-              title="Derived from the latest play-by-play event. A stoppage shows until the next event arrives, because the feed records no end."
-              data-testid="game-status"
-            >
-              {status.label}
-            </span>
-          )}
-          <small className="mt-1 block text-[0.65rem] text-base-content/60 sm:text-xs">
-            {game.mode === "live" ? "Clock as reported" : "Recorded clock"}
-            {stale && <span className="text-warning"> · Feed delayed</span>}
-          </small>
+          {!fill && statusChip}
+          {!fill && clockNote}
         </div>
-        <Team side="away" code={h?.awayCode} name={h?.away} />
+        <Team side="away" code={h?.awayCode} name={h?.away} compact={fill} />
       </div>
-      <div className="flex flex-col gap-1 border-t border-base-300 bg-base-200/50 px-4 py-3 text-xs text-base-content/65 sm:flex-row sm:justify-between sm:px-5">
+      <div
+        className={`flex flex-col gap-1 border-t border-base-300 bg-base-200/50 px-4 py-3 text-xs text-base-content/65 sm:flex-row sm:justify-between sm:px-5 ${fill ? "sm:items-center lg:py-2" : ""}`}
+      >
         <span>{h?.venue || start?.opens || "Waiting for the live feed to initialize"}</span>
+        {fill && clockNote}
         {game.mode === "playback" ? (
           <span>
             Recorded at <b className="font-semibold text-base-content">{stamp(game.sourceTime)}</b>

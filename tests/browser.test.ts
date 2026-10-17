@@ -29,6 +29,9 @@ test('dev React app updates every tab and Source health from live polling withou
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   const loads=browser.state.navigations;
+  // The dashboard is the default view: its header carries the scoreboard.
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=dashboard-header] [data-testid=score]')`),true);
+  await tab(browser,'Overview');
   // Overview: scoreboard (Header) and latest possessions (PlaybyPlay).
   await changes(browser,`document.querySelector('[data-testid=score]').textContent+'|'+[...document.querySelectorAll('[data-testid=panel-note]')].map(p=>p.textContent).join('|')`,2,20000,'Overview');
   await tab(browser,'Source health');
@@ -86,12 +89,21 @@ test('a finished game downloads once and plays in the browser without a socket',
   const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
   assert.match(await browser.evaluate<string>(text('[data-testid=footer]')),/E2026 \/ 48/);
   assert.equal(await browser.evaluate<string>(text('[data-testid=connection]')),'Playback · downloaded');
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Overview','Box score','Play-by-play']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Dashboard','Overview','Box score','Play-by-play']);
+  // Dashboard: the score header, then six team panels and the score evolution panel.
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=dashboard] [data-testid=dashboard-header] [data-testid=score]')`),true);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-panel]')].map(p=>p.dataset.panel).sort()`),
+   ['away-key-players','away-key-plays','away-shooting','home-key-players','home-key-plays','home-shooting','score-evolution']);
   const button=(label:string)=>`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(label)})).click(),true`;
   const moment=`document.querySelector('[data-testid=score]').textContent+'|'+document.querySelector('time').textContent`;
   const before=await browser.evaluate<string>(moment);
   await browser.evaluate(button('Play'));
   await waitFor<string>(browser,moment,v=>v.split('|')[1]!==before.split('|')[1],10000,'playback to advance');
+  // A basket shows +1/+2/+3 under the scoring team, drawn by CSS so the score's text never changes.
+  const gain=await waitFor<string>(browser,`document.querySelector('[data-testid=score-gain]')?.dataset.gain??''`,v=>v!=='',30000,'a score gain badge');
+  assert.match(gain,/^\+[123]$/);
+  assert.doesNotMatch(await browser.evaluate<string>(text('[data-testid=score]')),/\+/);
+  await tab(browser,'Overview');
   // New plays are revealed one at a time and highlighted, then the highlight clears once playback is paused.
   const fresh=`document.querySelectorAll('[data-fresh]').length`;
   await waitFor<number>(browser,fresh,n=>n>0,20000,'a highlighted new play');
