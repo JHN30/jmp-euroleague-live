@@ -1,4 +1,5 @@
 import type { Comparison, GameState } from "../../shared/model.ts";
+import { periodColumns } from "../lib/quarters.ts";
 import { tableClass, tdClass, thClass } from "../lib/styles.ts";
 import { useElementSize } from "../element-size.ts";
 import { Empty } from "./ui.tsx";
@@ -81,23 +82,18 @@ export function EvolutionLegend({ game }: { game: GameState }) {
   );
 }
 
-const quarterOrder = (s: string) =>
-  s.startsWith("Extra") ? 4 + Number(s.replace("Extra", "")) : Number(s.replace("Quarter", ""));
-
 export function QuarterTable({ box }: { box: GameState["data"]["boxscore"] }) {
   if (!box?.length) return <Empty text="Waiting for period scores." />;
-  const keys = [...new Set(box.flatMap((t) => Object.keys(t.quarters)))].sort(
-    (a, b) => quarterOrder(a) - quarterOrder(b),
-  );
+  const columns = periodColumns(box);
   return (
     <div className="overflow-x-auto">
       <table className={`${tableClass} data-table-sticky`}>
         <thead>
           <tr>
             <th className={thClass}>Team</th>
-            {keys.map((k) => (
-              <th key={k} className={thClass}>
-                {k.replace("Quarter", "Q").replace("Extra", "OT")}
+            {columns.map(({ key, label }) => (
+              <th key={key} className={thClass}>
+                {label}
               </th>
             ))}
             <th className={thClass}>TOT</th>
@@ -110,9 +106,9 @@ export function QuarterTable({ box }: { box: GameState["data"]["boxscore"] }) {
                 <span className={i === 0 ? "text-primary" : "text-secondary"}>■ </span>
                 {t.name}
               </td>
-              {keys.map((k) => (
-                <td key={k} className={tdClass}>
-                  {t.quarters[k] ?? "—"}
+              {columns.map(({ key }) => (
+                <td key={key} className={tdClass}>
+                  {t.quarters[key] ?? "—"}
                 </td>
               ))}
               <td className={`${tdClass} font-black`}>{t.totals.points}</td>

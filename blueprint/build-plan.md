@@ -36,6 +36,6 @@ Items 1 to 9 shipped before this project adopted the Blueprint workflow.
 - [ ] 24. **Main dashboard** - one-screen desktop game dashboard from the layout sketch, each panel opening its own detail page
   - [x] 24a. **Dashboard layout and main header** - desktop grid that fits the viewport on load (home panels left, header and score evolution centre, away panels right); header with score, placeholder crests, period and clock, timeouts and TV timeouts, and an animated +1/+2/+3 under the team that scored
   - [ ] 24b. **Key players and key plays** - per team: leaders in PTS, REB, AST (initials avatar, name, stat) and that team's recent baskets, timeouts, and technical, unsportsmanlike, and disqualifying fouls
-  - [ ] 24c. **Animated shooting panel** - per team, zone heat map by default and click to switch to the shot chart; new shots drop onto the court as O or X, zone numbers count up and fade in
+  - [x] 24c. **Animated shooting panel** - per team, zone heat map by default and click to switch to the shot chart; new shots drop onto the court as O or X, zone numbers count up and fade in
   - [ ] 24d. **Animated score evolution** - the score evolution chart animates as new points arrive
   - [ ] 24e. **Detail pages** - each dashboard panel opens a full detail view; the current Overview content moves there

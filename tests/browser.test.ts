@@ -103,13 +103,13 @@ test('a finished game downloads once and plays in the browser without a socket',
   const gain=await waitFor<string>(browser,`document.querySelector('[data-testid=score-gain]')?.dataset.gain??''`,v=>v!=='',30000,'a score gain badge');
   assert.match(gain,/^\+[123]$/);
   assert.doesNotMatch(await browser.evaluate<string>(text('[data-testid=score]')),/\+/);
-  // Key players: three leader rows per team. Key plays: rows only for the panel's own team.
+  // Key players: three leaders per team. Key plays: rows, with no per-row team chip (the header names the team).
   const panel=(name:string)=>`document.querySelector('[data-panel=${name}]')`;
   for(const side of ['home','away']){
    assert.equal(await browser.evaluate<number>(`${panel(side+'-key-players')}.querySelectorAll('[data-testid=leader-row]').length`),3);
    const rows=await waitFor<number>(browser,`${panel(side+'-key-plays')}.querySelectorAll('[data-testid=event-row]').length`,n=>n>0,30000,`${side} key plays`);
    assert.ok(rows>0&&rows<=12);
-   assert.deepEqual(await browser.evaluate<string[]>(`(()=>{const p=${panel(side+'-key-plays')};const code=p.querySelector('span').textContent;return [...p.querySelectorAll('[data-testid=team-chip]')].map(c=>c.textContent).filter(t=>t!==code)})()`),[]);
+   assert.equal(await browser.evaluate<number>(`${panel(side+'-key-plays')}.querySelectorAll('[data-testid=team-chip]').length`),0,'the panel header already names the team');
    assert.doesNotMatch(await browser.evaluate<string>(`${panel(side+'-key-players')}.textContent+${panel(side+'-key-plays')}.textContent`),/Coming soon/);
   }
   await tab(browser,'Overview');
@@ -145,10 +145,33 @@ test('a finished game downloads once and plays in the browser without a socket',
   assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=zone-courts] [data-testid=zone-court]").length'),2);
   assert.equal(await browser.evaluate<number>('[...document.querySelectorAll("[data-testid=zone-courts] table tbody tr td:nth-child(2)")].reduce((n,td)=>n+Number(td.textContent.split("/")[1]),0)'),located);
   // Shot chart: a court per team, one marker per located field goal, made as dots and missed as crosses.
-  const markers=await browser.evaluate<string[]>('[...document.querySelectorAll("[data-testid=shot-markers] > *")].map(m=>m.tagName)');
+  const markers=await browser.evaluate<string[]>('[...document.querySelectorAll("[data-testid=shot-markers] > * > *")].map(m=>m.tagName)');
   assert.equal(markers.length,located);
   assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=shot-chart] [data-testid=shot-court]").length'),2);
   assert.ok(markers.includes('circle')&&markers.includes('path'),'made and missed markers');
+  // Dashboard shooting panels: both teams' heat maps first; a click on either switches both to shot charts, and back.
+  await tab(browser,'Dashboard');
+  // The header carries compact period scores under team codes; the total matches the final score.
+  assert.equal(await browser.evaluate<string>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody th')].map(t=>t.textContent).join(',')`),`${recordedStore.state.data.header!.homeCode},${recordedStore.state.data.header!.awayCode}`);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody tr')].map(r=>r.lastElementChild.textContent)`),['100','82']);
+  const rec=recordedStore.state.data;
+  const shooting=(side:string)=>`document.querySelector('[data-panel=${side}-shooting] [data-testid=shooting-panel]')`;
+  let zoneAttempts=0;
+  for(const [side,code] of [['home',rec.header!.homeCode],['away',rec.header!.awayCode]]){
+   const own=rec.points!.filter(s=>isFieldGoal(s)&&hasLocation(s)&&s.team===code).length;
+   assert.equal(await browser.evaluate<string>(`${shooting(side)}.dataset.view`),'zones');
+   assert.equal(await browser.evaluate<number>(`${shooting(side)}.querySelectorAll('[data-testid=zone-court]').length`),1);
+   zoneAttempts+=await browser.evaluate<number>(`[...${shooting(side)}.querySelectorAll('table tbody tr td:nth-child(2)')].reduce((n,td)=>n+Number(td.textContent.split('/')[1]),0)`);
+   await browser.evaluate(`${shooting(side)}.querySelector('[data-testid=shooting-court]').click(),true`);
+   // Either panel's click switches both, so the other side follows.
+   for(const other of ['home','away'])await waitFor<string>(browser,`${shooting(other)}.dataset.view`,v=>v==='shots',5000,`${other} shot chart after a ${side} click`);
+   assert.equal(await browser.evaluate<number>(`${shooting(side)}.querySelectorAll('[data-testid=shot-markers] > *').length`),own);
+   await browser.evaluate(`[...${shooting(side)}.querySelectorAll('button')].find(b=>b.textContent==='Zones').click(),true`);
+   for(const other of ['home','away'])await waitFor<string>(browser,`${shooting(other)}.dataset.view`,v=>v==='zones',5000,`${other} heat map after a ${side} click`);
+  }
+  assert.equal(zoneAttempts,located);
+  assert.doesNotMatch(await browser.evaluate<string>(`document.querySelector('[data-testid=dashboard]').textContent`),/Coming soon/);
+  await tab(browser,'Overview');
   // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.
   const rowTitles=`[...document.querySelectorAll('[data-testid=event-row] b')].map(b=>b.textContent)`;
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=event-row] [data-testid=team-chip]').length`)>0,'team chips in Latest possessions');

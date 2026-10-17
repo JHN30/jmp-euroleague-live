@@ -2,7 +2,61 @@ import type { GameState, Play } from "../../shared/model.ts";
 import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
 import { gameStatus, type StatusTone } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
+import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
 import { Dot } from "./ui.tsx";
+
+/** Points per period for both teams, as small as a table gets: team codes, one number per period, then the total. */
+function PeriodScores({
+  box,
+  home,
+  away,
+  period,
+}: {
+  box: NonNullable<GameState["data"]["boxscore"]>;
+  home: string;
+  away: string;
+  period: string | undefined;
+}) {
+  // Every regulation period shows from the start; one not played yet reads "–" (the feed reports 0 for it).
+  const columns = periodColumns(box);
+  const current = periodNumber(period);
+  const cell = "px-2 py-0.5 text-center tabular-nums sm:px-3";
+  return (
+    <table className="mx-auto text-xs" data-testid="period-scores">
+      <caption className="sr-only">Points by period</caption>
+      <thead>
+        <tr className="micro-label text-[0.65rem]">
+          <th scope="col" className={cell}>
+            <span className="sr-only">Team</span>
+          </th>
+          {columns.map(({ key, label }) => (
+            <th key={key} scope="col" className={cell}>
+              {label}
+            </th>
+          ))}
+          <th scope="col" className={cell}>
+            TOT
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {box.slice(0, 2).map((t, i) => (
+          <tr key={i}>
+            <th scope="row" className={`${cell} text-left font-extrabold tracking-wide ${i === 0 ? "text-primary" : "text-secondary"}`}>
+              {(i === 0 ? home : away) || t.name}
+            </th>
+            {columns.map(({ key, n }) => (
+              <td key={key} className={cell}>
+                {periodPlayed(box, key, n, current) ? (t.quarters[key] ?? "–") : <span className="text-base-content/60">–</span>}
+              </td>
+            ))}
+            <td className={`${cell} font-black`}>{t.totals.points}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 /** `compact` keeps the dashboard header within its grid slot on desktop. */
 function Team({ side, code, name, compact }: { side: "home" | "away"; code?: string; name?: string; compact: boolean }) {
@@ -135,6 +189,11 @@ export function Scoreboard({
         </div>
         <Team side="away" code={h?.awayCode} name={h?.away} compact={fill} />
       </div>
+      {fill && !!game.data.boxscore?.length && (
+        <div className="border-t border-base-300 px-3 py-2">
+          <PeriodScores box={game.data.boxscore} home={h?.homeCode ?? ""} away={h?.awayCode ?? ""} period={h?.period} />
+        </div>
+      )}
       <div
         className={`flex flex-col gap-1 border-t border-base-300 bg-base-200/50 px-4 py-3 text-xs text-base-content/65 sm:flex-row sm:justify-between sm:px-5 ${fill ? "sm:items-center lg:py-2" : ""}`}
       >

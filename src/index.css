@@ -310,6 +310,27 @@
       max-height: 10rem;
     }
   }
+  /* A new shot lands on the chart: drops in from above and settles. Units are the court picture's, not pixels. */
+  .shot-drop {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: shot-drop 0.5s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  @keyframes shot-drop {
+    from {
+      opacity: 0;
+      transform: translateY(-120px) scale(1.8);
+    }
+  }
+  /* A zone label that appears after the court did. */
+  .zone-fade {
+    animation: zone-fade 0.6s ease-out;
+  }
+  @keyframes zone-fade {
+    from {
+      opacity: 0;
+    }
+  }
   /* A leader's number that just changed. */
   .stat-bump {
     animation: stat-bump 1.2s ease-out;
@@ -321,6 +342,10 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .shot-drop,
+    .zone-fade {
+      animation: none;
+    }
     .stat-bump {
       animation: none;
     }

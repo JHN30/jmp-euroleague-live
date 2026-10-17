@@ -1,55 +1,10 @@
 import type { GameState } from "../../shared/model.ts";
-import { COURT_VIEW } from "../lib/court.ts";
-import { chartShots, type ChartShot } from "../lib/shots.ts";
+import { chartShots } from "../lib/shots.ts";
 import { countWithoutLocation, isFieldGoal } from "../lib/zones.ts";
-import { CourtFloor } from "./CourtFloor.tsx";
+import { ShotCourt } from "./ShotCourt.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
-const R = 11;
 const COLOR = { home: "var(--color-primary)", away: "var(--color-secondary)" } as const;
-
-function Marker({ shot }: { shot: ChartShot }) {
-  const color = COLOR[shot.side];
-  return shot.made ? (
-    <circle cx={shot.x} cy={shot.y} r={R} fill={color} fillOpacity={0.85}>
-      <title>{shot.label}</title>
-    </circle>
-  ) : (
-    <path
-      d={`M ${shot.x - R},${shot.y - R} L ${shot.x + R},${shot.y + R} M ${shot.x - R},${shot.y + R} L ${shot.x + R},${shot.y - R}`}
-      stroke={color}
-      strokeOpacity={0.85}
-      strokeWidth={2.5}
-      strokeLinecap="round"
-      fill="none"
-      vectorEffect="non-scaling-stroke"
-    >
-      <title>{shot.label}</title>
-    </path>
-  );
-}
-
-function TeamCourt({ team, shots }: { team: string; shots: ChartShot[] }) {
-  const made = shots.filter((s) => s.made).length;
-  return (
-    <figure className="min-w-0" data-testid="shot-court">
-      <figcaption className="micro-label mb-2">{team}</figcaption>
-      <svg
-        viewBox={`${COURT_VIEW.x} ${COURT_VIEW.y} ${COURT_VIEW.w} ${COURT_VIEW.h}`}
-        className="block w-full rounded-field bg-base-100"
-        role="img"
-        aria-label={`${team} shot chart: ${made} of ${shots.length} made`}
-      >
-        <CourtFloor />
-        <g data-testid="shot-markers">
-          {shots.map((s) => (
-            <Marker key={s.id} shot={s} />
-          ))}
-        </g>
-      </svg>
-    </figure>
-  );
-}
 
 function Legend({ code, color }: { code: string; color: string }) {
   return (
@@ -79,8 +34,8 @@ export function ShotChart({ game }: { game: GameState }) {
       {h && shots.length ? (
         <div data-testid="shot-chart">
           <div className="grid gap-4 md:grid-cols-2">
-            <TeamCourt team={home} shots={shots.filter((s) => s.side === "home")} />
-            <TeamCourt team={away} shots={shots.filter((s) => s.side === "away")} />
+            <ShotCourt team={home} shots={shots.filter((s) => s.side === "home")} />
+            <ShotCourt team={away} shots={shots.filter((s) => s.side === "away")} />
           </div>
           <div className="mt-3 flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs font-semibold text-base-content/70">
             <Legend code={home} color={COLOR.home} />

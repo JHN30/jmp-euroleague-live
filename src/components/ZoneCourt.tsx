@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
+import { useCountUp } from "../count-up.ts";
 import {
   COURT,
   COURT_VIEW,
@@ -31,8 +32,8 @@ const anchors: Record<ShotZone, [number, number]> = {
   "Left wing mid-range": [-285, 385],
   "Right wing mid-range": [285, 385],
   "Central mid-range": [0, 560],
-  "Left corner 3": [-705, 40],
-  "Right corner 3": [705, 40],
+  "Left corner 3": [-615, 60],
+  "Right corner 3": [615, 60],
   "Left wing 3": [-460, 630],
   "Right wing 3": [460, 630],
   "Top of the key 3": [0, 790],
@@ -47,7 +48,53 @@ const fillFor = (row: ZoneRow) =>
 
 const percent = (row: ZoneRow) => `${Math.round((100 * row.made) / row.attempts)}%`;
 
-export function ZoneCourt({ team, rows }: { team: string; rows: ZoneRow[] }) {
+const outline = { paintOrder: "stroke", stroke: "var(--color-base-100)", strokeWidth: 6 } as const;
+
+/** One zone's made/attempted and percent. With `animate` the numbers count up, and a zone that first appears fades in. */
+function ZoneLabel({ row, animate, settled, large }: { row: ZoneRow; animate: boolean; settled: boolean; large: boolean }) {
+  const [fade] = useState(animate && settled);
+  const made = useCountUp(row.made, animate);
+  const attempts = useCountUp(row.attempts, animate);
+  const share = useCountUp(Math.round((100 * row.made) / row.attempts), animate);
+  const [fx, fy] = anchors[row.zone];
+  const { x, y } = toScreen(fx, fy);
+  const backcourt = row.zone === "Backcourt";
+  // The backcourt strip is narrow: its label stays small.
+  const big = large && !backcourt;
+  return (
+    <g
+      transform={`translate(${x} ${backcourt ? 80 : y})`}
+      textAnchor="middle"
+      aria-hidden="true"
+      className={fade ? "zone-fade" : undefined}
+    >
+      <text y={backcourt ? 0 : big ? -14 : -10} className={`fill-base-content ${big ? "text-[58px] font-semibold" : "text-[38px]"}`} style={outline}>
+        {made}/{attempts}
+      </text>
+      <text y={backcourt ? 40 : big ? 52 : 34} className={`fill-base-content font-black ${big ? "text-[68px]" : "text-[44px]"}`} style={outline}>
+        {share}%
+      </text>
+    </g>
+  );
+}
+
+/**
+ * One team's zone heat map. `fill` is the dashboard panel form (no caption, larger numbers); `animate` counts
+ * zone numbers up and fades in new zones. Nothing animates on the first render.
+ */
+export function ZoneCourt({
+  team,
+  rows,
+  fill: fillSpace = false,
+  animate = false,
+}: {
+  team: string;
+  rows: ZoneRow[];
+  fill?: boolean;
+  animate?: boolean;
+}) {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => setSettled(true), []);
   const id = useId().replace(/:/g, "");
   const byZone = new Map(rows.map((r) => [r.zone, r]));
   const fill = (zone: ShotZone) => fillFor(byZone.get(zone) ?? { zone, attempts: 0, made: 0 });
@@ -61,8 +108,8 @@ export function ZoneCourt({ team, rows }: { team: string; rows: ZoneRow[] }) {
   const deep = `${id}-deep`;
 
   return (
-    <figure className="min-w-0" data-testid="zone-court">
-      <figcaption className="micro-label mb-2">{team}</figcaption>
+    <figure className={"relative min-w-0"} data-testid="zone-court">
+      {!fillSpace && <figcaption className="micro-label mb-2">{team}</figcaption>}
       <svg
         viewBox={`${COURT_VIEW.x} ${COURT_VIEW.y} ${COURT_VIEW.w} ${COURT_VIEW.h}`}
         className="block w-full rounded-field bg-base-100"
@@ -141,29 +188,9 @@ export function ZoneCourt({ team, rows }: { team: string; rows: ZoneRow[] }) {
           </g>
 
         </CourtFloor>
-        {labelled.map((row) => {
-          const [fx, fy] = anchors[row.zone];
-          const { x, y } = toScreen(fx, fy);
-          const backcourt = row.zone === "Backcourt";
-          return (
-            <g key={row.zone} transform={`translate(${x} ${backcourt ? 80 : y})`} textAnchor="middle" aria-hidden="true">
-              <text
-                y={backcourt ? 0 : -10}
-                className="fill-base-content text-[38px]"
-                style={{ paintOrder: "stroke", stroke: "var(--color-base-100)", strokeWidth: 6 }}
-              >
-                {row.made}/{row.attempts}
-              </text>
-              <text
-                y={backcourt ? 40 : 34}
-                className="fill-base-content text-[44px] font-black"
-                style={{ paintOrder: "stroke", stroke: "var(--color-base-100)", strokeWidth: 6 }}
-              >
-                {percent(row)}
-              </text>
-            </g>
-          );
-        })}
+        {labelled.map((row) => (
+          <ZoneLabel key={row.zone} row={row} animate={animate} settled={settled} large={fillSpace} />
+        ))}
       </svg>
       <table className="sr-only">
         <caption>{team} field goals by zone</caption>

@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GameState, Play } from "../../shared/model.ts";
 import { Evolution, EvolutionLegend } from "./charts.tsx";
 import { KeyPlayers } from "./KeyPlayers.tsx";
 import { KeyPlays } from "./KeyPlays.tsx";
+import { ShootingPanel, type ShootingView } from "./ShootingPanel.tsx";
 import { Scoreboard } from "./Scoreboard.tsx";
 
 type Side = "home" | "away";
@@ -10,7 +11,7 @@ type Side = "home" | "away";
 function DashPanel({ name, className = "", children }: { name: string; className?: string; children: ReactNode }) {
   return (
     <section
-      className={`panel flex min-h-0 min-w-0 flex-col overflow-hidden p-4 ${className}`}
+      className={`panel flex min-h-0 min-w-0 flex-col overflow-hidden p-3 ${className}`}
       data-testid="dashboard-panel"
       data-panel={name}
     >
@@ -19,7 +20,7 @@ function DashPanel({ name, className = "", children }: { name: string; className
   );
 }
 
-/** A team panel: its title and the team it belongs to, then its content, or an honest empty state while it has none. */
+/** A team panel: its title and the team it belongs to, then its content. */
 function TeamPanel({
   side,
   title,
@@ -31,7 +32,7 @@ function TeamPanel({
   title: string;
   code?: string;
   className: string;
-  children?: ReactNode;
+  children: ReactNode;
 }) {
   const home = side === "home";
   return (
@@ -44,26 +45,38 @@ function TeamPanel({
           {code || (home ? "Home" : "Away")}
         </span>
       </div>
-      {children ?? (
-        <p className="grid flex-1 place-items-center py-4 text-center text-xs text-base-content/60">Coming soon</p>
-      )}
+      {children}
     </DashPanel>
   );
 }
 
 /** One team's column, from the layout sketch: key players, key plays, then shooting. */
-function TeamColumn({ side, game, plays }: { side: Side; game: GameState; plays: Play[] }) {
+function TeamColumn({
+  side,
+  game,
+  plays,
+  shooting,
+  onShooting,
+}: {
+  side: Side;
+  game: GameState;
+  plays: Play[];
+  shooting: ShootingView;
+  onShooting: (view: ShootingView) => void;
+}) {
   const header = game.data.header;
   const code = side === "home" ? header?.homeCode : header?.awayCode;
   return (
-    <div className="flex min-h-0 min-w-0 flex-col gap-4 lg:h-full">
-      <TeamPanel side={side} title="Key players" code={code} className="lg:flex-30">
+    <div className="flex min-h-0 min-w-0 flex-col gap-2 lg:h-full">
+      <TeamPanel side={side} title="Key players" code={code} className="lg:flex-none">
         <KeyPlayers boxscore={game.data.boxscore} side={side} />
       </TeamPanel>
-      <TeamPanel side={side} title="Key plays" code={code} className="lg:flex-30">
+      <TeamPanel side={side} title="Key plays" code={code} className="lg:min-h-0 lg:flex-1">
         <KeyPlays plays={plays} code={code ?? ""} header={header} gameKey={game.key} />
       </TeamPanel>
-      <TeamPanel side={side} title="Shooting" code={code} className="lg:flex-40" />
+      <TeamPanel side={side} title="Shooting" code={code} className="lg:flex-none">
+        <ShootingPanel game={game} side={side} view={shooting} onView={onShooting} />
+      </TeamPanel>
     </div>
   );
 }
@@ -83,6 +96,10 @@ export function DashboardTab({
   reference: number;
   stale: boolean;
 }) {
+  // Both Shooting panels show the same view; another game starts again from the heat map.
+  const [choice, setChoice] = useState<{ key: string; view: ShootingView }>({ key: game.key, view: "zones" });
+  const shooting = choice.key === game.key ? choice.view : "zones";
+  const setShooting = (view: ShootingView) => setChoice({ key: game.key, view });
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (window.matchMedia("(min-width: 64rem)").matches) grid.current?.scrollIntoView({ block: "start" });
@@ -90,24 +107,24 @@ export function DashboardTab({
   return (
     <div
       ref={grid}
-      className="grid scroll-mt-3 gap-4 lg:h-[calc(100dvh-1.5rem)] lg:min-h-144 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]"
+      className="grid scroll-mt-3 gap-2 lg:h-[calc(100dvh-1.5rem)] lg:min-h-168 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,2fr)_minmax(0,1.25fr)] lg:grid-rows-[minmax(0,1fr)]"
       data-testid="dashboard"
     >
-      <div className="order-first flex min-h-0 min-w-0 flex-col gap-4 lg:order-0 lg:col-start-2 lg:row-start-1">
+      <div className="order-first flex min-h-0 min-w-0 flex-col gap-2 lg:order-0 lg:col-start-2 lg:row-start-1">
         <div className="min-h-0 lg:flex-48" data-testid="dashboard-header">
           <Scoreboard game={game} plays={plays} reference={reference} stale={stale} fill />
         </div>
-        <DashPanel name="score-evolution" className="lg:flex-52">
+        <DashPanel name="score-evolution" className="lg:flex-48">
           <h3 className="mb-3 text-sm font-bold tracking-tight">Score evolution</h3>
           <Evolution game={game} fill />
           <EvolutionLegend game={game} />
         </DashPanel>
       </div>
       <div className="min-h-0 lg:col-start-1 lg:row-start-1">
-        <TeamColumn side="home" game={game} plays={plays} />
+        <TeamColumn side="home" game={game} plays={plays} shooting={shooting} onShooting={setShooting} />
       </div>
       <div className="min-h-0 lg:col-start-3 lg:row-start-1">
-        <TeamColumn side="away" game={game} plays={plays} />
+        <TeamColumn side="away" game={game} plays={plays} shooting={shooting} onShooting={setShooting} />
       </div>
     </div>
   );
