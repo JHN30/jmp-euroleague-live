@@ -14,6 +14,18 @@ export function playerName(raw: string) {
   return given ? `${given[0].toUpperCase()}. ${surname}` : surname;
 }
 
+/** `"SATORANSKY, TOMAS"` → `"TS"`; a name without a comma uses its first and last word. */
+export function initials(raw: string) {
+  const name = raw.trim();
+  const comma = name.indexOf(",");
+  const [surname, given] =
+    comma >= 0
+      ? [name.slice(0, comma).trim(), name.slice(comma + 1).trim()]
+      : [name.split(/\s+/).at(-1) ?? "", name.split(/\s+/)[0]];
+  const letters = (given && given !== surname ? given[0] : "") + (surname ? surname[0] : "");
+  return letters.toUpperCase();
+}
+
 export const ordinal = (n: number) => {
   const tens = n % 100;
   const suffix = tens >= 11 && tens <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../server/replay.ts';
 import {GameStore} from '../server/state.ts';
-import {gameStatus,keyMoments,momentRow} from '../src/lib/moments.ts';
+import {gameStatus,keyMoments,momentRow,teamKeyPlays} from '../src/lib/moments.ts';
 import type {Header,Play} from '../shared/model.ts';
 let n=0;
 const play=(type:string,o:Partial<Play>={}):Play=>({id:`Q2:${++n}`,order:n,period:'Q2',clock:'08:29',team:'BES',player:'',description:'x (1)',type,score:null,...o});
@@ -90,4 +90,15 @@ test('the recorded game ends Final and holds every recorded boundary and stoppag
  // Before the final phase the last play decides: cut the recording after the last Q2 end of period.
  const upTo=plays.slice(0,plays.findIndex(p=>p.type==='EP'&&p.period==='Q2')+1);
  assert.equal(gameStatus('in-progress',data.header,upTo)?.label,'Halftime');
+});
+test("team key plays are a team's baskets, own timeouts, and technical-type fouls, newest first",()=>{
+ const codes=['CMT1','CMT2','B','C','CMU_DI','CMU_FL'];
+ const plays=[score('BES',[0,2]),score('AAA',[2,2]),play('TOUT',{team:'BES'}),play('TOUT',{team:'AAA'}),play('TOUT_TV',{team:''}),play('CCH',{team:'BES'}),
+  play('FTM',{team:'BES'}),play('EP',{period:'Q1'}),play('CM',{team:'BES'}),play('2FGM',{team:''}),...codes.map(t=>play(t,{team:'BES'}))];
+ const types=teamKeyPlays(plays,'BES',50).map(m=>m.play.type);
+ assert.deepEqual(types,[...codes].reverse().concat(['TOUT','2FGM']));
+ assert.deepEqual(teamKeyPlays(plays,'AAA',50).map(m=>m.play.type),['TOUT','2FGM']);
+ assert.equal(teamKeyPlays(plays,'BES',3).length,3);
+ assert.deepEqual(teamKeyPlays(plays,'',50),[]);
+ assert.deepEqual(teamKeyPlays([],'BES',5),[]);
 });

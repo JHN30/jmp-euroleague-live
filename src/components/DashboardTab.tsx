@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { GameState, Play } from "../../shared/model.ts";
 import { Evolution, EvolutionLegend } from "./charts.tsx";
+import { KeyPlayers } from "./KeyPlayers.tsx";
+import { KeyPlays } from "./KeyPlays.tsx";
 import { Scoreboard } from "./Scoreboard.tsx";
 
 type Side = "home" | "away";
@@ -17,8 +19,20 @@ function DashPanel({ name, className = "", children }: { name: string; className
   );
 }
 
-/** A team panel whose content arrives later: its title, the team it belongs to, and an honest empty state. */
-function TeamPanel({ side, title, code, className }: { side: Side; title: string; code?: string; className: string }) {
+/** A team panel: its title and the team it belongs to, then its content, or an honest empty state while it has none. */
+function TeamPanel({
+  side,
+  title,
+  code,
+  className,
+  children,
+}: {
+  side: Side;
+  title: string;
+  code?: string;
+  className: string;
+  children?: ReactNode;
+}) {
   const home = side === "home";
   return (
     <DashPanel name={`${side}-${title.toLowerCase().replace(/\W+/g, "-")}`} className={className}>
@@ -30,17 +44,25 @@ function TeamPanel({ side, title, code, className }: { side: Side; title: string
           {code || (home ? "Home" : "Away")}
         </span>
       </div>
-      <p className="grid flex-1 place-items-center py-4 text-center text-xs text-base-content/60">Coming soon</p>
+      {children ?? (
+        <p className="grid flex-1 place-items-center py-4 text-center text-xs text-base-content/60">Coming soon</p>
+      )}
     </DashPanel>
   );
 }
 
 /** One team's column, from the layout sketch: key players, key plays, then shooting. */
-function TeamColumn({ side, code }: { side: Side; code?: string }) {
+function TeamColumn({ side, game, plays }: { side: Side; game: GameState; plays: Play[] }) {
+  const header = game.data.header;
+  const code = side === "home" ? header?.homeCode : header?.awayCode;
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-4 lg:h-full">
-      <TeamPanel side={side} title="Key players" code={code} className="lg:flex-30" />
-      <TeamPanel side={side} title="Key plays" code={code} className="lg:flex-30" />
+      <TeamPanel side={side} title="Key players" code={code} className="lg:flex-30">
+        <KeyPlayers boxscore={game.data.boxscore} side={side} />
+      </TeamPanel>
+      <TeamPanel side={side} title="Key plays" code={code} className="lg:flex-30">
+        <KeyPlays plays={plays} code={code ?? ""} header={header} gameKey={game.key} />
+      </TeamPanel>
       <TeamPanel side={side} title="Shooting" code={code} className="lg:flex-40" />
     </div>
   );
@@ -61,7 +83,6 @@ export function DashboardTab({
   reference: number;
   stale: boolean;
 }) {
-  const h = game.data.header;
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (window.matchMedia("(min-width: 64rem)").matches) grid.current?.scrollIntoView({ block: "start" });
@@ -83,10 +104,10 @@ export function DashboardTab({
         </DashPanel>
       </div>
       <div className="min-h-0 lg:col-start-1 lg:row-start-1">
-        <TeamColumn side="home" code={h?.homeCode} />
+        <TeamColumn side="home" game={game} plays={plays} />
       </div>
       <div className="min-h-0 lg:col-start-3 lg:row-start-1">
-        <TeamColumn side="away" code={h?.awayCode} />
+        <TeamColumn side="away" game={game} plays={plays} />
       </div>
     </div>
   );

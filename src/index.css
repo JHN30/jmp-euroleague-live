@@ -310,7 +310,20 @@
       max-height: 10rem;
     }
   }
+  /* A leader's number that just changed. */
+  .stat-bump {
+    animation: stat-bump 1.2s ease-out;
+  }
+  @keyframes stat-bump {
+    from {
+      color: var(--color-primary);
+      transform: scale(1.3);
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
+    .stat-bump {
+      animation: none;
+    }
     .event-enter {
       animation: none;
     }

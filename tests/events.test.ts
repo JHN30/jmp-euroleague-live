@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../server/replay.ts';
 import {GameStore} from '../server/state.ts';
-import {describe,eventRows,knownCode,ordinal,playerName} from '../src/lib/events.ts';
+import {describe,eventRows,initials,knownCode,ordinal,playerName} from '../src/lib/events.ts';
 import type {Play} from '../shared/model.ts';
 let n=0;
 const play=(type:string,description:string,o:Partial<Play>={}):Play=>({id:`Q2:${++n}`,order:n,period:'Q2',clock:'08:29',team:'BES',player:'NOWELL, JAYLEN',description,type,score:null,...o});
@@ -60,4 +60,13 @@ test('every play of the bundled game reads with a known title',()=>{
  assert.ok(rows.some(r=>r.title==='Substitution'&&r.plays.length>2));
  assert.ok(rows.every(r=>r.title&&!r.title.startsWith('code ')));
  assert.equal(rows.filter(r=>r.title==='Substitution').reduce((a,r)=>a+r.plays.length,0),plays.filter(p=>p.type==='IN'||p.type==='OUT').length);
+});
+test('initials are the given-name and surname letters',()=>{
+ assert.equal(initials('SATORANSKY, TOMAS'),'TS');
+ assert.equal(initials("O'NEAL, SHAQUILLE"),'SO');
+ assert.equal(initials('DE COLO, NANDO'),'ND');
+ assert.equal(initials('Tomas Satoransky'),'TS');
+ assert.equal(initials('MAGIC'),'M');
+ assert.equal(initials('SATORANSKY,'),'S');
+ assert.equal(initials('  '),'');
 });

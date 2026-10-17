@@ -114,3 +114,15 @@ export const momentRow = (m: Moment): EventRowData => ({
   detail: m.detail,
   score: m.score,
 });
+
+/** A team's baskets, own timeouts, and technical-type fouls, newest first. Plays with another or no team never match. */
+export function teamKeyPlays(plays: Play[], teamCode: string, limit: number): Moment[] {
+  if (!teamCode) return [];
+  return keyMoments(plays)
+    .filter(
+      (m) =>
+        m.play.team === teamCode && (m.kind === "score" || m.kind === "technical" || (m.kind === "timeout" && m.play.type === "TOUT")),
+    )
+    .slice(-limit)
+    .reverse();
+}

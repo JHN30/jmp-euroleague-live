@@ -103,6 +103,15 @@ test('a finished game downloads once and plays in the browser without a socket',
   const gain=await waitFor<string>(browser,`document.querySelector('[data-testid=score-gain]')?.dataset.gain??''`,v=>v!=='',30000,'a score gain badge');
   assert.match(gain,/^\+[123]$/);
   assert.doesNotMatch(await browser.evaluate<string>(text('[data-testid=score]')),/\+/);
+  // Key players: three leader rows per team. Key plays: rows only for the panel's own team.
+  const panel=(name:string)=>`document.querySelector('[data-panel=${name}]')`;
+  for(const side of ['home','away']){
+   assert.equal(await browser.evaluate<number>(`${panel(side+'-key-players')}.querySelectorAll('[data-testid=leader-row]').length`),3);
+   const rows=await waitFor<number>(browser,`${panel(side+'-key-plays')}.querySelectorAll('[data-testid=event-row]').length`,n=>n>0,30000,`${side} key plays`);
+   assert.ok(rows>0&&rows<=12);
+   assert.deepEqual(await browser.evaluate<string[]>(`(()=>{const p=${panel(side+'-key-plays')};const code=p.querySelector('span').textContent;return [...p.querySelectorAll('[data-testid=team-chip]')].map(c=>c.textContent).filter(t=>t!==code)})()`),[]);
+   assert.doesNotMatch(await browser.evaluate<string>(`${panel(side+'-key-players')}.textContent+${panel(side+'-key-plays')}.textContent`),/Coming soon/);
+  }
   await tab(browser,'Overview');
   // New plays are revealed one at a time and highlighted, then the highlight clears once playback is paused.
   const fresh=`document.querySelectorAll('[data-fresh]').length`;
