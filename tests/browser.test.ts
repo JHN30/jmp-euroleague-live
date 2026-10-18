@@ -198,6 +198,11 @@ test('a finished game downloads once and plays in the browser without a socket',
   await backToDashboard(browser);
   await openDetail(browser,'score-evolution');
   await waitFor<number>(browser,`document.querySelectorAll('[data-testid=detail-page][data-detail=score-evolution] [data-testid=evolution-head]').length`,n=>n===2,5000,'two head dots in the Score evolution view');
+  // Period dividers, the score beside each line end, and each team's biggest lead (game 48 has both leading at some point).
+  const evo=`document.querySelector('[data-testid=detail-page][data-detail=score-evolution]')`;
+  assert.deepEqual(await browser.evaluate<string[]>(`[...${evo}.querySelectorAll('[data-testid=evolution-period] text')].map(t=>t.textContent)`),['Q1','Q2','Q3','Q4']);
+  assert.equal(await browser.evaluate<number>(`${evo}.querySelectorAll('[data-testid=evolution-end]').length`),2);
+  assert.match(await browser.evaluate<string>(`${evo}.querySelector('svg').getAttribute('aria-label')`),/; now HTA \d+, BES \d+; HTA biggest lead \d+ at \d+′/);
   await backToDashboard(browser);
   await openDetail(browser,'plays');
   // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.

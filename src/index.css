@@ -225,6 +225,42 @@
   .viz-svg .head-away {
     fill: var(--color-secondary);
   }
+  /* Score evolution: period boundaries and names, each team's biggest lead, and the score at each line's end. */
+  .viz-svg .divider {
+    stroke: var(--color-base-content);
+    stroke-opacity: 0.18;
+    stroke-width: 1;
+    stroke-dasharray: 2 4;
+  }
+  .viz-svg .period {
+    opacity: 0.45;
+  }
+  .viz-svg .lead circle {
+    fill: var(--color-base-100);
+    stroke-width: 2;
+  }
+  .viz-svg .lead text,
+  .viz-svg .end {
+    font-weight: 800;
+    opacity: 1;
+    paint-order: stroke;
+    stroke: var(--color-base-100);
+    stroke-width: 3px;
+  }
+  .viz-svg .lead-home circle {
+    stroke: var(--color-primary);
+  }
+  .viz-svg .lead-away circle {
+    stroke: var(--color-secondary);
+  }
+  .viz-svg .lead-home text,
+  .viz-svg .end-home {
+    fill: var(--color-primary);
+  }
+  .viz-svg .lead-away text,
+  .viz-svg .end-away {
+    fill: var(--color-secondary);
+  }
   /* The chart scales with its box; keep axis labels legible when a phone shrinks it to half size. */
   @media (max-width: 39.999rem) {
     .viz-svg text {

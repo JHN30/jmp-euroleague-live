@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {currentPeriod,currentScore,extendEvolution,playMinute,reconcileBox,scoreGains} from '../src/lib/scoring.ts';
+import {biggestLeads,currentPeriod,currentScore,extendEvolution,playMinute,reconcileBox,scoreGains} from '../src/lib/scoring.ts';
 import type {Header,Play,TeamBox} from '../shared/model.ts';
 const play=(period:string,clock:string,score:[number,number]|null):Play=>({id:`${period}:${clock}`,order:0,period,clock,team:'',player:'',description:'',type:score?'2FGM':'D',score});
 const box=(h:number,a:number)=>[{totals:{points:h}},{totals:{points:a}}] as unknown as TeamBox[];
@@ -103,4 +103,12 @@ test('the current period falls back to play-by-play while Header reports a break
  const data={header:brk(''),boxscore:box,playbyplay:{...pbp(),actualPeriod:3}};
  const r=reconcileBox(box,currentScore(data),currentPeriod(data))!;
  assert.deepEqual(r.map(t=>[t.quarters.Quarter2,t.quarters.Quarter3??0]),[[18,2],[19,0]],'the new basket goes to Q3 and Q2 keeps its final value');
+});
+
+test('each team’s biggest lead and the first minute it reached it',()=>{
+ assert.deepEqual(biggestLeads({minutes:[0,1,2],home:[2,2,4],away:[2,2,4]}),[null,null],'never apart: no lead');
+ assert.deepEqual(biggestLeads({minutes:[0,1,2],home:[2,5,7],away:[0,0,2]}),[{margin:5,minute:1,points:5},null],'home only; a later equal lead keeps the first minute');
+ assert.deepEqual(biggestLeads({minutes:[0,3,7,9],home:[3,3,10,10],away:[0,8,8,14]}),[{margin:3,minute:0,points:3},{margin:5,minute:3,points:8}],'both teams, at their own minutes');
+ assert.deepEqual(biggestLeads({minutes:[],home:[],away:[]}),[null,null]);
+ assert.deepEqual(biggestLeads(undefined),[null,null]);
 });

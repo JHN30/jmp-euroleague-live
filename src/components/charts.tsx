@@ -1,10 +1,24 @@
 import type { Comparison, GameState } from "../../shared/model.ts";
 import { periodColumns } from "../lib/quarters.ts";
-import { currentScore, extendEvolution, lastScoringPlay, playMinute } from "../lib/scoring.ts";
+import { biggestLeads, currentScore, extendEvolution, lastScoringPlay, playMinute } from "../lib/scoring.ts";
 import { tableClass, tdClass, thClass } from "../lib/styles.ts";
 import { useElementSize } from "../element-size.ts";
 import { useSeriesTween } from "../series-tween.ts";
 import { Empty } from "./ui.tsx";
+
+// Right of the plot: room for a three-digit score label at the end of a line.
+const RIGHT = 44;
+
+/** Period boundaries inside the drawn range (10′ to 40′, then every 5′ of overtime) and each period's label and middle. */
+function periods(last: number) {
+  const out: { label: string; from: number; to: number }[] = [];
+  for (let n = 1, from = 0; from < last; n++) {
+    const to = n <= 4 ? n * 10 : 40 + (n - 4) * 5;
+    out.push({ label: n <= 4 ? `Q${n}` : `OT${n - 4}`, from, to: Math.min(to, last) });
+    from = to;
+  }
+  return out;
+}
 
 /**
  * `fill` draws the chart at its container's measured size, for fixed-height dashboard panels, so it uses the whole
@@ -17,21 +31,45 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
   const scoring = lastScoringPlay(game.data.playbyplay?.plays);
   const series = extendEvolution(game.data.evolution, currentScore(game.data), scoring && playMinute(scoring));
   const e = useSeriesTween(series, game.key, animate);
+  // From the reported series, not the tween, so a marker does not move while the lines do.
+  const leads = biggestLeads(series);
   if (!e?.minutes.length) return <Empty text="Waiting for scoring progression." />;
   // Below `lg` the dashboard stacks and panels have no fixed height, so the chart keeps its usual shape there.
   const desktop = window.matchMedia("(min-width: 64rem)").matches;
+  // Below 40rem the chart's text is drawn at 20px (index.css), so labels need more room apart.
+  const textPx = window.matchMedia("(max-width: 39.999rem)").matches ? 20 : 11;
   const measured = fill && desktop && size && size.width > 100 && size.height > 80;
   const width = measured ? size.width : 600,
     height = measured ? size.height : 220,
     max = Math.max(20, ...e.home, ...e.away),
     last = Math.max(40, ...e.minutes);
-  const at = (p: number, i: number) => [36 + ((e.minutes[i] ?? i) / last) * (width - 54), height - 28 - (p / max) * (height - 48)];
+  const x = (minute: number) => 36 + (minute / last) * (width - 36 - RIGHT),
+    y = (p: number) => height - 28 - (p / max) * (height - 48);
+  const at = (p: number, i: number) => [x(e.minutes[i] ?? i), y(p)];
   const points = (v: number[]) => v.map((p, i) => at(p, i).join(",")).join(" ");
   const head = (v: number[], side: string) => {
     if (!animate || !v.length) return null;
     const [x, y] = at(v.at(-1)!, v.length - 1);
     return <circle cx={x} cy={y} r={4} className={`head head-${side}`} aria-hidden="true" data-testid="evolution-head" data-side={side} />;
   };
+  const h = game.data.header;
+  const codes = [h?.homeCode || "Home", h?.awayCode || "Away"] as const;
+  // The current scores beside the line ends, pushed apart when they would overlap; the higher score (home on a tie) on top.
+  const ends = [e.home.at(-1) ?? 0, e.away.at(-1) ?? 0];
+  const endX = x(e.minutes.at(-1) ?? 0) + 8;
+  let endY = ends.map(y);
+  const gap = textPx + 2;
+  if (Math.abs(endY[0] - endY[1]) < gap) {
+    const mid = (endY[0] + endY[1]) / 2,
+      homeTop = ends[0] >= ends[1];
+    endY = homeTop ? [mid - gap / 2, mid + gap / 2] : [mid + gap / 2, mid - gap / 2];
+  }
+  const sides = ["home", "away"] as const;
+  const label = [
+    "Cumulative scores for the home and away teams over game minutes",
+    `now ${codes[0]} ${ends[0]}, ${codes[1]} ${ends[1]}`,
+    ...leads.flatMap((l, i) => (l ? [`${codes[i]} biggest lead ${l.margin} at ${l.minute + 1}′`] : [])),
+  ].join("; ");
   const minuteMarks = [
     0,
     10,
@@ -49,7 +87,7 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
         className={`viz-svg ${fill ? "lg:h-full" : ""}`}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label="Cumulative scores for the home and away teams over game minutes"
+        aria-label={label}
       >
         {[0, 0.25, 0.5, 0.75, 1].map((f) => (
           <g key={f}>
@@ -57,7 +95,7 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
               className="guide"
               x1="36"
               y1={height - 28 - f * (height - 48)}
-              x2={width - 18}
+              x2={width - RIGHT}
               y2={height - 28 - f * (height - 48)}
             />
             <text x="25" y={height - 24 - f * (height - 48)} textAnchor="end">
@@ -66,14 +104,38 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
           </g>
         ))}
         {minuteMarks.map((m) => (
-          <text key={m} x={36 + (m / last) * (width - 54)} y={height - 7} textAnchor="middle">
+          <text key={m} x={x(m)} y={height - 7} textAnchor="middle">
             {m}′
           </text>
+        ))}
+        {periods(last).map((p) => (
+          <g key={p.label} data-testid="evolution-period">
+            {p.from > 0 && <line className="divider" x1={x(p.from)} y1={14} x2={x(p.from)} y2={height - 28} />}
+            <text className="period" x={x((p.from + p.to) / 2)} y={12} textAnchor="middle">
+              {p.label}
+            </text>
+          </g>
         ))}
         <polyline points={points(e.home)} className="line line-home" />
         <polyline points={points(e.away)} className="line line-away" />
         {head(e.home, "home")}
         {head(e.away, "away")}
+        {leads.map((l, i) =>
+          l ? (
+            <g key={sides[i]} className={`lead lead-${sides[i]}`} data-testid="evolution-lead" data-side={sides[i]}>
+              <circle cx={x(l.minute)} cy={y(l.points)} r={5} />
+              {/* Up and to the left: lines only rise, so that side of a point is clear of its own line. */}
+              <text x={x(l.minute) - 7} y={y(l.points) - 7} textAnchor="end">
+                +{l.margin}
+              </text>
+            </g>
+          ) : null,
+        )}
+        {sides.map((side, i) => (
+          <text key={side} className={`end end-${side}`} x={endX} y={endY[i]} dominantBaseline="middle" data-testid="evolution-end">
+            {ends[i]}
+          </text>
+        ))}
       </svg>
     </div>
   );

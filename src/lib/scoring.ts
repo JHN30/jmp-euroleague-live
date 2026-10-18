@@ -90,6 +90,23 @@ export function extendEvolution(e: Series | undefined, score: Score | undefined,
   return { minutes: e.minutes, home: [...e.home.slice(0, i), score[0]], away: [...e.away.slice(0, i), score[1]] };
 }
 
+export type Lead = { margin: number; minute: number; points: number };
+
+/**
+ * Each team's biggest lead in a series (home first): the largest margin it led by, the first minute it reached it, and
+ * its own points then; null when the team never led.
+ */
+export function biggestLeads(e: Series | undefined): [Lead | null, Lead | null] {
+  const leads: [Lead | null, Lead | null] = [null, null];
+  e?.minutes.forEach((minute, i) => {
+    const margin = (e.home[i] ?? 0) - (e.away[i] ?? 0);
+    const side = margin > 0 ? 0 : 1;
+    const lead = Math.abs(margin);
+    if (lead > 0 && lead > (leads[side]?.margin ?? 0)) leads[side] = { margin: lead, minute, points: (side ? e.away : e.home)[i] ?? 0 };
+  });
+  return leads;
+}
+
 /** Largest rise shown as a scoring badge: one basket. A bigger jump is joining late, seeking, or several baskets. */
 export const MAX_GAIN = 3;
 
