@@ -23,9 +23,19 @@ test('status follows the last play',()=>{
  assert.deepEqual(status('in-progress',[play('BP')]),{label:'Play on',tone:'live'});
  assert.deepEqual(status('in-progress',[]),{label:'Play on',tone:'live'});
 });
-test('a stoppage status ends when any later play arrives',()=>{
- assert.equal(status('in-progress',[play('TOUT'),play('IN')])?.label,'Play on');
+test('a stoppage status ends when a later real play arrives, not a substitution',()=>{
+ assert.equal(status('in-progress',[play('TOUT'),play('FTA')])?.label,'Play on');
+ assert.equal(status('in-progress',[play('TOUT',{team:'PRS'}),play('IN'),play('OUT'),play('IN')])?.label,'Timeout · PRS');
+ assert.equal(status('in-progress',[play('TOUT_TV',{team:''}),play('OUT'),play('IN')])?.label,'TV timeout');
+ assert.equal(status('in-progress',[play('IN'),play('OUT')])?.label,'Play on','only substitutions: play on');
  assert.equal(status('in-progress',[play('EP',{period:'Q2'}),play('BP',{period:'Q3'})])?.label,'Play on');
+});
+test('a team timeout merged with the TV timeout names the team, in either order',()=>{
+ const at={period:'Q1',clock:'07:34'};
+ assert.equal(status('in-progress',[play('2FGM',at),play('TOUT',{...at,team:'PRS'}),play('TOUT_TV',{...at,team:''})])?.label,'Timeout · PRS');
+ assert.equal(status('in-progress',[play('TOUT_TV',{...at,team:''}),play('TOUT',{...at,team:'PRS'})])?.label,'Timeout · PRS');
+ assert.equal(status('in-progress',[play('TOUT',{...at,team:'PRS'}),play('TOUT_TV',{...at,team:''}),play('IN',at),play('OUT',at)])?.label,'Timeout · PRS');
+ assert.equal(status('in-progress',[play('TOUT',{period:'Q1',clock:'09:10',team:'PRS'}),play('2FGM',at),play('TOUT_TV',{...at,team:''})])?.label,'TV timeout','an earlier team timeout does not count');
 });
 test('final, finalizing, and no status',()=>{
  assert.deepEqual(status('final',[play('2FGM')]),{label:'Final',tone:'end'});

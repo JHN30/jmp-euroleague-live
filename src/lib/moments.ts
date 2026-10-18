@@ -6,18 +6,24 @@ export type GameStatus = { label: string; tone: StatusTone };
 
 /**
  * The scoreboard's status chip, derived from the last play (the feed records no event for a stoppage ending, so a
- * stoppage lasts until the next play). Null while the existing phase badge already says it all.
+ * stoppage lasts until the next play). Substitutions are logged during stoppages, so they never end one. A team timeout
+ * that coincides with the scheduled TV timeout is logged as both at the same clock, in either order; the chip names the
+ * team. Null while the existing phase badge already says it all.
  */
 export function gameStatus(phase: GameState["phase"], header: Header | undefined, plays: Play[]): GameStatus | null {
   if (!header || phase === "waiting" || phase === "pregame") return null;
   if (phase === "final") return { label: "Final", tone: "end" };
-  const last = plays.at(-1);
+  let i = plays.length - 1;
+  while (i >= 0 && (plays[i].type === "IN" || plays[i].type === "OUT")) i--;
+  const last = plays[i];
   const team = last?.team ? ` · ${last.team}` : "";
   switch (last?.type) {
     case "TOUT":
-      return { label: `Timeout${team}`, tone: "pause" };
-    case "TOUT_TV":
-      return { label: "TV timeout", tone: "pause" };
+    case "TOUT_TV": {
+      const called = plays.find((p) => p.type === "TOUT" && p.period === last.period && p.clock === last.clock);
+      if (!called) return { label: "TV timeout", tone: "pause" };
+      return { label: `Timeout${called.team ? ` · ${called.team}` : ""}`, tone: "pause" };
+    }
     case "CCH":
       return { label: `Coach's challenge${team}`, tone: "pause" };
     case "EP":
