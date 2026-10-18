@@ -33,6 +33,12 @@ test('game end is finalizing until Header confirms not live',()=>{
  g.apply({at:at+1,endpoint:'playbyplay',httpStatus:200,data:{Live:false,ActualQuarter:4,ForthQuarter:[{NUMBEROFPLAY:623,MINUTE:41,PLAYTYPE:'EG',PLAYINFO:'End Game'}]}});
  assert.equal(g.state.phase,'finalizing');g.apply({at:at+2,endpoint:'header',httpStatus:200,data:{...header,Live:false,GameTime:'40:00'}});assert.equal(g.state.phase,'final');
 });
+test('an overtime closing EP and EG belong to the overtime they end, a BP to the one it begins',()=>{
+ const g=state();
+ const ot=(n:number,type:string)=>({NUMBEROFPLAY:n,MINUTE:46,PLAYTYPE:type,MARKERTIME:''});
+ g.apply({at,endpoint:'playbyplay',httpStatus:200,data:{Live:true,ActualQuarter:5,ExtraTime:[{NUMBEROFPLAY:700,MINUTE:45,PLAYTYPE:'2FGM',MARKERTIME:'00:01'},ot(701,'EP'),ot(702,'EG'),ot(703,'BP')]}});
+ assert.deepEqual(g.state.data.playbyplay?.plays.map(p=>[p.type,p.period]),[['2FGM','OT1'],['EP','OT1'],['EG','OT1'],['BP','OT2']]);
+});
 test('overtime and second overtime normalize across Header and timeline',()=>{
  const g=state();
  g.apply({at,endpoint:'header',httpStatus:200,data:{...header,Quarter:'OT',GameTime:'45:00'}});assert.equal(g.state.data.header?.period,'OT1');

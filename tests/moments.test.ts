@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../server/replay.ts';
 import {GameStore} from '../server/state.ts';
-import {gameStatus,keyMoments,momentRow,teamKeyPlays} from '../src/lib/moments.ts';
+import {displayPeriod,gameStatus,keyMoments,momentRow,teamKeyPlays} from '../src/lib/moments.ts';
 import type {Header,Play} from '../shared/model.ts';
 let n=0;
 const play=(type:string,o:Partial<Play>={}):Play=>({id:`Q2:${++n}`,order:n,period:'Q2',clock:'08:29',team:'BES',player:'',description:'x (1)',type,score:null,...o});
@@ -36,6 +36,28 @@ test('a team timeout merged with the TV timeout names the team, in either order'
  assert.equal(status('in-progress',[play('TOUT_TV',{...at,team:''}),play('TOUT',{...at,team:'PRS'})])?.label,'Timeout · PRS');
  assert.equal(status('in-progress',[play('TOUT',{...at,team:'PRS'}),play('TOUT_TV',{...at,team:''}),play('IN',at),play('OUT',at)])?.label,'Timeout · PRS');
  assert.equal(status('in-progress',[play('TOUT',{period:'Q1',clock:'09:10',team:'PRS'}),play('2FGM',at),play('TOUT_TV',{...at,team:''})])?.label,'TV timeout','an earlier team timeout does not count');
+});
+test('the clock line takes the Header period, or during a break the period that ended',()=>{
+ const h=(period:string)=>({...header,period}) as Header;
+ assert.equal(displayPeriod(h('Q3'),[play('2FGM',{period:'Q2'})]),'Q3','Header period wins');
+ assert.equal(displayPeriod(h(''),[play('EP',{period:'Q2'}),play('IN',{period:'Q3'})]),'Q2','substitutions are skipped');
+ assert.equal(displayPeriod({...header,period:'',clock:'00:00',elapsed:'30:00'} as Header,[play('2FGM',{period:'Q2'})]),'Q3','Header names the ended period when play-by-play is behind');
+ assert.equal(displayPeriod({...header,period:'',clock:'00:00',elapsed:'30:00'} as Header,[play('3FGM',{period:'Q4'})]),'Q4','play-by-play already in the next period');
+ assert.equal(displayPeriod(h(''),[]),undefined);
+ assert.equal(displayPeriod(undefined,[play('D',{period:'Q1'})]),'Q1');
+});
+test('Header confirms a break before play-by-play logs the period end',()=>{
+ const brk=(elapsed:string)=>({...header,period:'',clock:'00:00',elapsed}) as Header;
+ assert.deepEqual(status('in-progress',[play('D',{period:'Q1'})],brk('10:00')),{label:'End of Q1',tone:'pause'});
+ assert.equal(status('in-progress',[play('2FGA',{period:'Q2'}),play('OUT',{period:'Q2'})],brk('20:00'))?.label,'Halftime');
+ assert.equal(status('in-progress',[play('EP',{period:'Q3'})],brk('30:00'))?.label,'End of Q3','an EP keeps its own label');
+ assert.equal(status('in-progress',[play('TOUT',{period:'Q4',team:'PRS'})],brk('40:00'))?.label,'Timeout · PRS','play-by-play stoppages win');
+ assert.equal(status('in-progress',[play('EP',{period:'Q1'}),play('BP',{period:'Q2'})],brk('10:00'))?.label,'Play on','after a BP the next period has begun');
+ assert.equal(status('in-progress',[play('3FGM',{period:'Q4'})],brk('30:00'))?.label,'Play on','play-by-play already in Q4 while Header shows the Q3 break');
+ assert.equal(status('in-progress',[play('2FGA',{period:'Q3'})],brk('40:00'))?.label,'End of Q4','Header names the break when play-by-play is behind');
+ assert.equal(status('in-progress',[play('D',{period:'OT1'})],brk('45:00'))?.label,'End of OT1');
+ assert.equal(status('in-progress',[play('BP',{period:'Q1'})],brk('00:00'))?.label,'Play on','not before tip-off');
+ assert.equal(status('in-progress',[play('D',{period:'Q2'})],{...header,period:'Q2',clock:'00:00',elapsed:'20:00'} as Header)?.label,'Play on','Header with a period: unchanged');
 });
 test('final, finalizing, and no status',()=>{
  assert.deepEqual(status('final',[play('2FGM')]),{label:'Final',tone:'end'});

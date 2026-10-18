@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { GameState, Play } from "../../shared/model.ts";
 import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
-import { gameStatus, type StatusTone } from "../lib/moments.ts";
+import { displayPeriod, gameStatus, type StatusTone } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
 import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
@@ -82,6 +82,8 @@ function Team({ side, code, name, compact }: { side: "home" | "away"; code?: str
   );
 }
 
+const modeLabels: Record<GameState["mode"], string> = { live: "Live", replay: "Replay", playback: "Playback" };
+
 const statusTone: Record<StatusTone, string> = {
   live: "bg-success/15 text-success",
   pause: "bg-warning/15 text-warning",
@@ -134,6 +136,9 @@ export function Scoreboard({
   const waiting = game.phase === "waiting" || game.phase === "pregame";
   const start = waiting ? startLabel(game.schedule, reference) : null;
   const phaseLabel = game.phase === "waiting" && start?.opens ? "Scheduled" : phaseLabels[game.phase];
+  // During play the status chip already says what is happening, so the badge says whether this is live or a recording.
+  const badgeLabel = live ? modeLabels[game.mode] : phaseLabel;
+  const onAir = live && game.mode === "live";
   const clockNote = (
     <small className={`block text-[0.65rem] text-base-content/60 sm:text-xs ${fill ? "" : "mt-1"}`}>
       {game.mode === "live" ? "Clock as reported" : "Recorded clock"}
@@ -153,10 +158,10 @@ export function Scoreboard({
     <section className={`panel overflow-hidden ${fill ? "flex h-full flex-col" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3 sm:px-5">
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-wider ${live ? "bg-success/15 text-success" : game.phase === "final" ? "bg-base-300 text-base-content/80" : "bg-primary/15 text-primary"}`}
+          className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-wider ${onAir ? "bg-success/15 text-success" : game.phase === "final" ? "bg-base-300 text-base-content/80" : "bg-primary/15 text-primary"}`}
         >
-          {live && <Dot tone="live" />}
-          {phaseLabel}
+          {onAir && <Dot tone="live" />}
+          {badgeLabel}
         </span>
         <span className="flex items-center gap-3">
           <span className="micro-label text-[0.65rem]">
@@ -183,7 +188,7 @@ export function Scoreboard({
             className={`text-xs font-bold text-primary sm:text-sm ${fill ? "mt-7 flex flex-wrap items-center justify-center gap-x-2 gap-y-1" : "mt-3"}`}
           >
             <span>
-              {game.phase === "final" ? "FINAL" : h?.period || phaseLabel}
+              {game.phase === "final" ? "FINAL" : displayPeriod(h, plays) || phaseLabel}
               {h?.clock && game.phase !== "final" ? ` · ${h.clock}` : ""}
             </span>
             {fill && statusChip}
@@ -200,11 +205,13 @@ export function Scoreboard({
       </div>
       {fill && !!game.data.boxscore?.length && (
         <div className="border-t border-base-300 px-3 py-2">
+          {/* Points go to Play-by-Play's current period (a new period's first basket, F-08); which columns count as
+              played follows the clock line, so a break does not show the next period as played. */}
           <PeriodScores
             box={reconcileBox(game.data.boxscore, score, currentPeriod(game.data))!}
             home={h?.homeCode ?? ""}
             away={h?.awayCode ?? ""}
-            period={currentPeriod(game.data)}
+            period={displayPeriod(h, plays)}
           />
         </div>
       )}

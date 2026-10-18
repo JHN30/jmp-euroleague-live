@@ -109,7 +109,9 @@ export function normalize<E extends Endpoint>(endpoint: E, value: unknown): Endp
         for (const v of list(d[key])) {
           const p = object(v);
           const minute = num(p.MINUTE);
-          const period = base === 5 ? 5 + Math.floor(Math.max(0, minute - 41) / 5) : base;
+          // An overtime's closing EP/EG carries the next minute (46 for OT1), so it counts from the minute before.
+          const closing = text(p.PLAYTYPE) === "EP" || text(p.PLAYTYPE) === "EG";
+          const period = base === 5 ? 5 + Math.floor(Math.max(0, minute - (closing ? 42 : 41)) / 5) : base;
           plays.push({
             id: `${period}:${text(p.NUMBEROFPLAY)}`,
             order: num(p.NUMBEROFPLAY),

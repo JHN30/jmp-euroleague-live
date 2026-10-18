@@ -1,8 +1,42 @@
-import type { GameState, Header, Play } from "../../shared/model.ts";
+import { periodLabel, type GameState, type Header, type Play } from "../../shared/model.ts";
 import { describe, playerName, type EventRowData } from "./events.ts";
+import { periodNumber } from "./quarters.ts";
 
 export type StatusTone = "live" | "pause" | "end";
 export type GameStatus = { label: string; tone: StatusTone };
+
+/** The latest play that is not a substitution; substitutions are logged during stoppages and say nothing about play. */
+function lastRealPlay(plays: Play[]) {
+  for (let i = plays.length - 1; i >= 0; i--) if (plays[i].type !== "IN" && plays[i].type !== "OUT") return plays[i];
+  return undefined;
+}
+
+const periodEnd = (period: string) => (period === "Q2" ? "Halftime" : `End of ${period}`);
+
+/**
+ * The period whose end Header reports: no period, clock run out, and the game time at a period boundary (10:00 is Q1,
+ * 45:00 is OT1). Undefined while Header reports a period or before tip-off.
+ */
+function breakPeriod(header: Header | undefined) {
+  if (header?.period !== "" || header.clock !== "00:00") return undefined;
+  const minute = Number(header.elapsed?.split(":")[0]);
+  if (minute > 0 && minute <= 40 && minute % 10 === 0) return periodLabel(minute / 10);
+  if (minute > 40 && minute % 5 === 0) return periodLabel(4 + (minute - 40) / 5);
+  return undefined;
+}
+
+/**
+ * The period the scoreboard's clock line shows: Header's; during a break (Header reports none) the later of the period
+ * Header reports ended and the latest real play's period, since Play-by-Play may already be in the next period.
+ * Play-by-Play's own current period is not used: during a break it already names the next one.
+ */
+export function displayPeriod(header: Header | undefined, plays: Play[]) {
+  if (header?.period) return header.period;
+  const ended = breakPeriod(header),
+    played = lastRealPlay(plays)?.period;
+  if (ended && played) return periodNumber(played) > periodNumber(ended) ? played : ended;
+  return ended || played || undefined;
+}
 
 /**
  * The scoreboard's status chip, derived from the last play (the feed records no event for a stoppage ending, so a
@@ -13,9 +47,7 @@ export type GameStatus = { label: string; tone: StatusTone };
 export function gameStatus(phase: GameState["phase"], header: Header | undefined, plays: Play[]): GameStatus | null {
   if (!header || phase === "waiting" || phase === "pregame") return null;
   if (phase === "final") return { label: "Final", tone: "end" };
-  let i = plays.length - 1;
-  while (i >= 0 && (plays[i].type === "IN" || plays[i].type === "OUT")) i--;
-  const last = plays[i];
+  const last = lastRealPlay(plays);
   const team = last?.team ? ` · ${last.team}` : "";
   switch (last?.type) {
     case "TOUT":
@@ -27,11 +59,17 @@ export function gameStatus(phase: GameState["phase"], header: Header | undefined
     case "CCH":
       return { label: `Coach's challenge${team}`, tone: "pause" };
     case "EP":
-      return { label: last.period === "Q2" ? "Halftime" : `End of ${last.period}`, tone: "pause" };
+      return { label: periodEnd(last.period), tone: "pause" };
     case "EG":
       return { label: "End of game", tone: "end" };
   }
-  return phase === "finalizing" ? { label: "Finalizing", tone: "end" } : { label: "Play on", tone: "live" };
+  if (phase === "finalizing") return { label: "Finalizing", tone: "end" };
+  // Header confirms a break before Play-by-Play logs the period end. A real play in a later period (BP included) means
+  // the next period has begun per Play-by-Play, the fresher feed then, so play is on.
+  const ended = breakPeriod(header);
+  const begun = last && periodNumber(last.period) > periodNumber(ended);
+  if (ended && !begun) return { label: periodEnd(ended), tone: "pause" };
+  return { label: "Play on", tone: "live" };
 }
 
 export type MomentKind = "period" | "timeout" | "challenge" | "technical" | "foulout" | "score" | "lead";
