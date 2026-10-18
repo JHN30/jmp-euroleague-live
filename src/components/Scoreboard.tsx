@@ -4,7 +4,7 @@ import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
 import { gameStatus, type StatusTone } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
-import { currentScore, reconcileBox } from "../lib/scoring.ts";
+import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
 import { Dot } from "./ui.tsx";
 
 /** Points per period for both teams, as small as a table gets: team codes, one number per period, then the total. */
@@ -200,7 +200,12 @@ export function Scoreboard({
       </div>
       {fill && !!game.data.boxscore?.length && (
         <div className="border-t border-base-300 px-3 py-2">
-          <PeriodScores box={reconcileBox(game.data.boxscore, score, h?.period)!} home={h?.homeCode ?? ""} away={h?.awayCode ?? ""} period={h?.period} />
+          <PeriodScores
+            box={reconcileBox(game.data.boxscore, score, currentPeriod(game.data))!}
+            home={h?.homeCode ?? ""}
+            away={h?.awayCode ?? ""}
+            period={currentPeriod(game.data)}
+          />
         </div>
       )}
       <div

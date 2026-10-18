@@ -1,4 +1,4 @@
-import type { EndpointData, Play, TeamBox } from "../../shared/model.ts";
+import { periodLabel, type EndpointData, type Play, type TeamBox } from "../../shared/model.ts";
 import { periodColumns, periodNumber } from "./quarters.ts";
 import type { Series } from "./tween.ts";
 
@@ -25,13 +25,23 @@ export function currentScore(data: Partial<EndpointData>): Score | undefined {
 }
 
 /**
+ * The period the period tables count as current. Header reports none during breaks and, being the most cached feed,
+ * keeps doing so for up to ~30 s after the next period starts, so Play-by-Play's current period fills in.
+ */
+export function currentPeriod(data: Partial<EndpointData>): string | undefined {
+  if (data.header?.period) return data.header.period;
+  const n = data.playbyplay?.actualPeriod ?? 0;
+  return n > 0 ? periodLabel(n) : undefined;
+}
+
+/**
  * The box score as period tables show it next to `score`: each team's total is the score, and the current `period`
  * is the score minus the other periods. A faster feed can be ahead of the box score, and the box score's own period
  * points (ByQuarter) trail its team totals in about one snapshot in six, so the periods otherwise would not add up.
  */
 export function reconcileBox(box: TeamBox[] | undefined, score: Score | undefined, period: string | undefined) {
   if (box?.length !== 2 || !score) return box;
-  // Header reports no period during breaks; nobody scores then, so the latest period with points takes the difference.
+  // Without any reported period, the latest period with points takes the difference, or Q1 for a first basket.
   const scored = periodColumns(box).filter(({ key }) => box.some((t) => (t.quarters[key] ?? 0) > 0));
   const n = periodNumber(period) || (scored.at(-1)?.n ?? (score[0] + score[1] > 0 ? 1 : 0)),
     key = n > 4 ? `Extra${n - 4}` : `Quarter${n}`;

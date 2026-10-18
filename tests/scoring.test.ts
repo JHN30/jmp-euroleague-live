@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {currentScore,extendEvolution,playMinute,reconcileBox,scoreGains} from '../src/lib/scoring.ts';
+import {currentPeriod,currentScore,extendEvolution,playMinute,reconcileBox,scoreGains} from '../src/lib/scoring.ts';
 import type {Header,Play,TeamBox} from '../shared/model.ts';
 const play=(period:string,clock:string,score:[number,number]|null):Play=>({id:`${period}:${clock}`,order:0,period,clock,team:'',player:'',description:'',type:score?'2FGM':'D',score});
 const box=(h:number,a:number)=>[{totals:{points:h}},{totals:{points:a}}] as unknown as TeamBox[];
@@ -88,4 +88,19 @@ test('period tables add up to the reconciled score',()=>{
  assert.deepEqual(pregame.map(t=>t.quarters),[{},{}],'nothing scored and no period: periods untouched');
  const tipoff=reconcileBox([team(0,{Quarter1:0}),team(0,{Quarter1:0})],[2,0],'')!;
  assert.deepEqual(tipoff.map(t=>t.quarters.Quarter1),[2,0],'a first basket before Header has a period goes to Q1');
+});
+
+test('the current period falls back to play-by-play while Header reports a break',()=>{
+ const brk=(period:string)=>({period}) as unknown as Header;
+ assert.equal(currentPeriod({header:brk('Q2'),playbyplay:{...pbp(),actualPeriod:3}}),'Q2','Header with a period wins');
+ assert.equal(currentPeriod({header:brk(''),playbyplay:{...pbp(),actualPeriod:3}}),'Q3');
+ assert.equal(currentPeriod({header:brk(''),playbyplay:{...pbp(),actualPeriod:5}}),'OT1');
+ assert.equal(currentPeriod({header:brk(''),playbyplay:{...pbp(),actualPeriod:0}}),undefined);
+ assert.equal(currentPeriod({}),undefined);
+ const team=(points:number,quarters:Record<string,number>)=>({name:'',players:[],totals:{points},quarters}) as unknown as TeamBox;
+ // The box score total already counts Q3's first basket, its period points not yet; Header still reports half-time.
+ const box=[team(40,{Quarter1:20,Quarter2:18}),team(38,{Quarter1:19,Quarter2:19})];
+ const data={header:brk(''),boxscore:box,playbyplay:{...pbp(),actualPeriod:3}};
+ const r=reconcileBox(box,currentScore(data),currentPeriod(data))!;
+ assert.deepEqual(r.map(t=>[t.quarters.Quarter2,t.quarters.Quarter3??0]),[[18,2],[19,0]],'the new basket goes to Q3 and Q2 keeps its final value');
 });
