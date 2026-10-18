@@ -7,6 +7,7 @@ import { ShootingPanel, type ShootingView } from "./ShootingPanel.tsx";
 import { Scoreboard } from "./Scoreboard.tsx";
 import { DetailsButton } from "./ui.tsx";
 import type { DetailView } from "../lib/detail.ts";
+import { playsBehind, shotsBehind } from "../lib/lag.ts";
 
 type Side = "home" | "away";
 type Open = (view: DetailView, from: string) => void;
@@ -23,13 +24,17 @@ function DashPanel({ name, className = "", children }: { name: string; className
   );
 }
 
-/** A team panel: its title and the team it belongs to, then its content. */
+/**
+ * A team panel: its title and the team it belongs to, then its content. `behind` names the feed that has not caught up
+ * with a fresher one yet; the panel then shows an "Updating" chip with that explanation.
+ */
 function TeamPanel({
   side,
   title,
   view,
   onOpen,
   code,
+  behind,
   className,
   children,
 }: {
@@ -38,6 +43,7 @@ function TeamPanel({
   view: DetailView;
   onOpen: Open;
   code?: string;
+  behind?: string;
   className: string;
   children: ReactNode;
 }) {
@@ -48,6 +54,15 @@ function TeamPanel({
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-bold tracking-tight">{title}</h3>
         <span className="flex items-center gap-2">
+          {behind && (
+            <span
+              className="rounded-field border border-base-300 px-2 py-0.5 text-[0.65rem] font-bold text-base-content/70"
+              title={behind}
+              data-testid="catching-up"
+            >
+              Updating
+            </span>
+          )}
           <DetailsButton view={view} from={name} onOpen={onOpen} team={code || (home ? "Home" : "Away")} />
           <span
             className={`rounded-field border px-2 py-0.5 text-[0.65rem] font-extrabold tracking-wide ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
@@ -79,15 +94,36 @@ function TeamColumn({
 }) {
   const header = game.data.header;
   const code = side === "home" ? header?.homeCode : header?.awayCode;
+  const i = side === "home" ? 0 : 1;
+  const playsLag = playsBehind(game.data, code ?? "", i) ? "Play-by-play has not caught up with the score yet" : undefined;
+  const shotsLag = shotsBehind(game.data, code ?? "", i)
+    ? "Shot data has not caught up with the box score yet"
+    : undefined;
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2 lg:h-full">
       <TeamPanel side={side} title="Key players" view="players" onOpen={onOpen} code={code} className="lg:flex-none">
         <KeyPlayers boxscore={game.data.boxscore} side={side} />
       </TeamPanel>
-      <TeamPanel side={side} title="Key plays" view="plays" onOpen={onOpen} code={code} className="lg:min-h-0 lg:flex-1">
+      <TeamPanel
+        side={side}
+        title="Key plays"
+        view="plays"
+        onOpen={onOpen}
+        code={code}
+        behind={playsLag}
+        className="lg:min-h-0 lg:flex-1"
+      >
         <KeyPlays plays={plays} code={code ?? ""} header={header} gameKey={game.key} />
       </TeamPanel>
-      <TeamPanel side={side} title="Shooting" view="shooting" onOpen={onOpen} code={code} className="lg:flex-none">
+      <TeamPanel
+        side={side}
+        title="Shooting"
+        view="shooting"
+        onOpen={onOpen}
+        code={code}
+        behind={shotsLag}
+        className="lg:flex-none"
+      >
         <ShootingPanel game={game} side={side} view={shooting} onView={onShooting} />
       </TeamPanel>
     </div>
