@@ -93,17 +93,23 @@ export function extendEvolution(e: Series | undefined, score: Score | undefined,
 export type Lead = { margin: number; minute: number; points: number };
 
 /**
- * Each team's biggest lead in a series (home first): the largest margin it led by, the first minute it reached it, and
- * its own points then; null when the team never led.
+ * Each team's biggest lead (home first), from every scored play: the largest margin it led by, the game minute of the
+ * first play that reached it, and the team's points to draw it at (the chart's value at that minute when the series has
+ * one, so the marker sits on the line); null when the team never led. Taken from plays, not the per-minute series: a
+ * lead within a minute is gone from the series once the other team scores in the same minute.
  */
-export function biggestLeads(e: Series | undefined): [Lead | null, Lead | null] {
+export function biggestLeads(plays: Play[] | undefined, e: Series | undefined): [Lead | null, Lead | null] {
   const leads: [Lead | null, Lead | null] = [null, null];
-  e?.minutes.forEach((minute, i) => {
-    const margin = (e.home[i] ?? 0) - (e.away[i] ?? 0);
+  for (const p of plays ?? []) {
+    const minute = playMinute(p);
+    if (!p.score || minute === undefined) continue;
+    const margin = p.score[0] - p.score[1];
     const side = margin > 0 ? 0 : 1;
-    const lead = Math.abs(margin);
-    if (lead > 0 && lead > (leads[side]?.margin ?? 0)) leads[side] = { margin: lead, minute, points: (side ? e.away : e.home)[i] ?? 0 };
-  });
+    if (margin === 0 || Math.abs(margin) <= (leads[side]?.margin ?? 0)) continue;
+    const i = e?.minutes.indexOf(minute) ?? -1;
+    const points = i >= 0 ? ((side ? e!.away : e!.home)[i] ?? p.score[side]) : p.score[side];
+    leads[side] = { margin: Math.abs(margin), minute, points };
+  }
   return leads;
 }
 

@@ -32,7 +32,7 @@ test("playback timeline: cacheable, gzip on request, ETag revalidation, 400 and 
     assert.equal(gz.status, 200);
     assert.match(String(gz.headers["content-type"]), /^application\/json/);
     assert.equal(gz.headers["content-encoding"], "gzip");
-    assert.equal(gz.headers["cache-control"], "public, max-age=3600");
+    assert.equal(gz.headers["cache-control"], "no-cache");
     assert.match(String(gz.headers.vary), /Accept-Encoding/);
     const plain = await raw(server, timeline);
     assert.equal(plain.status, 200);

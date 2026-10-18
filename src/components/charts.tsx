@@ -31,8 +31,8 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
   const scoring = lastScoringPlay(game.data.playbyplay?.plays);
   const series = extendEvolution(game.data.evolution, currentScore(game.data), scoring && playMinute(scoring));
   const e = useSeriesTween(series, game.key, animate);
-  // From the reported series, not the tween, so a marker does not move while the lines do.
-  const leads = biggestLeads(series);
+  // From the plays and the reported series, not the tween, so a marker does not move while the lines do.
+  const leads = biggestLeads(game.data.playbyplay?.plays, series);
   if (!e?.minutes.length) return <Empty text="Waiting for scoring progression." />;
   // Below `lg` the dashboard stacks and panels have no fixed height, so the chart keeps its usual shape there.
   const desktop = window.matchMedia("(min-width: 64rem)").matches;
@@ -55,7 +55,8 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
   const h = game.data.header;
   const codes = [h?.homeCode || "Home", h?.awayCode || "Away"] as const;
   // The current scores beside the line ends, pushed apart when they would overlap; the higher score (home on a tie) on top.
-  const ends = [e.home.at(-1) ?? 0, e.away.at(-1) ?? 0];
+  // Rounded: while a line animates its value passes through fractions, and the label counts up in whole points.
+  const ends = [Math.round(e.home.at(-1) ?? 0), Math.round(e.away.at(-1) ?? 0)];
   const endX = x(e.minutes.at(-1) ?? 0) + 8;
   let endY = ends.map(y);
   const gap = textPx + 2;

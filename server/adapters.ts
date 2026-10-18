@@ -38,6 +38,25 @@ function player(value: unknown): Player {
     ft: pair("FreeThrowsMade", "FreeThrowsAttempted"),
   };
 }
+
+const basketPoints: Record<string, number> = { "2FGM": 2, "3FGM": 3, FTM: 1 };
+
+/**
+ * The feed leaves the score empty on some baskets (four of RED's first in game 56, still empty at the final whistle).
+ * Such a basket gets the previous score plus its points for its team; a reported score always wins, so any later
+ * reported score corrects the count.
+ */
+function fillBasketScores(plays: Play[], codes: [string, string]) {
+  let running: [number, number] = [0, 0];
+  for (const p of plays) {
+    if (p.score) running = p.score;
+    else if (basketPoints[p.type] && p.team && codes.includes(p.team)) {
+      const side = codes.indexOf(p.team);
+      running = side ? [running[0], running[1] + basketPoints[p.type]] : [running[0] + basketPoints[p.type], running[1]];
+      p.score = running;
+    }
+  }
+}
 export function normalize<E extends Endpoint>(endpoint: E, value: unknown): EndpointData[E] {
   const d = object(value);
   let result: unknown;
@@ -128,6 +147,7 @@ export function normalize<E extends Endpoint>(endpoint: E, value: unknown): Endp
       }
       // Replace complete timelines, including upstream corrections/removals; never append blindly.
       const unique = [...new Map(plays.map((p) => [p.id, p])).values()].sort((a, b) => a.order - b.order);
+      fillBasketScores(unique, [text(d.CodeTeamA), text(d.CodeTeamB)]);
       result = { plays: unique, actualPeriod: num(d.ActualQuarter), ended: unique.some((p) => p.type === "EG") };
       break;
     }

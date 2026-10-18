@@ -57,11 +57,10 @@ export function KeyPlayers({ boxscore, side }: { boxscore: TeamBox[] | undefined
           <Cell key={key} label={label} leader={leaders[i]} />
         ))}
       </div>
-      {tied && (
-        <p className="mt-1 text-center text-[0.65rem] text-base-content/60" data-testid="tie-note">
-          +N: players tied for the lead
-        </p>
-      )}
+      {/* Its line is kept without a tie, so both teams' columns line up and nothing moves when a tie comes or goes. */}
+      <p className={`mt-1 text-center text-[0.65rem] text-base-content/60${tied ? "" : " invisible"}`} data-testid="tie-note" aria-hidden={!tied}>
+        +N: players tied for the lead
+      </p>
     </div>
   );
 }

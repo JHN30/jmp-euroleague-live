@@ -23,7 +23,8 @@ export function usePlayback(listing: GameListing | undefined) {
     if (!key) return;
     const [season, game] = key.split(":");
     const abort = new AbortController();
-    fetch(`/api/games/${season}/${game}/timeline`, { signal: abort.signal })
+    // Always revalidate (a 304 while unchanged): a copy stored under an older cache policy must not hide a rebuilt timeline.
+    fetch(`/api/games/${season}/${game}/timeline`, { signal: abort.signal, cache: "no-cache" })
       .then((r) => {
         if (r.status === 404) throw new PlaybackError("No playback is available for this game.");
         if (!r.ok) throw new PlaybackError(`Could not download the game timeline (HTTP ${r.status}).`);

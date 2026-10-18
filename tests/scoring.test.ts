@@ -105,10 +105,12 @@ test('the current period falls back to play-by-play while Header reports a break
  assert.deepEqual(r.map(t=>[t.quarters.Quarter2,t.quarters.Quarter3??0]),[[18,2],[19,0]],'the new basket goes to Q3 and Q2 keeps its final value');
 });
 
-test('each team’s biggest lead and the first minute it reached it',()=>{
- assert.deepEqual(biggestLeads({minutes:[0,1,2],home:[2,2,4],away:[2,2,4]}),[null,null],'never apart: no lead');
- assert.deepEqual(biggestLeads({minutes:[0,1,2],home:[2,5,7],away:[0,0,2]}),[{margin:5,minute:1,points:5},null],'home only; a later equal lead keeps the first minute');
- assert.deepEqual(biggestLeads({minutes:[0,3,7,9],home:[3,3,10,10],away:[0,8,8,14]}),[{margin:3,minute:0,points:3},{margin:5,minute:3,points:8}],'both teams, at their own minutes');
- assert.deepEqual(biggestLeads({minutes:[],home:[],away:[]}),[null,null]);
- assert.deepEqual(biggestLeads(undefined),[null,null]);
+test('each team’s biggest lead comes from every scored play, at the first play that reached it',()=>{
+ assert.deepEqual(biggestLeads([play('Q1','09:00',[2,2]),play('Q1','08:00',null)],undefined),[null,null],'never apart: no lead');
+ // Game 56: 9–0 and then 9–3 in the same minute; the per-minute series only keeps 9–3, the plays keep +9.
+ const g56=[play('Q1','08:50',[3,0]),play('Q1','07:34',[9,0]),play('Q1','07:16',[9,3])];
+ assert.deepEqual(biggestLeads(g56,{minutes:[1,2],home:[3,9],away:[0,3]}),[{margin:9,minute:2,points:9},null]);
+ assert.deepEqual(biggestLeads([play('Q1','09:00',[5,0]),play('Q1','08:00',[7,2])],undefined),[{margin:5,minute:0,points:5},null],'an equal later lead keeps the first');
+ assert.deepEqual(biggestLeads([play('Q1','09:00',[3,0]),play('Q2','05:00',[20,28])],{minutes:[0,14],home:[3,21],away:[0,30]}),[{margin:3,minute:0,points:3},{margin:8,minute:14,points:30}],'both teams; the marker sits on the line at that minute');
+ assert.deepEqual(biggestLeads(undefined,undefined),[null,null]);
 });

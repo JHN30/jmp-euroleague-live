@@ -72,7 +72,7 @@ export function gameStatus(phase: GameState["phase"], header: Header | undefined
   return { label: "Play on", tone: "live" };
 }
 
-export type MomentKind = "period" | "timeout" | "challenge" | "technical" | "foulout" | "score" | "lead";
+export type MomentKind = "period" | "timeout" | "challenge" | "technical" | "foulout" | "score" | "freethrow" | "lead";
 /** `score` is the game score at the moment: the play's own on a scoring play, else the latest scoring play's. */
 export type Moment = {
   id: string;
@@ -104,13 +104,18 @@ const kinds: Record<string, MomentKind> = {
 const personalFouls = new Set(["CM", "OF"]);
 const foulCount = (play: Play) => Number(play.description.match(/\((\d+)\)\s*$/)?.[1]);
 
-/** Key moments in play order. Recomputed from the whole list, so corrected or reordered plays stay consistent. */
-export function keyMoments(plays: Play[]): Moment[] {
+const freeThrows: Record<string, MomentKind> = { FTM: "freethrow", FTA: "freethrow" };
+
+/**
+ * Key moments in play order. Recomputed from the whole list, so corrected or reordered plays stay consistent. With
+ * `withFreeThrows` made and missed free throws are moments too (a team's Key plays panel); the game-wide lists leave them out.
+ */
+export function keyMoments(plays: Play[], withFreeThrows = false): Moment[] {
   const moments: Moment[] = [];
   let score: [number, number] | null = null; // latest scoring play's score
   let leader = 0; // sign of the last nonzero margin (home minus away)
   for (const play of plays) {
-    const kind = kinds[play.type];
+    const kind = kinds[play.type] ?? (withFreeThrows ? freeThrows[play.type] : undefined);
     if (kind) {
       const { title, detail } = describe(play);
       const stoppage = kind === "timeout" || kind === "challenge";
@@ -159,13 +164,14 @@ export const momentRow = (m: Moment): EventRowData => ({
   score: m.score,
 });
 
-/** A team's baskets, own timeouts, and technical-type fouls, newest first. Plays with another or no team never match. */
+/** A team's baskets, free throws (made and missed), own timeouts, and technical-type fouls, newest first. Plays with another or no team never match. */
 export function teamKeyPlays(plays: Play[], teamCode: string, limit: number): Moment[] {
   if (!teamCode) return [];
-  return keyMoments(plays)
+  return keyMoments(plays, true)
     .filter(
       (m) =>
-        m.play.team === teamCode && (m.kind === "score" || m.kind === "technical" || (m.kind === "timeout" && m.play.type === "TOUT")),
+        m.play.team === teamCode &&
+        (m.kind === "score" || m.kind === "freethrow" || m.kind === "technical" || (m.kind === "timeout" && m.play.type === "TOUT")),
     )
     .slice(-limit)
     .reverse();

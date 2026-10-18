@@ -39,6 +39,12 @@ test('an overtime closing EP and EG belong to the overtime they end, a BP to the
  g.apply({at,endpoint:'playbyplay',httpStatus:200,data:{Live:true,ActualQuarter:5,ExtraTime:[{NUMBEROFPLAY:700,MINUTE:45,PLAYTYPE:'2FGM',MARKERTIME:'00:01'},ot(701,'EP'),ot(702,'EG'),ot(703,'BP')]}});
  assert.deepEqual(g.state.data.playbyplay?.plays.map(p=>[p.type,p.period]),[['2FGM','OT1'],['EP','OT1'],['EG','OT1'],['BP','OT2']]);
 });
+test('a basket the feed left without a score gets the previous score plus its points; a reported score wins',()=>{
+ const play=(n:number,type:string,team:string,a:number|null=null,b:number|null=null)=>({NUMBEROFPLAY:n,MINUTE:1,PLAYTYPE:type,MARKERTIME:'09:00',CODETEAM:team,POINTS_A:a,POINTS_B:b});
+ const p=normalize('playbyplay',{Live:true,ActualQuarter:1,CodeTeamA:'RED       ',CodeTeamB:'PRS       ',FirstQuarter:[
+  play(1,'3FGM','RED'),play(2,'2FGM','RED'),play(3,'D','PRS'),play(4,'3FGM','PRS',5,3),play(5,'FTM','PRS'),play(6,'2FGM','RED',9,4),play(7,'2FGM','')]});
+ assert.deepEqual(p.plays.map(x=>x.score),[[3,0],[5,0],null,[5,3],[5,4],[9,4],null],'counted baskets; a non-basket and a basket without a team stay empty');
+});
 test('overtime and second overtime normalize across Header and timeline',()=>{
  const g=state();
  g.apply({at,endpoint:'header',httpStatus:200,data:{...header,Quarter:'OT',GameTime:'45:00'}});assert.equal(g.state.data.header?.period,'OT1');

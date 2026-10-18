@@ -20,9 +20,10 @@ export function gamesRouter(listings: () => GameListing[], finished: Map<string,
       res.status(404).json({ error: "No playback for this game" });
       return;
     }
-    // The timeline never changes while the server runs: browsers keep it for an hour, then revalidate by ETag (304).
+    // Browsers keep the timeline but revalidate it by ETag on every request (304 while unchanged). It is fixed while the
+    // server runs, but a restart with changed server code (an adapter fix) rebuilds it, and a stored copy must not hide that.
     const gzip = !!req.acceptsEncodings("gzip");
-    res.set({ "Cache-Control": "public, max-age=3600", Vary: "Accept-Encoding" }).type("application/json");
+    res.set({ "Cache-Control": "no-cache", Vary: "Accept-Encoding" }).type("application/json");
     if (gzip) res.set("Content-Encoding", "gzip");
     res.send(gzip ? entry.gzip : entry.body);
   });

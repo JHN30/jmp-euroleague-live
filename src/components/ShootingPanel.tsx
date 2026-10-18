@@ -49,32 +49,29 @@ export function ShootingPanel({
   const shots = h ? chartShots(mine, h) : [];
   const team = code || (side === "home" ? "Home" : "Away");
   const unlocated = missing ? `${missing} without a location not shown` : "";
-  const legend = view === "zones" ? "made/attempted · darker = higher FG%" : "made · missed";
+  // Before the first shot the court is drawn empty, so the dashboard keeps its in-game layout.
+  const waiting = !shots.length && !missing;
+  const key = view === "shots" && shots.length > 0;
+  const caption = waiting ? "Shots appear once they are recorded." : [key && "made · missed", unlocated].filter(Boolean).join(" · ");
 
-  if (!shots.length)
-    return (
-      <p className="grid flex-1 place-items-center py-4 text-center text-xs text-base-content/60" data-testid="shooting-panel" data-view="empty">
-        Shots appear once they are recorded.
-      </p>
-    );
   return (
     <div className="flex flex-col gap-2 pt-2 lg:min-h-0 lg:flex-1" data-testid="shooting-panel" data-view={view}>
       <div className="flex items-center justify-between gap-2">
         <span
           className="line-clamp-2 min-w-0 text-[0.7rem] leading-snug text-base-content/65"
-          title={[legend, unlocated].filter(Boolean).join(" · ")}
+          title={caption || undefined}
           data-testid="shooting-legend"
         >
-          {view === "zones" ? (
-            legend
-          ) : (
+          {key ? (
             <>
               <Marker made color={COLOR[side]} />
               made <Marker made={false} color={COLOR[side]} />
               missed
+              {unlocated && ` · ${unlocated}`}
             </>
+          ) : (
+            caption
           )}
-          {unlocated && ` · ${unlocated}`}
         </span>
         <div className="flex shrink-0 gap-1" role="group" aria-label={`${team} shooting view`}>
           {views.map(({ view: v, label }) => (
