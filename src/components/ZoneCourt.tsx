@@ -108,11 +108,11 @@ export function ZoneCourt({
   const deep = `${id}-deep`;
 
   return (
-    <figure className={"relative min-w-0"} data-testid="zone-court">
+    <figure className={`relative min-w-0${fillSpace ? " lg:h-full" : ""}`} data-testid="zone-court">
       {!fillSpace && <figcaption className="micro-label mb-2">{team}</figcaption>}
       <svg
         viewBox={`${COURT_VIEW.x} ${COURT_VIEW.y} ${COURT_VIEW.w} ${COURT_VIEW.h}`}
-        className="block w-full rounded-field bg-base-100"
+        className={`block w-full rounded-field bg-base-100${fillSpace ? " lg:h-full" : ""}`}
         role="img"
         aria-label={`${team} field goals by zone: ${total.made} of ${total.attempts} made`}
       >

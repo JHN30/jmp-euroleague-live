@@ -20,34 +20,48 @@ function StatValue({ value }: { value: number | null }) {
   }
   return (
     <b key={bumps} className={`text-lg font-black leading-tight tabular-nums${bumps ? " stat-bump" : ""}`}>
-      {value ?? "—"}
+      {value ?? <span title="No leader yet">—</span>}
     </b>
   );
 }
 
 function Cell({ label, leader }: { label: string; leader: Leader | null }) {
   const first = leader?.players[0];
-  const more = leader ? leader.players.length - 1 : 0;
+  const others = leader?.players.slice(1) ?? [];
   return (
     <div className="flex min-w-0 flex-col items-center text-center" data-testid="leader-row">
       <p className="micro-label">{label}</p>
       <StatValue value={leader?.value ?? null} />
       <p className="max-w-full truncate text-xs font-semibold" title={leader?.players.map((p) => playerName(p.name)).join(", ")}>
-        {first ? playerName(first.name) : "—"}
-        {more > 0 && <span className="ml-1 font-bold text-base-content/60">+{more}</span>}
+        {first ? playerName(first.name) : <span title="No leader yet">—</span>}
+        {others.length > 0 && (
+          <span className="ml-1 font-bold text-base-content/60" title={`Tied with ${others.map((p) => playerName(p.name)).join(", ")}`}>
+            +{others.length}
+            <span className="sr-only"> tied with {others.length} more</span>
+          </span>
+        )}
       </p>
     </div>
   );
 }
 
-/** One team's points, rebounds, and assists leaders side by side, from the box score. */
+/** One team's points, rebounds, and assists leaders side by side, from the box score; a note explains "+N" when tied. */
 export function KeyPlayers({ boxscore, side }: { boxscore: TeamBox[] | undefined; side: "home" | "away" }) {
   const performers = topPerformers(boxscore);
+  const leaders = shown.map(({ key }) => performers.find((p) => p.key === key)?.teams[side === "home" ? 0 : 1] ?? null);
+  const tied = leaders.some((l) => (l?.players.length ?? 0) > 1);
   return (
-    <div className="grid grid-cols-3 gap-1 pt-2" data-testid="key-players">
-      {shown.map(({ key, label }) => (
-        <Cell key={key} label={label} leader={performers.find((p) => p.key === key)?.teams[side === "home" ? 0 : 1] ?? null} />
-      ))}
+    <div className="pt-2" data-testid="key-players">
+      <div className="grid grid-cols-3 gap-1">
+        {shown.map(({ key, label }, i) => (
+          <Cell key={key} label={label} leader={leaders[i]} />
+        ))}
+      </div>
+      {tied && (
+        <p className="mt-1 text-center text-[0.65rem] text-base-content/60" data-testid="tie-note">
+          +N: players tied for the lead
+        </p>
+      )}
     </div>
   );
 }

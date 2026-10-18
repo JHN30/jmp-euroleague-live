@@ -51,9 +51,10 @@ function TeamPanel({
   const name = `${side}-${title.toLowerCase().replace(/\W+/g, "-")}`;
   return (
     <DashPanel name={name} className={className}>
-      <div className="flex items-center justify-between gap-3">
+      {/* While the Updating chip shows, a narrow panel moves the chips to a second line instead of overflowing. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="text-sm font-bold tracking-tight">{title}</h3>
-        <span className="flex items-center gap-2">
+        <span className="ml-auto flex items-center gap-2">
           {behind && (
             <span
               className="rounded-field border border-base-300 px-2 py-0.5 text-[0.65rem] font-bold text-base-content/70"
@@ -76,7 +77,10 @@ function TeamPanel({
   );
 }
 
-/** One team's column, from the layout sketch: key players, key plays, then shooting. */
+/**
+ * One team's column, from the layout sketch: key players, key plays, then shooting. On a desktop key plays keeps room
+ * for three whole rows (padding, title, and 3 × 48 px); the shooting court gives way first.
+ */
 function TeamColumn({
   side,
   game,
@@ -111,7 +115,7 @@ function TeamColumn({
         onOpen={onOpen}
         code={code}
         behind={playsLag}
-        className="lg:min-h-0 lg:flex-1"
+        className="lg:min-h-49 lg:flex-1"
       >
         <KeyPlays plays={plays} code={code ?? ""} header={header} gameKey={game.key} />
       </TeamPanel>
@@ -122,7 +126,7 @@ function TeamColumn({
         onOpen={onOpen}
         code={code}
         behind={shotsLag}
-        className="lg:flex-none"
+        className="lg:flex-initial"
       >
         <ShootingPanel game={game} side={side} view={shooting} onView={onShooting} />
       </TeamPanel>

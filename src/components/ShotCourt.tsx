@@ -61,11 +61,11 @@ export function ShotCourt({
     gameKey,
   );
   return (
-    <figure className={"relative min-w-0"} data-testid="shot-court">
+    <figure className={`relative min-w-0${fill ? " lg:h-full" : ""}`} data-testid="shot-court">
       {!fill && <figcaption className="micro-label mb-2">{team}</figcaption>}
       <svg
         viewBox={`${COURT_VIEW.x} ${COURT_VIEW.y} ${COURT_VIEW.w} ${COURT_VIEW.h}`}
-        className="block w-full rounded-field bg-base-100"
+        className={`block w-full rounded-field bg-base-100${fill ? " lg:h-full" : ""}`}
         role="img"
         aria-label={`${team} shot chart: ${made} of ${shots.length} made`}
       >

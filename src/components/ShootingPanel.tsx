@@ -10,6 +10,20 @@ const views: { view: View; label: string }[] = [
   { view: "zones", label: "Zones" },
   { view: "shots", label: "Shots" },
 ];
+const COLOR = { home: "var(--color-primary)", away: "var(--color-secondary)" } as const;
+
+/** The shot chart's markers, drawn as on the court: a dot for a make, a cross for a miss. */
+function Marker({ made, color }: { made: boolean; color: string }) {
+  return (
+    <svg viewBox="0 0 12 12" className="mr-1 inline-block size-2.5 align-[-0.1em]" aria-hidden="true">
+      {made ? (
+        <circle cx="6" cy="6" r="4.5" fill={color} />
+      ) : (
+        <path d="M 2,2 L 10,10 M 2,10 L 10,2" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
 
 /**
  * One team's field goals as a zone heat map, or as a shot chart. A click on the court or the buttons asks the dashboard
@@ -34,6 +48,8 @@ export function ShootingPanel({
   const missing = countWithoutLocation(mine);
   const shots = h ? chartShots(mine, h) : [];
   const team = code || (side === "home" ? "Home" : "Away");
+  const unlocated = missing ? `${missing} without a location not shown` : "";
+  const legend = view === "zones" ? "made/attempted · darker = higher FG%" : "made · missed";
 
   if (!shots.length)
     return (
@@ -42,10 +58,23 @@ export function ShootingPanel({
       </p>
     );
   return (
-    <div className="flex flex-col gap-2 pt-2" data-testid="shooting-panel" data-view={view}>
+    <div className="flex flex-col gap-2 pt-2 lg:min-h-0 lg:flex-1" data-testid="shooting-panel" data-view={view}>
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[0.7rem] text-base-content/65">
-          {missing ? `${missing} without a location not shown` : view === "zones" ? "Field goals by zone" : "Field goals by position"}
+        <span
+          className="line-clamp-2 min-w-0 text-[0.7rem] leading-snug text-base-content/65"
+          title={[legend, unlocated].filter(Boolean).join(" · ")}
+          data-testid="shooting-legend"
+        >
+          {view === "zones" ? (
+            legend
+          ) : (
+            <>
+              <Marker made color={COLOR[side]} />
+              made <Marker made={false} color={COLOR[side]} />
+              missed
+            </>
+          )}
+          {unlocated && ` · ${unlocated}`}
         </span>
         <div className="flex shrink-0 gap-1" role="group" aria-label={`${team} shooting view`}>
           {views.map(({ view: v, label }) => (
@@ -61,9 +90,10 @@ export function ShootingPanel({
           ))}
         </div>
       </div>
-      {/* The buttons are the keyboard route; a click anywhere on the court is the mouse shortcut. The court is as tall as its width allows. */}
+      {/* The buttons are the keyboard route; a click anywhere on the court is the mouse shortcut. The court is as tall as its width
+          allows; on a desktop it shrinks, keeping its shape, when the column is too short for it. */}
       <div
-        className="cursor-pointer"
+        className="cursor-pointer lg:min-h-0 lg:flex-1"
         onClick={() => set(view === "zones" ? "shots" : "zones")}
         data-testid="shooting-court"
       >

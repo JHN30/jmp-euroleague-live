@@ -31,6 +31,15 @@ export function Dot({ tone }: { tone: "live" | "idle" | "warn" }) {
   return <i className={`inline-block size-1.5 shrink-0 rounded-full ${color}`} aria-hidden="true" />;
 }
 
+/** What each detail view shows, as its button says it on the dashboard. */
+const buttonLabels: Record<DetailView, string> = {
+  "game-summary": "Summary",
+  "score-evolution": "Full chart",
+  players: "All leaders",
+  plays: "Moments",
+  shooting: "Charts",
+};
+
 /** The small button on a dashboard panel that opens its detail view. `from` names the panel, so focus can return to it. */
 export function DetailsButton({
   view,
@@ -53,7 +62,7 @@ export function DetailsButton({
       data-detail={view}
       data-from={from}
     >
-      Details ›
+      {buttonLabels[view]} ›
     </button>
   );
 }
