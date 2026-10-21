@@ -12,10 +12,10 @@ import { PlayByPlayTab } from "./components/PlayByPlayTab.tsx";
 import { ReplayLab } from "./components/ReplayLab.tsx";
 import { Scoreboard } from "./components/Scoreboard.tsx";
 import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
+import { GameStrip } from "./components/GameStrip.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
 import type { DetailView } from "./lib/detail.ts";
-import { startText } from "./lib/format.ts";
-import { alertClass, focusRing, selectClass } from "./lib/styles.ts";
+import { alertClass, focusRing } from "./lib/styles.ts";
 
 const STALE_MS = 90_000;
 // A finished game's timeline carries game data only, so playback has no Source health.
@@ -88,20 +88,7 @@ export function App() {
             )}
           </div>
         )}
-        {games.length > 1 && (
-          <label className="flex items-center gap-3">
-            <span className="micro-label">Game</span>
-            <select className={selectClass} value={key} onChange={(e) => setKey(e.target.value)}>
-              {games.map((g) => (
-                <option value={g.key} key={g.key}>
-                  {g.key}
-                  {g.header ? ` · ${g.header.homeCode}–${g.header.awayCode}` : ""}
-                  {g.schedule && (g.phase === "waiting" || g.phase === "pregame") ? ` · starts ${startText(g.schedule)}` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        {games.length > 1 && <GameStrip games={games} selected={key} onSelect={setKey} />}
         {!game ? (
           !(playback.active && playback.error) && (
             <section className="panel p-8 text-center text-sm text-base-content/60">

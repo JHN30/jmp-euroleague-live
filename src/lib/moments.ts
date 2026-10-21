@@ -25,6 +25,12 @@ function breakPeriod(header: Header | undefined) {
   return undefined;
 }
 
+/** "Halftime" or "End of Q3" while Header reports a period break, else undefined. */
+export function breakLabel(header: Header | undefined) {
+  const ended = breakPeriod(header);
+  return ended ? periodEnd(ended) : undefined;
+}
+
 /**
  * The period the scoreboard's clock line shows: Header's; during a break (Header reports none) the later of the period
  * Header reports ended and the latest real play's period, since Play-by-Play may already be in the next period.

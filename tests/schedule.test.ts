@@ -18,6 +18,23 @@ test("a valid schedule maps game codes to UTC start times and asks the v2 games 
   assert.ok(result.bytes > 0);
 });
 
+test("team codes come from local.club.code and road.club.code, and only when both are present", async () => {
+  const result = await fetchSchedule(
+    "E2026",
+    json({
+      data: [
+        { gameCode: 62, utcDate: "2026-10-22T18:05:00Z", local: { club: { code: "TEL " } }, road: { club: { code: "MAD" } } },
+        { gameCode: 63, utcDate: "2026-10-22T18:30:00Z", local: { club: { code: "MIL" } } },
+        { gameCode: 64, utcDate: "2026-10-22T17:30:00Z" },
+        { gameCode: 65, local: { club: { code: "MUN" } }, road: { club: { code: "DUB" } } },
+      ],
+    }),
+  );
+  assert.ok(result.ok);
+  assert.deepEqual([...result.starts.keys()], [62, 63, 64], "a missing code keeps the start; a missing start skips the game");
+  assert.deepEqual([...result.teams], [[62, ["TEL", "MAD"]]]);
+});
+
 test("entries without an integer game code or a parsable start are skipped", async () => {
   const result = await fetchSchedule(
     "E2026",

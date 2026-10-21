@@ -11,6 +11,8 @@ const scheduleBody = (starts: Record<number, number>) =>
     data: Object.entries(starts).map(([gameCode, start]) => ({
       gameCode: Number(gameCode),
       utcDate: new Date(start).toISOString(),
+      local: { club: { code: "HOM" } },
+      road: { club: { code: "AWY" } },
     })),
   });
 
@@ -52,6 +54,8 @@ test("a game that starts in 20 minutes makes no requests, shows its start, and h
     assert.deepEqual(state.schedule, {
       start: new Date(start).toISOString(),
       opensAt: new Date(start - OPEN_BEFORE_MS).toISOString(),
+      home: "HOM",
+      away: "AWY",
     });
     assert.ok(Object.values(state.sources).every((s) => s.nextCheckAt === state.schedule!.opensAt));
     assert.match(h.text(), /schedule E2026 HTTP 200 \d+ms 1 games/);

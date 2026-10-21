@@ -30,7 +30,8 @@ export class GameStore {
  }
  /** Records a scheduled start; the revision moves only when it changed, so viewers get exactly one update. */
  setSchedule(schedule:GameSchedule){
-  if(this.state.schedule?.start===schedule.start&&this.state.schedule.opensAt===schedule.opensAt)return;
+  const s=this.state.schedule;
+  if(s?.start===schedule.start&&s.opensAt===schedule.opensAt&&s.home===schedule.home&&s.away===schedule.away)return;
   this.state.schedule=schedule;this.state.revision++;
  }
  derivePhase(){

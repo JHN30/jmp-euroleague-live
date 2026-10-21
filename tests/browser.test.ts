@@ -262,9 +262,12 @@ test('playback offers every recorded game, and choosing one opens it paused at i
   const header=store.state.data.header!;
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
-  const options=await browser.evaluate<string[]>(`[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='E2026:48')).options.length&&[...[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='E2026:48')).options].map(o=>o.value)`);
-  assert.deepEqual(options,['E2026:48',...extra.map(r=>`${r.season}:${r.game}`)]);
-  await browser.evaluate(`(()=>{const s=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.value==='E2026:48'));Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,${JSON.stringify(`${other.season}:${other.game}`)});s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  // The games strip lists every recorded game as a finished tile, game 48 first and selected.
+  const tiles=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=game-tile]')].map(b=>b.dataset.key+'|'+b.textContent+'|'+(b.getAttribute('aria-current')??''))`);
+  assert.deepEqual(tiles.map(t=>t.split('|')[0]),['E2026:48',...extra.map(r=>`${r.season}:${r.game}`)]);
+  assert.ok(tiles.every(t=>t.split('|')[1].endsWith('Final')&&!t.includes('LIVE')),'finished tiles, no LIVE in playback');
+  assert.equal(tiles[0].split('|')[2],'true');
+  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="${other.season}:${other.game}"]').click(),true`);
   const lab=`[...document.querySelectorAll('section')].find(x=>x.textContent.includes('Replay lab'))?.textContent??''`;
   const text=await waitFor<string>(browser,lab,v=>v.includes(header.home),20000,`${other.game}'s Replay lab`);
   assert.ok(text.includes(header.away)&&text.includes(header.date));

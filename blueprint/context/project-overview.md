@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 37c0be94e40664db6f8ee926d697be453337775d43c0d4a06e24519dad0e1492 -->
+<!-- blueprint:source-hash de804b5065f330e343000efd4b7b1f438685c4a1d06d9d08ae817e3083019fe4 -->
 
 > A standalone, local live game centre that polls the official EuroLeague live feed from one server and pushes complete game state to a React page, used to prove and polish the approach before it moves into the main JMP EuroLeague project.
 
@@ -63,6 +63,7 @@ Shipped (items 1 to 9 adopted from the existing code; the list below follows bui
 Next, in build-plan order:
 
 19. **Faster concurrent polling** - concurrent requests toward a 5 s interval across 6 to 10 games without being blocked.
+26. **Live games strip** - game tiles replace the game dropdown: team codes, score or start time, period and clock, a LIVE indicator while in play, Final when done; live first, then upcoming by start time, then finished; click to switch; also in playback.
 
 > Delivery split: live games use Socket.IO push (22); finished games use a cached download played in the browser (21). The server-side replay stays as a test tool for the live path.
 
@@ -147,7 +148,7 @@ Not applicable; neither the demo nor the production project makes money at prese
 
 Visual first: charts and graphics wherever they read better than numbers, for both quick checks and advanced stats. Dark, broadcast-style ("The game, as it happens") with orange/blue team accents. Clock and scores shown exactly as reported, never simulated. Source conditions shown honestly. Users must never miss events when several arrive at once.
 
-Single page at `/` (game selector when several games are configured or recorded):
+Single page at `/` (game selector when several games are configured or recorded; a games strip once 26 lands):
 
 - Scoreboard - teams, score, period/clock, phase, last valid response
 - Replay lab - replay and playback modes (per-game title and tip-off shortcut)

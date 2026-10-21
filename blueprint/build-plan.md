@@ -40,3 +40,4 @@ Items 1 to 9 shipped before this project adopted the Blueprint workflow.
   - [x] 24d. **Animated score evolution** - the score evolution chart animates as new points arrive
   - [x] 24e. **Detail pages** - each dashboard panel opens a full detail view; the current Overview content moves there
 - [x] 25. **Recorded games 55–60 in playback** - a script that turns a live recording folder into a playback recording in data/, and playback mode serving every game found there, each with its own opening moment, selectable in the page
+- [x] 26. **Live games strip** - replace the game dropdown with a strip of game tiles: team codes, score or start time, period and clock, a LIVE indicator while a game is in play, and Final when done; live games first, then upcoming by start time, then finished; click a tile to switch games; also used in playback

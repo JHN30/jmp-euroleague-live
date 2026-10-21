@@ -170,11 +170,13 @@ export class Poller {
         if (!store.state.schedule) this.log(`${timestamp()} ${store.state.key} not in schedule: polling now`);
         continue;
       }
+      const [home, away] = result.teams.get(Number(store.state.game)) ?? [];
       const schedule = {
         start: new Date(start).toISOString(),
         opensAt: new Date(start - OPEN_BEFORE_MS).toISOString(),
+        ...(home && away ? { home, away } : {}),
       };
-      if (store.state.schedule?.start === schedule.start) continue;
+      if (store.state.schedule?.start === schedule.start && store.state.schedule.home === schedule.home) continue;
       store.setSchedule(schedule);
       // Until it opens, the next request for every endpoint is the opening.
       for (const source of Object.values(store.state.sources)) source.nextCheckAt = schedule.opensAt;
