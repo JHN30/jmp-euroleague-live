@@ -187,10 +187,13 @@ export function Scoreboard({
           <div
             className={`text-xs font-bold text-primary sm:text-sm ${fill ? "mt-7 flex flex-wrap items-center justify-center gap-x-2 gap-y-1" : "mt-3"}`}
           >
-            <span>
-              {game.phase === "final" ? "FINAL" : displayPeriod(h, plays) || phaseLabel}
-              {h?.clock && game.phase !== "final" ? ` · ${h.clock}` : ""}
-            </span>
+            {/* At the final whistle the status chip alone says Final. */}
+            {game.phase !== "final" && (
+              <span>
+                {displayPeriod(h, plays) || phaseLabel}
+                {h?.clock ? ` · ${h.clock}` : ""}
+              </span>
+            )}
             {fill && statusChip}
           </div>
           {start && (

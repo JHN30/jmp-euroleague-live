@@ -136,7 +136,9 @@ test('a finished game downloads once and plays in the browser without a socket',
   await browser.evaluate(button('Pause'));
   await waitFor<number>(browser,fresh,n=>n===0,15000,'highlights to clear');
   await browser.evaluate(button('Final state'));
-  await waitFor<string>(browser,text('[data-testid=score]'),v=>/^100:82FINAL/.test(v),10000,'final score');
+  await waitFor<string>(browser,text('[data-testid=score]'),v=>/^100:82Final/.test(v),10000,'final score');
+  // One Final under the score: the status chip, no FINAL clock text beside it.
+  assert.doesNotMatch(await browser.evaluate<string>(text('[data-testid=score]')),/FINAL/);
   // Seeking to the end is a jump of hundreds of plays: shown at once, nothing queued or highlighted.
   assert.equal(await browser.evaluate<number>(fresh),0);
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=pbp-pending]')`),false);
