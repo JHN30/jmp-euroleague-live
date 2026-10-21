@@ -173,7 +173,7 @@ Local only. Started from a terminal before games:
 
 - Dev: `npm run dev -- --live --season E2026 --games <codes> --interval <s>`
 - Compiled: `npm run build`, then `npm start -- --live ...`
-- Port 3000 by default (`--port`); writes `logs/` and `recordings/` (`--no-log`, `--no-record`, `--record-dir`)
+- Port 3001 by default (`--port`); writes `logs/` and `recordings/` (`--no-log`, `--no-record`, `--record-dir`)
 - No env vars, database, workers, or health path.
 
 Production deployment belongs to the main JMP EuroLeague project, not this repository.

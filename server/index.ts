@@ -46,7 +46,7 @@ const season = arg("--season", "E2026"),
   games = arg("--games", "48").split(",");
 const intervalSeconds = Number(arg("--interval", "30")),
   interval = intervalSeconds * 1000,
-  port = Number(arg("--port", "3000")),
+  port = Number(arg("--port", "3001")),
   resourceSeconds = Number(arg("--resource-interval", "60"));
 if (!/^E\d{4}$/.test(season) || !games.length || games.length > 12 || games.some((g) => !/^\d{1,4}$/.test(g)))
   throw Error("Use --season E2026 --games 49,50 (up to 12 games)");
