@@ -8,6 +8,10 @@ import { Scoreboard } from "./Scoreboard.tsx";
 import { DetailsButton } from "./ui.tsx";
 import type { DetailView } from "../lib/detail.ts";
 import { playsBehind, shotsBehind } from "../lib/lag.ts";
+import { snapDelta } from "../lib/snap.ts";
+
+// How long the dashboard takes to glide back into place.
+const GLIDE_MS = 250;
 
 type Side = "home" | "away";
 type Open = (view: DetailView, from: string) => void;
@@ -136,7 +140,8 @@ function TeamColumn({
 
 /**
  * The default view. On desktop the grid is exactly one screen tall and scrolls itself to the top of the window when it
- * opens, so only the panels show; the page header, playback controls, and tabs are a scroll up.
+ * opens, so only the panels show; the page header, playback controls, and tabs are a scroll up. A scroll that stops
+ * with the grid nearly in place settles it back.
  */
 export function DashboardTab({
   game,
@@ -166,6 +171,53 @@ export function DashboardTab({
       grid.current
         ?.querySelector<HTMLElement>(`[data-testid=detail-open][data-from="${CSS.escape(restoreFocus)}"]`)
         ?.focus({ preventScroll: true });
+  }, []);
+  // On a desktop, a scroll that stops with at least 90% of the dashboard in view settles it back into place with a short
+  // glide. Chrome cancels a smooth scrollBy that starts as a wheel scroll ends, so the glide is drawn here in instant
+  // steps; its own scroll ends are ignored, and a wheel, touch, or key during it hands control back to the viewer.
+  // Browsers without scrollend use a 150 ms scroll pause instead.
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 64rem)"),
+      reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0,
+      pause = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    };
+    const glide = (delta: number) => {
+      const from = window.scrollY,
+        started = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - started) / GLIDE_MS);
+        window.scrollTo({ top: from + delta * (1 - (1 - t) ** 3), behavior: "instant" });
+        frame = t < 1 ? requestAnimationFrame(step) : 0;
+      };
+      frame = requestAnimationFrame(step);
+    };
+    const settle = () => {
+      if (frame) return;
+      const box = grid.current?.getBoundingClientRect();
+      const delta = box && desktop.matches ? snapDelta(box.top, box.height, window.innerHeight) : null;
+      if (delta === null) return;
+      if (reduced.matches) window.scrollBy({ top: delta, behavior: "instant" });
+      else glide(delta);
+    };
+    const onScroll = () => {
+      clearTimeout(pause);
+      pause = window.setTimeout(settle, 150);
+    };
+    // The handler property is null where scrollend is supported and undefined where it is not.
+    const ending = window.onscrollend !== undefined ? (["scrollend", settle] as const) : (["scroll", onScroll] as const);
+    const interrupts = ["wheel", "touchstart", "keydown"] as const;
+    window.addEventListener(ending[0], ending[1], { passive: true });
+    for (const name of interrupts) window.addEventListener(name, stop, { passive: true });
+    return () => {
+      stop();
+      clearTimeout(pause);
+      window.removeEventListener(ending[0], ending[1]);
+      for (const name of interrupts) window.removeEventListener(name, stop);
+    };
   }, []);
   return (
     <div

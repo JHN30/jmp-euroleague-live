@@ -312,3 +312,25 @@ test('detail views have addresses: a link opens the view, Back leaves it, an unk
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
+test('on a desktop a stopped scroll with the dashboard nearly in place settles it back; scrolling away is left alone',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ const top=`Math.round(document.querySelector('[data-testid=dashboard]').getBoundingClientRect().top)`;
+ const wheel=(deltaY:number)=>browser.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:720,y:450,deltaX:0,deltaY});
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<number>(browser,`document.querySelector('[data-testid=dashboard]')?${top}:-1`,v=>v===12,30000,'the dashboard at rest');
+  // A wheel nudge of 8% either way settles back to rest.
+  await wheel(72);
+  await waitFor<number>(browser,top,v=>v===12,5000,'the dashboard back after a nudge down');
+  await wheel(-72);
+  await waitFor<number>(browser,top,v=>v===12,5000,'the dashboard back after a nudge up');
+  // Scrolled well up to the games strip: it stays there.
+  await wheel(-500);
+  await waitFor<number>(browser,top,v=>v>300,5000,'scrolled up');
+  await new Promise(r=>setTimeout(r,800));
+  assert.ok(await browser.evaluate<number>(top)>300,'not pulled back from the strip');
+  assert.deepEqual(browser.state.exceptions,[]);
+ }finally{await browser.close();await server.stop();}
+});
