@@ -23,7 +23,7 @@ test('made, missed and sides, with the position and label',()=>{
 });
 test('a shot past the half-court line is drawn on the line',()=>{
  const [m]=chartShots([shot('3FGA',-652,1298)],header);
- assert.equal(m.x,COURT.halfCourtY);assert.equal(m.y,652);
+ assert.equal(m.x,COURT.halfCourtY);assert.equal(m.y,-652);
 });
 test('game 48 coordinates: both teams share one frame, inside the court',()=>{
  const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));

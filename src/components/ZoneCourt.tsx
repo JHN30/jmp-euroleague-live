@@ -27,15 +27,15 @@ const CMAX = CORNER_THREE_MAX_Y;
 const anchors: Record<ShotZone, [number, number]> = {
   "Restricted area": [0, 55],
   "In the paint": [0, 300],
-  "Left corner mid-range": [-450, 150],
-  "Right corner mid-range": [450, 150],
-  "Left wing mid-range": [-285, 385],
-  "Right wing mid-range": [285, 385],
+  "Right corner mid-range": [-450, 150],
+  "Left corner mid-range": [450, 150],
+  "Right wing mid-range": [-285, 385],
+  "Left wing mid-range": [285, 385],
   "Central mid-range": [0, 560],
-  "Left corner 3": [-615, 60],
-  "Right corner 3": [615, 60],
-  "Left wing 3": [-460, 630],
-  "Right wing 3": [460, 630],
+  "Right corner 3": [-615, 60],
+  "Left corner 3": [615, 60],
+  "Right wing 3": [-460, 630],
+  "Left wing 3": [460, 630],
   "Top of the key 3": [0, 790],
   "Deep 3": [0, 1060],
   Backcourt: [0, (STRIP_FROM + STRIP_TO) / 2],
@@ -141,7 +141,7 @@ export function ZoneCourt({
                 <polygon
                   key={s}
                   points={points([0, 0], [s * BIG, 0], ray(WING_ANGLE, s))}
-                  style={{ fill: fill(s < 0 ? "Left wing 3" : "Right wing 3") }}
+                  style={{ fill: fill(s < 0 ? "Right wing 3" : "Left wing 3") }}
                 />
               ))}
               {([-1, 1] as const).map((s) => (
@@ -151,7 +151,7 @@ export function ZoneCourt({
                   y={BASE}
                   width={W}
                   height={CMAX - BASE}
-                  style={{ fill: fill(s < 0 ? "Left corner 3" : "Right corner 3") }}
+                  style={{ fill: fill(s < 0 ? "Right corner 3" : "Left corner 3") }}
                 />
               ))}
             </g>
@@ -164,14 +164,14 @@ export function ZoneCourt({
               <polygon
                 key={s}
                 points={points([0, 0], ray(CORNER_ANGLE, s), ray(WING_ANGLE, s))}
-                style={{ fill: fill(s < 0 ? "Left wing mid-range" : "Right wing mid-range") }}
+                style={{ fill: fill(s < 0 ? "Right wing mid-range" : "Left wing mid-range") }}
               />
             ))}
             {([-1, 1] as const).map((s) => (
               <polygon
                 key={s}
                 points={points([0, -BIG], [s * BIG, -BIG], ray(CORNER_ANGLE, s), [0, 0])}
-                style={{ fill: fill(s < 0 ? "Left corner mid-range" : "Right corner mid-range") }}
+                style={{ fill: fill(s < 0 ? "Right corner mid-range" : "Left corner mid-range") }}
               />
             ))}
             <rect

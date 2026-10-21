@@ -34,7 +34,8 @@ export const isFieldGoal = (shot: Action) => /^[23]FG[MA]$/.test(shot.action);
 
 export function classifyShotZone(coordX: number, coordY: number, isThree: boolean): ShotZone {
   if (coordY > COURT.halfCourtY) return "Backcourt";
-  const side = coordX < 0 ? "Left" : "Right";
+  // Negative COORD_X is the shooter's right (see `toScreen`).
+  const side = coordX < 0 ? "Right" : "Left";
   const distance = Math.hypot(coordX, coordY);
   const angle = (Math.atan2(Math.max(coordY, 0), Math.abs(coordX)) * 180) / Math.PI;
 
