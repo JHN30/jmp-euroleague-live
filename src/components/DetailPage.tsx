@@ -16,16 +16,23 @@ import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
 function GameSummary({ game }: { game: GameState }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
+    <div className="grid gap-2 lg:grid-cols-2">
       <Panel>
         <PanelTitle title="Quarter by quarter" note="Current period follows the latest reported score" />
         <QuarterTable box={reconcileBox(game.data.boxscore, currentScore(game.data), currentPeriod(game.data))} />
       </Panel>
-      <Panel>
-        <PanelTitle title="Team comparison" note="Independent feeds can update at different times" />
-        <Compare rows={[...(game.data.comparison ?? []), ...(game.data.shootinggraphic ?? [])]} />
-      </Panel>
+      <TeamComparison game={game} />
     </div>
+  );
+}
+
+/** Team statistics side by side from the Comparison and Shooting graphic feeds; also the Team comparison tab. */
+export function TeamComparison({ game }: { game: GameState }) {
+  return (
+    <Panel>
+      <PanelTitle title="Team comparison" note="Independent feeds can update at different times" />
+      <Compare rows={[...(game.data.comparison ?? []), ...(game.data.shootinggraphic ?? [])]} />
+    </Panel>
   );
 }
 
@@ -58,7 +65,7 @@ function Plays({ game, revealed }: { game: GameState; revealed: RevealedPlays })
     game.key,
   );
   return (
-    <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
+    <div className="grid gap-2 lg:grid-cols-2">
       <Panel>
         <PanelTitle title="Key moments" note="Baskets, period ends, timeouts, fouling out, lead changes" />
         <div data-testid="key-moments">
@@ -87,9 +94,10 @@ function Plays({ game, revealed }: { game: GameState; revealed: RevealedPlays })
   );
 }
 
-function Shooting({ game }: { game: GameState }) {
+/** Zone heat maps and the shot chart; also the Shooting tab. */
+export function Shooting({ game }: { game: GameState }) {
   return (
-    <div className="flex flex-col gap-4 lg:gap-5">
+    <div className="flex flex-col gap-2">
       <ShotZones game={game} />
       <ShotChart game={game} />
     </div>
@@ -118,7 +126,7 @@ export function DetailPage({
     heading.current?.focus({ preventScroll: true });
   }, [view]);
   return (
-    <div ref={page} className="flex scroll-mt-16 flex-col gap-4 lg:gap-5" data-testid="detail-page" data-detail={view}>
+    <div ref={page} className="flex scroll-mt-16 flex-col gap-2" data-testid="detail-page" data-detail={view}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           type="button"

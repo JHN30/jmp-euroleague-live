@@ -20,7 +20,7 @@ function Age({ time, now }: { time: string; now: number }) {
 export function SourceHealthTab({ game, reference, now }: { game: GameState; reference: number; now: number }) {
   const headings = ["Endpoint", "Status", "HTTP", "Last checked", "Last valid", "Data changed", "Next check", "Details"];
   return (
-    <div className="grid gap-4 lg:gap-5">
+    <div className="grid gap-2">
       <Panel>
         <PanelTitle
           title="Live source health"

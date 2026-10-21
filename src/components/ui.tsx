@@ -3,7 +3,7 @@ import { detailViews, type DetailView } from "../lib/detail.ts";
 import { focusRing } from "../lib/styles.ts";
 
 export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`panel min-w-0 p-4 sm:p-5 ${className}`}>{children}</section>;
+  return <section className={`panel min-w-0 p-3 ${className}`}>{children}</section>;
 }
 
 export function PanelTitle({ title, note, children }: { title: ReactNode; note?: string; children?: ReactNode }) {

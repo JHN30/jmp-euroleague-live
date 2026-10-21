@@ -97,7 +97,7 @@ test('a finished game downloads once and plays in the browser without a socket',
   const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
   assert.match(await browser.evaluate<string>(text('[data-testid=footer]')),/E2026 \/ 48/);
   assert.equal(await browser.evaluate<string>(text('[data-testid=connection]')),'Playback · downloaded');
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Dashboard','Box score','Play-by-play']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Dashboard','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play']);
   // Dashboard: the score header, then six team panels and the score evolution panel.
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=dashboard] [data-testid=dashboard-header] [data-testid=score]')`),true);
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-panel]')].map(p=>p.dataset.panel).sort()`),
@@ -223,6 +223,16 @@ test('a finished game downloads once and plays in the browser without a socket',
   await browser.evaluate(checkbox('Key moments only')+'.click(),true');
   await waitFor<string[]>(browser,rowTitles,v=>v.includes('Substitution'),5000,'all events again');
   assert.deepEqual(titles.filter(t=>t==='In'||t==='Out'),[]);
+  // The new tabs: two placeholders, then the real team comparison and shooting views.
+  const tabView=`document.querySelector('#game-view')?.textContent??''`;
+  await tab(browser,'Game flow');
+  await waitFor<string>(browser,tabView,v=>v.includes('Coming soon: scoring runs'),5000,'the Game flow placeholder');
+  await tab(browser,'Rotations');
+  await waitFor<string>(browser,tabView,v=>v.includes('Coming soon: who is on the court'),5000,'the Rotations placeholder');
+  await tab(browser,'Team comparison');
+  await waitFor<string>(browser,tabView,v=>v.includes('Team comparison')&&!v.includes('Comparison data will appear'),5000,'the team comparison');
+  await tab(browser,'Shooting');
+  await waitFor<boolean>(browser,`!!document.querySelector('#game-view [data-testid=zone-courts]')&&!!document.querySelector('#game-view [data-testid=shot-chart]')`,v=>v,5000,'the shooting views');
   const requests=await browser.evaluate<string[]>(`performance.getEntriesByType('resource').map(e=>e.name)`);
   assert.equal(requests.filter(r=>r.includes('/timeline')).length,1,'timeline downloaded once');
   assert.deepEqual(requests.filter(r=>r.includes('/socket.io')),[]);

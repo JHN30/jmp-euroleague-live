@@ -1,6 +1,15 @@
 import type { ReactNode } from "react";
 
-const tabNames = ["Dashboard", "Box score", "Play-by-play", "Source health"] as const;
+const tabNames = [
+  "Dashboard",
+  "Box score",
+  "Game flow",
+  "Rotations",
+  "Team comparison",
+  "Shooting",
+  "Play-by-play",
+  "Source health",
+] as const;
 export type TabName = (typeof tabNames)[number];
 const tabId = (name: TabName) => `tab-${name.toLowerCase().replace(/\W+/g, "-")}`;
 

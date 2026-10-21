@@ -5,7 +5,8 @@ import { useRevealedPlays } from "./reveal.ts";
 import { useGameFeed } from "./socket.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
 import { DashboardTab } from "./components/DashboardTab.tsx";
-import { DetailPage } from "./components/DetailPage.tsx";
+import { ComingSoon } from "./components/ComingSoon.tsx";
+import { DetailPage, Shooting, TeamComparison } from "./components/DetailPage.tsx";
 import { Footer } from "./components/Footer.tsx";
 import { Header, PageHeading } from "./components/Header.tsx";
 import { PlayByPlayTab } from "./components/PlayByPlayTab.tsx";
@@ -19,7 +20,7 @@ import { alertClass, focusRing } from "./lib/styles.ts";
 
 const STALE_MS = 90_000;
 // A finished game's timeline carries game data only, so playback has no Source health.
-const playbackTabs: TabName[] = ["Dashboard", "Box score", "Play-by-play"];
+const playbackTabs: TabName[] = ["Dashboard", "Box score", "Game flow", "Rotations", "Team comparison", "Shooting", "Play-by-play"];
 
 export function App() {
   const feed = useGameFeed();
@@ -72,7 +73,7 @@ export function App() {
     <div className="app-shell">
       <Header connected={connected} received={received} now={now} playback={playback.active} dashboard={dashboard} />
       <main
-        className={`mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6 p-3 sm:p-5 lg:p-8 ${dashboard ? "lg:max-w-none lg:px-6" : ""}`}
+        className="mx-auto flex w-full min-w-0 flex-col gap-6 p-3 sm:p-5 lg:px-6 lg:py-8"
       >
         {!dashboard && <PageHeading game={game} />}
         {error && (
@@ -115,7 +116,7 @@ export function App() {
                 control={control}
               />
             )}
-            <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
+            <div className="flex min-w-0 flex-col gap-4">
               <Tabs current={view} onChange={chooseTab} names={playback.active ? playbackTabs : undefined} />
               <TabPanel current={view}>
                 {view === "Dashboard" && detail && (
@@ -132,6 +133,14 @@ export function App() {
                   />
                 )}
                 {view === "Box score" && <BoxScoreTab game={game} team={team} onTeam={setTeam} />}
+                {view === "Game flow" && (
+                  <ComingSoon title="Game flow" text="Coming soon: scoring runs, lead changes, and scoring by period." />
+                )}
+                {view === "Rotations" && (
+                  <ComingSoon title="Rotations" text="Coming soon: who is on the court, stints, and lineups." />
+                )}
+                {view === "Team comparison" && <TeamComparison game={game} />}
+                {view === "Shooting" && <Shooting game={game} />}
                 {view === "Play-by-play" && (
                   <PlayByPlayTab
                     revealed={revealed}
