@@ -69,7 +69,7 @@ test('live fetch uses only the allowed live endpoint family',async()=>{
  const g=state();for(const endpoint of endpoints)await fetchEndpoint(g,endpoint,async input=>{const url=new URL(String(input));assert.equal(url.origin,'https://live.euroleague.net');assert.ok(url.pathname.startsWith('/api/'));assert.equal(url.searchParams.get('gamecode'),'48');assert.equal(url.searchParams.get('seasoncode'),'E2026');return new Response('');});
 });
 test('non-semantic Header changes do not mark normalized data changed',()=>{
- const g=state();g.apply({at,endpoint:'header',httpStatus:200,data:header});g.apply({at:at+1000,endpoint:'header',httpStatus:200,data:{...header,Capacity:'999'}});assert.equal(g.state.sources.header.changedAt,new Date(at).toISOString());assert.equal(g.state.sources.header.validAt,new Date(at+1000).toISOString());
+ const g=state();g.apply({at,endpoint:'header',httpStatus:200,data:header});g.apply({at:at+1000,endpoint:'header',httpStatus:200,data:{...header,wid:'999'}});assert.equal(g.state.sources.header.changedAt,new Date(at).toISOString());assert.equal(g.state.sources.header.validAt,new Date(at+1000).toISOString());
 });
 test('timeline corrections replace old entries without duplicate events',()=>{
  const g=state();const event={NUMBEROFPLAY:10,MINUTE:1,PLAYTYPE:'2FGM',POINTS_A:2,POINTS_B:0,PLAYINFO:'Two pointer'};
@@ -101,7 +101,7 @@ test('apply classifies each observation for the terminal log',()=>{
  const g=state();
  assert.equal(g.apply({at,endpoint:'header',httpStatus:200,error:'Empty response body'}),'empty');
  assert.equal(g.apply({at,endpoint:'header',httpStatus:200,data:header}),'baseline');
- assert.equal(g.apply({at,endpoint:'header',httpStatus:200,data:{...header,Capacity:'999'}}),'unchanged');
+ assert.equal(g.apply({at,endpoint:'header',httpStatus:200,data:{...header,wid:'999'}}),'unchanged');
  assert.equal(g.apply({at,endpoint:'header',httpStatus:200,data:{...header,ScoreA:'101'}}),'changed');
  assert.equal(g.apply({at,endpoint:'header',httpStatus:200,data:{}}),'error');
  assert.equal(g.apply({at,endpoint:'header',httpStatus:503,error:'HTTP 503'}),'error');

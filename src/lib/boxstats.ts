@@ -1,4 +1,4 @@
-import type { Player } from "../../shared/model.ts";
+import type { Header, Player, TeamBox } from "../../shared/model.ts";
 
 export const boxViews = ["Traditional", "Advanced"] as const;
 export type BoxView = (typeof boxViews)[number];
@@ -53,4 +53,80 @@ export function advancedStats(p: Player, team?: Player): AdvancedStats {
     usgPct,
     astTo: p.turnovers > 0 ? (p.assists / p.turnovers).toFixed(1) : "—",
   };
+}
+
+/**
+ * A side-by-side team statistic; null where there is nothing to show. `decimals` fixes how many the value shows,
+ * `detail` is small text under each side's value (made/attempted), `note` small text under the label.
+ */
+export type StatRow = {
+  label: string;
+  home: number | null;
+  away: number | null;
+  decimals?: number;
+  detail?: [string, string];
+  note?: string;
+};
+export type StatGroup = { title: string; rows: StatRow[] };
+
+const ratio = (made: number, attempted: number) => (attempted > 0 ? Math.round((1000 * made) / attempted) / 10 : null);
+
+/**
+ * The Overview's team statistics in groups, from the box score totals plus Header's team fouls once it reports them.
+ * Header's team fouls also count technical and unsportsmanlike fouls, which the box score leaves out.
+ */
+export function teamStatGroups(box: TeamBox[] | undefined, header: Header | undefined): StatGroup[] {
+  if (!box || box.length < 2) return [];
+  const [home, away] = box.map((t) => t.totals);
+  const count = (label: string, value: (p: Player) => number): StatRow => ({ label, home: value(home), away: value(away) });
+  const pct = (label: string, value: (p: Player) => { made: number; attempted: number }): StatRow => {
+    const [a, b] = [home, away].map(value);
+    return {
+      label,
+      home: ratio(a.made, a.attempted),
+      away: ratio(b.made, b.attempted),
+      decimals: 1,
+      detail: [`${a.made}/${a.attempted}`, `${b.made}/${b.attempted}`],
+    };
+  };
+  const fouls = header?.fouls;
+  return [
+    {
+      title: "Shooting",
+      rows: [
+        count("Points", (p) => p.points),
+        pct("Field goals %", (p) => {
+          const t = totals(p);
+          return { made: t.fgm, attempted: t.fga };
+        }),
+        pct("Two-pointers %", (p) => shots(p.two)),
+        pct("Three-pointers %", (p) => shots(p.three)),
+        pct("Free throws %", (p) => shots(p.ft)),
+      ],
+    },
+    {
+      title: "Rebounds",
+      rows: [
+        count("Offensive", (p) => p.offRebounds),
+        count("Defensive", (p) => p.defRebounds),
+        count("Total", (p) => p.rebounds),
+      ],
+    },
+    {
+      title: "Playmaking and defense",
+      rows: [
+        count("Assists", (p) => p.assists),
+        count("Steals", (p) => p.steals),
+        count("Blocks", (p) => p.blocks),
+        count("Turnovers", (p) => p.turnovers),
+      ],
+    },
+    {
+      title: "Fouls and PIR",
+      rows: [
+        ...(fouls && (fouls[0] !== null || fouls[1] !== null) ? [{ label: "Team fouls*", home: fouls[0], away: fouls[1] }] : []),
+        count("PIR", (p) => p.pir),
+      ],
+    },
+  ];
 }

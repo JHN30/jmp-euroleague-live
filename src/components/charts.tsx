@@ -1,4 +1,5 @@
-import type { Comparison, GameState } from "../../shared/model.ts";
+import type { GameState } from "../../shared/model.ts";
+import type { StatRow } from "../lib/boxstats.ts";
 import { periodColumns } from "../lib/quarters.ts";
 import { biggestLeads, currentScore, extendEvolution, lastScoringPlay, playMinute } from "../lib/scoring.ts";
 import { tableClass, tdClass, thClass } from "../lib/styles.ts";
@@ -196,18 +197,30 @@ export function QuarterTable({ box }: { box: GameState["data"]["boxscore"] }) {
   );
 }
 
-export function Compare({ rows }: { rows: Comparison }) {
+/** Team statistics side by side with a share bar; a null value shows "—". The feed Comparison rows fit as they are. */
+export function Compare({ rows }: { rows: StatRow[] }) {
   if (!rows.length) return <Empty text="Comparison data will appear when available." />;
   return (
     <div className="grid gap-4">
       {rows.map((r) => {
-        const share = r.home + r.away ? (r.home / (r.home + r.away)) * 100 : 50;
+        const [home, away] = [r.home ?? 0, r.away ?? 0];
+        const share = home + away ? (home / (home + away)) * 100 : 50;
+        const show = (v: number | null) => (v === null ? "—" : r.decimals === undefined ? v : v.toFixed(r.decimals));
         return (
           <div key={r.label}>
-            <div className="flex items-baseline justify-between gap-3">
-              <strong className="text-sm font-black tabular-nums text-primary">{r.home}</strong>
-              <span className="text-center text-xs font-semibold text-base-content/70">{r.label}</span>
-              <strong className="text-sm font-black tabular-nums text-secondary">{r.away}</strong>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
+              <div className="tabular-nums">
+                <strong className="text-sm font-black text-primary">{show(r.home)}</strong>
+                {r.detail && <span className="block text-[0.7rem] font-semibold text-base-content/60">{r.detail[0]}</span>}
+              </div>
+              <div className="text-center">
+                <span className="text-xs font-semibold text-base-content/70">{r.label}</span>
+                {r.note && <span className="block text-[0.7rem] font-semibold text-base-content/60">{r.note}</span>}
+              </div>
+              <div className="text-right tabular-nums">
+                <strong className="text-sm font-black text-secondary">{show(r.away)}</strong>
+                {r.detail && <span className="block text-[0.7rem] font-semibold text-base-content/60">{r.detail[1]}</span>}
+              </div>
             </div>
             <div className="mt-1.5 flex h-1.5 gap-1 overflow-hidden rounded-full">
               <i className="rounded-full bg-primary" style={{ width: `${share}%` }} />

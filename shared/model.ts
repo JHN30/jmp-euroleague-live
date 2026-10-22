@@ -4,14 +4,14 @@ export const paths: Record<Endpoint,string> = {header:'Header',boxscore:'BoxScor
 export type Player = {id:string;name:string;number:string;minutes:string;starter:boolean;playing:boolean;points:number;rebounds:number;offRebounds:number;defRebounds:number;assists:number;steals:number;blocks:number;blocksAgainst:number;turnovers:number;foulsCommitted:number;foulsDrawn:number;pir:number;plusMinus:number|null;two:string;three:string;ft:string};
 export type TeamBox = {name:string;players:Player[];totals:Player;quarters:Record<string,number>};
 export type Play = {id:string;order:number;period:string;clock:string;team:string;player:string;description:string;type:string;score:[number,number]|null};
-export type Header = {home:string;away:string;homeCode:string;awayCode:string;score:[number,number];period:string;clock:string;elapsed:string;live:boolean;venue:string;round:string;date:string};
+export type Header = {home:string;away:string;homeCode:string;awayCode:string;score:[number,number];period:string;clock:string;elapsed:string;live:boolean;venue:string;round:string;date:string;competition:string;phase:string;hour:string;coaches:[string,string];referees:string[];attendance:number|null;fouls:[number|null,number|null];timeouts:[number,number]};
 export type Shot = {id:string;team:string;player:string;action:string;x:number|null;y:number|null;minute:number;clock:string;points:number};
 export type Comparison = {label:string;home:number;away:number}[];
 export type EndpointData = {header:Header;boxscore:TeamBox[];playbyplay:{plays:Play[];actualPeriod:number;ended:boolean};points:Shot[];evolution:{minutes:number[];home:number[];away:number[]};comparison:Comparison;shootinggraphic:Comparison};
 export type SourceState = {status:'waiting'|'ok'|'empty'|'error'|'blocked';checkedAt:string|null;validAt:string|null;changedAt:string|null;error:string|null;httpStatus:number|null;failures:number;nextCheckAt:string|null};
 /** Scheduled start and the time polling opens (ISO, UTC); `opensAt` is the start minus the opening lead. */
-/** home/away: team codes from the season schedule, when it lists both. */
-export type GameSchedule = {start:string;opensAt:string;home?:string;away?:string};
+/** home/away: team codes from the season schedule, when it lists both; capacity: the venue's seats, when listed. */
+export type GameSchedule = {start:string;opensAt:string;home?:string;away?:string;capacity?:number};
 export type GameState = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;revision:number;sourceTime:string;phase:'waiting'|'pregame'|'in-progress'|'finalizing'|'final';sources:Record<Endpoint,SourceState>;data:Partial<EndpointData>;halted:boolean;replay?:{start:number;end:number;tipOff?:number;position:number;playing:boolean;speed:number}};
 export type GameMode = 'live'|'replay'|'playback';
 export type GameListing = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;phase:GameState['phase'];header?:Header};

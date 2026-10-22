@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import type { GameState, Play } from "../../shared/model.ts";
 import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
-import { displayPeriod, gameStatus, type StatusTone } from "../lib/moments.ts";
+import { displayPeriod, gameStatus } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
 import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
+import { statusTone } from "../lib/styles.ts";
 import { Dot } from "./ui.tsx";
 
 /** Points per period for both teams, as small as a table gets: team codes, one number per period, then the total. */
@@ -83,12 +84,6 @@ function Team({ side, code, name, compact }: { side: "home" | "away"; code?: str
 }
 
 const modeLabels: Record<GameState["mode"], string> = { live: "Live", replay: "Replay", playback: "Playback" };
-
-const statusTone: Record<StatusTone, string> = {
-  live: "bg-success/15 text-success",
-  pause: "bg-warning/15 text-warning",
-  end: "bg-base-300 text-base-content/80",
-};
 
 /** One team's score, with its +1/+2/+3 badge drawn beneath by `.score-gain::after` (outside the text content). */
 function TeamScore({ value, gain, side }: { value?: number; gain: Gain | null; side: "home" | "away" }) {

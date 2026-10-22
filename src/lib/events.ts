@@ -1,6 +1,6 @@
 import type { Play } from "../../shared/model.ts";
 
-const titleCase = (s: string) =>
+export const titleCase = (s: string) =>
   s.toLowerCase().replace(/(^|[\s\-'’])(\p{L})/gu, (_, before: string, letter: string) => before + letter.toUpperCase());
 
 /** `"SATORANSKY, TOMAS"` → `"T. Satoransky"`; a name without a comma is title-cased whole. */
@@ -12,6 +12,12 @@ export function playerName(raw: string) {
   const surname = titleCase(name.slice(0, comma).trim());
   const given = name.slice(comma + 1).trim();
   return given ? `${given[0].toUpperCase()}. ${surname}` : surname;
+}
+
+/** `"ITOUDIS, DIMITRIS"` → `"Dimitris Itoudis"`: coaches and referees by their full name; no comma is title-cased whole. */
+export function fullName(raw: string) {
+  const [surname, given = ""] = raw.split(",").map((part) => titleCase(part.trim()));
+  return [given, surname].filter(Boolean).join(" ");
 }
 
 export const ordinal = (n: number) => {

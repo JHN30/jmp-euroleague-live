@@ -35,6 +35,22 @@ test("team codes come from local.club.code and road.club.code, and only when bot
   assert.deepEqual([...result.teams], [[62, ["TEL", "MAD"]]]);
 });
 
+test("venue capacity is kept only when it is a positive number", async () => {
+  const result = await fetchSchedule(
+    "E2026",
+    json({
+      data: [
+        { gameCode: 61, utcDate: "2026-10-21T16:00:00Z", venue: { name: "ARENA 8888 SOFIA", capacity: 12373 } },
+        { gameCode: 62, utcDate: "2026-10-22T18:05:00Z", venue: { capacity: 0 } },
+        { gameCode: 63, utcDate: "2026-10-22T18:30:00Z", venue: { capacity: "10000" } },
+        { gameCode: 64, utcDate: "2026-10-22T17:30:00Z" },
+      ],
+    }),
+  );
+  assert.ok(result.ok);
+  assert.deepEqual([...result.capacities], [[61, 12373]]);
+});
+
 test("entries without an integer game code or a parsable start are skipped", async () => {
   const result = await fetchSchedule(
     "E2026",

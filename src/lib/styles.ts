@@ -1,3 +1,5 @@
+import type { StatusTone } from "./moments.ts";
+
 // Shared utility strings, kept out of component files so those export only components (React fast refresh).
 export const selectClass =
   "rounded-field border border-base-300 bg-base-100 px-3 py-2 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -19,3 +21,10 @@ export const alertClass = {
 
 export const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-field";
+
+/** The game status chip's colors: play on, a stoppage, the end. */
+export const statusTone: Record<StatusTone, string> = {
+  live: "bg-success/15 text-success",
+  pause: "bg-warning/15 text-warning",
+  end: "bg-base-300 text-base-content/80",
+};

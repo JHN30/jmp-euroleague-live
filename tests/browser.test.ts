@@ -99,7 +99,7 @@ test('a finished game downloads once and plays in the browser without a socket',
   const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
   assert.match(await browser.evaluate<string>(text('[data-testid=footer]')),/E2026 \/ 48/);
   assert.equal(await browser.evaluate<string>(text('[data-testid=connection]')),'Playback · downloaded');
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Dashboard','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Dashboard','Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play']);
   // Dashboard: the score header, then six team panels and the score evolution panel.
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=dashboard] [data-testid=dashboard-header] [data-testid=score]')`),true);
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-panel]')].map(p=>p.dataset.panel).sort()`),
@@ -320,6 +320,40 @@ test('detail views have addresses: a link opens the view, Back leaves it, an unk
   await browser.evaluate(`location.hash='#/dashboard/nonsense',true`);
   await tab(browser,'Dashboard');
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')&&!document.querySelector('[data-testid=detail-page]')`,v=>v,5000,'the dashboard for an unknown address');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('the Overview tab shows game facts, teams, officials, period scores, and team stats without page-wide scroll',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ const facts=`Object.fromEntries([...document.querySelectorAll('[data-testid=overview] dt')].map(dt=>[dt.textContent,dt.nextElementSibling.textContent]))`;
+ const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+  await tab(browser,'Overview');
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=referees]')`,v=>v,10000,'the Overview');
+  // Playback opens partway through; Final state shows the finished game.
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
+  await waitFor<Record<string,string>>(browser,facts,v=>v.Status==='Final',10000,'the final state');
+  const f=await browser.evaluate<Record<string,string>>(facts);
+  assert.match(f.Competition,/^EuroLeague 20/);
+  assert.equal(f.Status,'Final');
+  assert.match(f.Attendance,/^[\d,]+$/);
+  assert.ok(f.Arena.length>1&&f['Head coach'].length>1);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=referees] li').length`),3);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=overview-team]').length`),2);
+  // The score after Q4 is the final score; team stats come in groups, with the team fouls note.
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=overview]').textContent`),/100–82 after Q4/);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=team-stats] h4')].map(h=>h.textContent)`),['Shooting','Rebounds','Playmaking and defense','Fouls and PIR']);
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=team-stats]').textContent`),/Team fouls\*.*Includes technical and unsportsmanlike fouls/);
+  // On desktop the stacked left column and Team stats on the right end level.
+  assert.equal(await browser.evaluate<number>(`(()=>{const [left,right]=document.querySelector('[data-testid=overview]').children;return Math.round(Math.abs(left.getBoundingClientRect().bottom-right.getBoundingClientRect().bottom))})()`),0);
+  assert.equal(await browser.evaluate<number>(scroll),0);
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}

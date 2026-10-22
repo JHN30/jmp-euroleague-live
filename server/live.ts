@@ -171,12 +171,15 @@ export class Poller {
         continue;
       }
       const [home, away] = result.teams.get(Number(store.state.game)) ?? [];
+      const capacity = result.capacities.get(Number(store.state.game));
       const schedule = {
         start: new Date(start).toISOString(),
         opensAt: new Date(start - OPEN_BEFORE_MS).toISOString(),
         ...(home && away ? { home, away } : {}),
+        ...(capacity ? { capacity } : {}),
       };
-      if (store.state.schedule?.start === schedule.start && store.state.schedule.home === schedule.home) continue;
+      const s = store.state.schedule;
+      if (s?.start === schedule.start && s.home === schedule.home && s.away === schedule.away && s.capacity === schedule.capacity) continue;
       store.setSchedule(schedule);
       // Until it opens, the next request for every endpoint is the opening.
       for (const source of Object.values(store.state.sources)) source.nextCheckAt = schedule.opensAt;

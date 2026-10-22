@@ -96,6 +96,15 @@ export function normalize<E extends Endpoint>(endpoint: E, value: unknown): Endp
         venue: text(d.Stadium),
         round: text(d.Round),
         date: text(d.Date),
+        competition: text(d.Competition),
+        phase: text(d.Phase),
+        hour: text(d.Hour),
+        coaches: [text(d.CoachA), text(d.CoachB)],
+        referees: [d.Referee1, d.Referee2, d.Referee3].map(text).filter(Boolean),
+        // The feed's Capacity is the attendance, 0 until it is announced (around halftime); it never reports capacity.
+        attendance: num(d.Capacity) || null,
+        fouls: [nullable(d.FoultsA), nullable(d.FoultsB)],
+        timeouts: [num(d.TimeoutsA), num(d.TimeoutsB)],
       };
       break;
     }

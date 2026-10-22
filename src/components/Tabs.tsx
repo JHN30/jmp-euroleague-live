@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 const tabNames = [
   "Dashboard",
+  "Overview",
   "Box score",
   "Game flow",
   "Rotations",

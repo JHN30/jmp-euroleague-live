@@ -2,10 +2,17 @@ export const OPEN_BEFORE_MS = 10 * 60_000,
   SCHEDULE_REFRESH_MS = 60 * 60_000;
 
 // starts maps the numeric game code to the scheduled start in epoch ms; teams maps it to the home and away team codes
-// when the entry has both. httpStatus is 0 for network, timeout, and parse failures. bytes is the response size, for
+// when the entry has both; capacities maps it to the venue's seating capacity when the entry gives one. httpStatus is 0 for network, timeout, and parse failures. bytes is the response size, for
 // the RESOURCES request totals.
 export type ScheduleResult =
-  | { ok: true; starts: Map<number, number>; teams: Map<number, [string, string]>; durationMs: number; bytes: number }
+  | {
+      ok: true;
+      starts: Map<number, number>;
+      teams: Map<number, [string, string]>;
+      capacities: Map<number, number>;
+      durationMs: number;
+      bytes: number;
+    }
   | { ok: false; httpStatus: number; error: string; durationMs: number; bytes: number };
 
 export const scheduleUrl = (season: string) =>
@@ -13,7 +20,7 @@ export const scheduleUrl = (season: string) =>
 
 /**
  * Reads the season schedule once. `gameCode` and `utcDate` are required (entries without both are skipped);
- * `local.club.code` and `road.club.code` are kept when both are present.
+ * `local.club.code` and `road.club.code` are kept when both are present, and `venue.capacity` when it is a positive number.
  */
 export async function fetchSchedule(
   season: string,
@@ -43,8 +50,15 @@ export async function fetchSchedule(
     const data = (JSON.parse(body) as { data?: unknown } | null)?.data;
     if (!Array.isArray(data)) return done("Schedule has no data list");
     const starts = new Map<number, number>(),
-      teams = new Map<number, [string, string]>();
-    type Entry = { gameCode?: unknown; utcDate?: unknown; local?: { club?: { code?: unknown } }; road?: { club?: { code?: unknown } } };
+      teams = new Map<number, [string, string]>(),
+      capacities = new Map<number, number>();
+    type Entry = {
+      gameCode?: unknown;
+      utcDate?: unknown;
+      local?: { club?: { code?: unknown } };
+      road?: { club?: { code?: unknown } };
+      venue?: { capacity?: unknown };
+    };
     const code = (x: unknown) => (typeof x === "string" ? x.trim() : "");
     for (const entry of data as Entry[]) {
       const start = typeof entry?.utcDate === "string" ? Date.parse(entry.utcDate) : NaN;
@@ -53,9 +67,11 @@ export async function fetchSchedule(
       const home = code(entry.local?.club?.code),
         away = code(entry.road?.club?.code);
       if (home && away) teams.set(entry.gameCode as number, [home, away]);
+      const capacity = entry.venue?.capacity;
+      if (typeof capacity === "number" && capacity > 0) capacities.set(entry.gameCode as number, capacity);
     }
     if (!starts.size) return done("Schedule has no usable games");
-    return { ok: true, starts, teams, durationMs: Math.round(performance.now() - started), bytes };
+    return { ok: true, starts, teams, capacities, durationMs: Math.round(performance.now() - started), bytes };
   } catch (e) {
     return done(e instanceof Error ? e.message : String(e));
   }

@@ -1,4 +1,5 @@
 import type { TeamBox } from "../../shared/model.ts";
+import type { StatRow } from "./boxstats.ts";
 
 const order = (s: string) => (s.startsWith("Extra") ? 4 + Number(s.replace("Extra", "")) : Number(s.replace("Quarter", "")));
 
@@ -18,3 +19,30 @@ export function periodColumns(box: TeamBox[] | undefined) {
 /** A period has been played once it is the current one or earlier, or either team has scored in it. */
 export const periodPlayed = (box: TeamBox[], key: string, n: number, current: number) =>
   n <= current || box.some((t) => (t.quarters[key] ?? 0) > 0);
+
+/** The score after each period column, home first; null for a period either team has no score for yet. */
+export function runningScores(box: TeamBox[], keys: string[]): ([number, number] | null)[] {
+  const sums = [0, 0];
+  return keys.map((key) => {
+    const points = box.slice(0, 2).map((t) => t.quarters[key]);
+    if (points.length < 2 || points.some((p) => p === undefined)) return null;
+    points.forEach((p, i) => (sums[i] += p!));
+    return [sums[0], sums[1]];
+  });
+}
+
+/** The Overview's period rows: each team's points per period with the score after it as the note, then the final total. */
+export function periodRows(box: TeamBox[] | undefined): StatRow[] {
+  if (!box || box.length < 2) return [];
+  const columns = periodColumns(box);
+  const after = runningScores(box, columns.map((c) => c.key));
+  return [
+    ...columns.map(({ key, label }, i) => ({
+      label,
+      home: box[0].quarters[key] ?? null,
+      away: box[1].quarters[key] ?? null,
+      note: after[i] ? `${after[i]![0]}–${after[i]![1]} after ${label}` : undefined,
+    })),
+    { label: "Total", home: box[0].totals.points, away: box[1].totals.points },
+  ];
+}

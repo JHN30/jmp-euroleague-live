@@ -4,6 +4,7 @@ import { useDetail } from "./detail.ts";
 import { useRevealedPlays } from "./reveal.ts";
 import { useGameFeed } from "./socket.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
+import { OverviewTab } from "./components/OverviewTab.tsx";
 import type { BoxView } from "./lib/boxstats.ts";
 import { DashboardTab } from "./components/DashboardTab.tsx";
 import { ComingSoon } from "./components/ComingSoon.tsx";
@@ -21,7 +22,16 @@ import { alertClass, focusRing } from "./lib/styles.ts";
 
 const STALE_MS = 90_000;
 // A finished game's timeline carries game data only, so playback has no Source health.
-const playbackTabs: TabName[] = ["Dashboard", "Box score", "Game flow", "Rotations", "Team comparison", "Shooting", "Play-by-play"];
+const playbackTabs: TabName[] = [
+  "Dashboard",
+  "Overview",
+  "Box score",
+  "Game flow",
+  "Rotations",
+  "Team comparison",
+  "Shooting",
+  "Play-by-play",
+];
 
 export function App() {
   const feed = useGameFeed();
@@ -134,6 +144,7 @@ export function App() {
                     restoreFocus={openedFrom.current}
                   />
                 )}
+                {view === "Overview" && <OverviewTab game={game} plays={game.data.playbyplay?.plays ?? []} />}
                 {view === "Box score" && (
                   <BoxScoreTab game={game} team={team} onTeam={setTeam} view={boxView} onView={setBoxView} />
                 )}
