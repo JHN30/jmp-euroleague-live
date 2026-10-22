@@ -22,8 +22,13 @@ test('runs and peak leads from play-by-play match the Comparison feed in every r
   const f=gameFlow(g.plays,true),c=g.comparison;
   assert.deepEqual(f.runs.map(r=>r?.size??0),[c.maxA,c.maxB],`game ${g.game} runs`);
   assert.deepEqual(f.leads.map(l=>l?.size??0),[c.maxLeadA,c.maxLeadB],`game ${g.game} leads`);
-  // Comparison counts minutes from 1; playMinute from 0, as the Evolution feed does.
-  f.leads.forEach((l,i)=>{if(l)assert.equal(playMinute(l as unknown as Play)!+1,c[i?'minuteMaxLeadB':'minuteMaxLeadA'],`game ${g.game} lead minute`);});
+  // Comparison counts minutes from 1; playMinute from 0, as the Evolution feed does. A largest lead reached more than
+  // once may be reported at any of those moments (the feed picks the first or the last; game 67), so any one counts.
+  f.leads.forEach((l,i)=>{
+   if(!l)return;
+   const minutes=g.plays.filter(p=>p.score&&(i?p.score[1]-p.score[0]:p.score[0]-p.score[1])===l.size).map(p=>playMinute(p)!+1);
+   assert.ok(minutes.includes(c[i?'minuteMaxLeadB':'minuteMaxLeadA'] as number),`game ${g.game} lead minute ${c[i?'minuteMaxLeadB':'minuteMaxLeadA']} not in ${minutes}`);
+  });
  }
 });
 

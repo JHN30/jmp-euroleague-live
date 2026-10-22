@@ -25,3 +25,5 @@ PlaybyPlay uses the misspelled `ForthQuarter` key, `ActualQuarter`, and an `Extr
 Points has shot/free-throw rows. Free throws can have `COORD_X = -1`, `COORD_Y = -1`; do not plot every row as a field-goal attempt. ShootingGraphic has aggregate scoring categories and no shot coordinates in these captures.
 
 Evolution starts with nullable lists. Comparison initialized later than the other feeds and retained an `isLive` value that must not control the scoreboard phase. Endpoint clocks, scores, statistics, and completion flags are not synchronized.
+
+When a team reaches its largest lead more than once, Comparison's `minuteMaxLeadA/B` and `puntosMaxLeadA/B` pick the first or the last of those moments inconsistently. In E2026-67, the home team's +10 reports the first moment (minute 26), while the away team's +1 reports the last (minute 34, 69-70), not the first (minute 9, 20-21). The sizes always match play-by-play; the app shows the first moment.
