@@ -1,5 +1,5 @@
 import type { Play } from "../../shared/model.ts";
-import { ordinal, playerName } from "./events.ts";
+import { gameCounts, ordinal, playerName } from "./events.ts";
 import type { Moment } from "./moments.ts";
 
 /** A sentence piece: plain text, or a player's name (shown bold). */
@@ -94,7 +94,7 @@ const titles: Record<string, string> = {
 type Built = { plays: Play[]; parts: Part[]; detail: string; actor?: Play };
 
 /** One action from the play at `i`, taking along the plays recorded with it; `used` marks plays already shown. */
-function build(plays: Play[], i: number, used: Set<number>): Built {
+function build(plays: Play[], i: number, used: Set<number>, counts: Map<string, number>): Built {
   const p = plays[i];
   const next = (k = 1) => (used.has(i + k) ? undefined : plays[i + k]);
   const take = (...ks: number[]) => ks.forEach((k) => used.add(i + k));
@@ -181,7 +181,8 @@ function build(plays: Play[], i: number, used: Set<number>): Built {
   if (t === "BP") return { plays: [p], parts: [`Start of ${p.period}`], detail: "" };
   if (t === "EP") return { plays: [p], parts: [`End of ${p.period}${p.period === "Q2" ? " · Halftime" : ""}`], detail: "" };
   if (titles[t]) {
-    const detail = t === "TOUT" || t === "CCH" ? nth(p, t === "TOUT" ? "timeout" : "challenge") : "";
+    const n = counts.get(p.id) ?? count(p);
+    const detail = (t === "TOUT" || t === "CCH") && n ? `${ordinal(n)} ${t === "TOUT" ? "timeout" : "challenge"}` : "";
     return { plays: [p], parts: p.player && (t === "JB" || t === "B") ? [titles[t], " · ", name(p)] : [titles[t]], detail };
   }
   return { plays: [p], parts: [p.description || "Game event"], detail: p.type ? `code ${p.type}` : "" };
@@ -199,9 +200,10 @@ const tagFor: Partial<Record<Moment["kind"], (m: Moment) => string>> = {
  * Plays as readable rows in play order: plays recorded for one action share a row (a basket and its assist, a foul and
  * the foul drawn, a turnover and the steal, a missed shot and its block, a substitution's ins and outs). Every play is
  * in exactly one row. `moments` (from `keyMoments` over the same game) tag their rows; a team's unanswered points
- * reaching `RUN_POINTS` add a run tag.
+ * reaching `RUN_POINTS` add a run tag. Timeouts and challenges are numbered from `counts`, built from the whole game so
+ * a one-period list still reads game totals.
  */
-export function pbpRows(plays: Play[], moments: Moment[]): PbpRow[] {
+export function pbpRows(plays: Play[], moments: Moment[], counts = gameCounts(plays)): PbpRow[] {
   const tags = new Map<string, string[]>();
   for (const m of moments) {
     const tag = tagFor[m.kind]?.(m);
@@ -214,7 +216,7 @@ export function pbpRows(plays: Play[], moments: Moment[]): PbpRow[] {
   for (let i = 0; i < plays.length; i++) {
     if (used.has(i)) continue;
     used.add(i);
-    const b = build(plays, i, used);
+    const b = build(plays, i, used, counts);
     const main = b.plays[0];
     const actor = b.actor ?? main;
     const rowTags = b.plays.flatMap((p) => tags.get(p.id) ?? []);

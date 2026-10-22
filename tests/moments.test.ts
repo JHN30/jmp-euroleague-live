@@ -75,7 +75,8 @@ test('key moments cover the specified codes only',()=>{
  const [bp,ep,timeout,tech]=keyMoments([play('BP',{period:'Q3'}),play('EP',{period:'Q2'}),play('TOUT',{team:'BES',description:'Time Out (2)'}),play('CMT1',{player:'NOWELL, JAYLEN',playerId:'',description:'Technical Foul 1 (1)'})]);
  assert.equal(bp.title,'Start of Q3');assert.equal(bp.kind,'period');
  assert.equal(ep.title,'End of Q2 · Halftime');
- assert.deepEqual([timeout.kind,timeout.title,timeout.detail],['timeout','Timeout','BES · 2nd']);
+ // The team's game total from the plays given (its only timeout), not the feed's per-period counter (2).
+ assert.deepEqual([timeout.kind,timeout.title,timeout.detail],['timeout','Timeout','BES · 1st']);
  assert.deepEqual([tech.kind,tech.title,tech.detail],['technical','Technical foul','J. Nowell · 1st']);
 });
 test('lead changes and ties come from consecutive scoring plays',()=>{

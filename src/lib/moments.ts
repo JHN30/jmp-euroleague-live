@@ -1,5 +1,5 @@
 import { periodLabel, type GameState, type Header, type Play } from "../../shared/model.ts";
-import { describe, playerName, type EventRowData } from "./events.ts";
+import { describe, gameCounts, playerName, type EventRowData } from "./events.ts";
 import { periodNumber } from "./quarters.ts";
 import { tvCode } from "./teams.ts";
 
@@ -120,12 +120,13 @@ const freeThrows: Record<string, MomentKind> = { FTM: "freethrow", FTA: "freethr
  */
 export function keyMoments(plays: Play[], withFreeThrows = false, header?: Header): Moment[] {
   const moments: Moment[] = [];
+  const counts = gameCounts(plays);
   let score: [number, number] | null = null; // latest scoring play's score
   let leader = 0; // sign of the last nonzero margin (home minus away)
   for (const play of plays) {
     const kind = kinds[play.type] ?? (withFreeThrows ? freeThrows[play.type] : undefined);
     if (kind) {
-      const { title, detail } = describe(play);
+      const { title, detail } = describe(play, counts);
       const stoppage = kind === "timeout" || kind === "challenge";
       moments.push({
         id: play.id,

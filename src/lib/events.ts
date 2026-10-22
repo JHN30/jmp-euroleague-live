@@ -75,8 +75,28 @@ const wording: Record<string, Wording> = {
 
 export const knownCode = (type: string) => type in wording;
 
-/** Plain title and detail for one play; an unknown code keeps the recorded text and shows the code. */
-export function describe(p: Play): { title: string; detail: string } {
+/**
+ * Each timeout and coach's challenge numbered by its team's running total for the game, in play order. The feed's own
+ * counters can't be used: timeouts restart every period, and challenges run across both teams. Plays without a team
+ * are left out, so they keep the feed's counter.
+ */
+export function gameCounts(plays: Play[]): Map<string, number> {
+  const counts = new Map<string, number>(),
+    totals = new Map<string, number>();
+  for (const p of plays) {
+    if ((p.type !== "TOUT" && p.type !== "CCH") || !p.team) continue;
+    const key = `${p.type}:${p.team}`;
+    totals.set(key, (totals.get(key) ?? 0) + 1);
+    counts.set(p.id, totals.get(key)!);
+  }
+  return counts;
+}
+
+/**
+ * Plain title and detail for one play; an unknown code keeps the recorded text and shows the code. With `counts` (from
+ * `gameCounts`), a timeout or challenge shows its team's game total instead of the feed's counter.
+ */
+export function describe(p: Play, counts?: Map<string, number>): { title: string; detail: string } {
   const w = wording[p.type];
   if (!w) return { title: p.description || "Game event", detail: p.type ? `code ${p.type}` : "" };
   const who = playerName(p.player) || (p.team ? "(team)" : "");
@@ -84,7 +104,10 @@ export function describe(p: Play): { title: string; detail: string } {
   if (p.type === "IN" || p.type === "OUT") return { title: w.title, detail: `${who} ${p.type === "IN" ? "in" : "out"}` };
   if (w.detail === "shot") return { title: w.title, detail: join(who, shotCounter(p.description, w.kind!)) };
   if (w.detail === "count") return { title: w.title, detail: join(who, eventCounter(p.description)) };
-  if (w.detail === "timeout") return { title: w.title, detail: eventCounter(p.description) };
+  if (w.detail === "timeout") {
+    const n = counts?.get(p.id);
+    return { title: w.title, detail: n ? ordinal(n) : eventCounter(p.description) };
+  }
   return { title: w.title, detail: "" };
 }
 
@@ -109,10 +132,11 @@ const isSub = (p: Play) => p.type === "IN" || p.type === "OUT";
  */
 export function eventRows(plays: Play[]): EventRowData[] {
   const rows: EventRowData[] = [];
+  const counts = gameCounts(plays);
   for (let i = 0; i < plays.length; i++) {
     const p = plays[i];
     if (!isSub(p)) {
-      rows.push({ id: p.id, plays: [p], period: p.period, clock: p.clock, team: p.team, ...describe(p), score: p.score });
+      rows.push({ id: p.id, plays: [p], period: p.period, clock: p.clock, team: p.team, ...describe(p, counts), score: p.score });
       continue;
     }
     const group = [p];

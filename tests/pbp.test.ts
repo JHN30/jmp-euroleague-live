@@ -4,6 +4,7 @@ import {readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../server/replay.ts';
 import {normalize} from '../server/adapters.ts';
+import {gameCounts} from '../src/lib/events.ts';
 import {keyMoments} from '../src/lib/moments.ts';
 import {pbpRows,periodDividers,shortClock,type Part,type PbpRow} from '../src/lib/pbp.ts';
 import type {Header,Play} from '../shared/model.ts';
@@ -72,4 +73,12 @@ test('clock reads m:ss, and period points add up to the final score',()=>{
   assert.deepEqual(d.at(-1)!.end,g.header.score);
   assert.ok(d.every(x=>x.ended),`game ${g.game} periods ended`);
  }
+});
+
+test('a one-period list still numbers timeouts by the game total',()=>{
+ const g=games.find(x=>x.game==='58')!;
+ const ot=g.plays.filter(p=>p.period==='OT1');
+ const row=pbpRows(ot,[],gameCounts(g.plays)).find(r=>r.plays[0].type==='TOUT'&&r.team==='BAR')!;
+ assert.equal(row.detail,'5th timeout');
+ assert.equal(pbpRows(ot,[]).find(r=>r.plays[0].type==='TOUT'&&r.team==='BAR')!.detail,'1st timeout','counted from the list it gets when no counts are passed');
 });

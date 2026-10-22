@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../server/replay.ts';
 import {GameStore} from '../server/state.ts';
-import {describe,eventRows,knownCode,ordinal,playerName} from '../src/lib/events.ts';
+import {describe,eventRows,gameCounts,knownCode,ordinal,playerName} from '../src/lib/events.ts';
 import type {Play} from '../shared/model.ts';
 let n=0;
 const play=(type:string,description:string,o:Partial<Play>={}):Play=>({id:`Q2:${++n}`,order:n,period:'Q2',clock:'08:29',team:'BES',player:'NOWELL, JAYLEN',playerId:'',description,type,score:null,...o});
@@ -60,4 +60,29 @@ test('every play of the bundled game reads with a known title',()=>{
  assert.ok(rows.some(r=>r.title==='Substitution'&&r.plays.length>2));
  assert.ok(rows.every(r=>r.title&&!r.title.startsWith('code ')));
  assert.equal(rows.filter(r=>r.title==='Substitution').reduce((a,r)=>a+r.plays.length,0),plays.filter(p=>p.type==='IN'||p.type==='OUT').length);
+});
+
+test('timeouts and challenges read the team\'s game total, not the feed\'s per-period or game-wide counter',()=>{
+ const dir=fileURLToPath(new URL('../data/',import.meta.url));
+ for(const game of ['48','55','56','57','58','59','60','61']){
+  const r=loadRecording(`${dir}E2026-${game}.json.gz`);
+  const store=new GameStore(r.season,r.game,'replay');for(const e of r.events)store.apply(e);
+  const plays=store.state.data.playbyplay!.plays,h=store.state.data.header!;
+  const counts=gameCounts(plays);
+  // Each team's last timeout reads Header's total for that team.
+  [h.homeCode,h.awayCode].forEach((code,side)=>{
+   const last=plays.filter(p=>p.type==='TOUT'&&p.team===code).at(-1);
+   if(last)assert.equal(describe(last,counts).detail,ordinal(h.timeouts[side]),`game ${game} ${code}`);
+  });
+  if(game==='58'){
+   const ot=plays.find(p=>p.type==='TOUT'&&p.period==='OT1')!;
+   assert.deepEqual([ot.team,describe(ot).detail,describe(ot,counts).detail],['BAR','1st','5th']);
+  }
+  if(game==='48'){
+   const second=plays.filter(p=>p.type==='CCH'&&p.team==='BES')[1]!;
+   assert.deepEqual([describe(second).detail,describe(second,counts).detail],['3rd','2nd']);
+  }
+ }
+ // A play without a team keeps the feed's counter.
+ assert.equal(describe(play('TOUT','Time Out (2)',{team:''}),gameCounts([])).detail,'2nd');
 });

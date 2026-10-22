@@ -3,6 +3,7 @@ import type { GameState } from "../../shared/model.ts";
 import { useFreshIds } from "../fresh.ts";
 import type { RevealedPlays } from "../reveal.ts";
 import { selectClass } from "../lib/styles.ts";
+import { gameCounts } from "../lib/events.ts";
 import { keyMoments } from "../lib/moments.ts";
 import { momentPbpRow, pbpRows, periodDividers } from "../lib/pbp.ts";
 import { PbpRow, PeriodHeading } from "./PbpRow.tsx";
@@ -39,7 +40,7 @@ export function PlayByPlayTab({
   const timeline = (
     moments
       ? allMoments.filter((m) => inPeriod(m.play)).map(momentPbpRow)
-      : pbpRows(plays.filter(inPeriod), allMoments).filter((r) => !scoring || r.level === "score")
+      : pbpRows(plays.filter(inPeriod), allMoments, gameCounts(plays)).filter((r) => !scoring || r.level === "score")
   ).reverse();
   // Each period's heading sits above its newest row.
   const dividers = new Map(periodDividers(plays).map((d) => [d.period, d]));
