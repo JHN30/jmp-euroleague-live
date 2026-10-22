@@ -199,6 +199,9 @@ test('a finished game downloads once and plays in the browser without a socket',
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=detail-open]')].map(b=>b.dataset.detail).sort()`),['game-summary','score-evolution','players','players','plays','plays','shooting','shooting'].sort());
   await openDetail(browser,'game-summary');
   await waitFor<string>(browser,`document.querySelector('[data-testid=detail-page][data-detail=game-summary]')?.textContent??''`,v=>v.includes('Quarter by quarter')&&v.includes('Team comparison'),5000,'the Game summary panels');
+  // The dashboard's comparison stays the feed rows; the grouped view is the tab's.
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=detail-page] .text-center > span:first-child')].map(s=>s.textContent).filter(t=>/points|lead|rebounds|assists/i.test(t))`),['Largest lead','Bench points','Offensive rebounds','Assists','Fast-break points','Points off turnovers','Second-chance points']);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=detail-page] [data-testid=better]').length`),0);
   await backToDashboard(browser);
   await openDetail(browser,'score-evolution');
   await waitFor<number>(browser,`document.querySelectorAll('[data-testid=detail-page][data-detail=score-evolution] [data-testid=evolution-head]').length`,n=>n===2,5000,'two head dots in the Score evolution view');
@@ -233,6 +236,12 @@ test('a finished game downloads once and plays in the browser without a socket',
   await waitFor<string>(browser,tabView,v=>v.includes('Minutes on the court')&&v.includes('Most-used lineups'),5000,'the Rotations tab');
   await tab(browser,'Team comparison');
   await waitFor<string>(browser,tabView,v=>v.includes('Team comparison')&&!v.includes('Comparison data will appear'),5000,'the team comparison');
+  // Six groups, the points split with TV codes, better-team dots, the shared lead-changes and ties rows, no overflow.
+  assert.deepEqual(await waitFor<string[]>(browser,`[...document.querySelectorAll('#game-view [data-testid=comparison-group] h3')].map(h=>h.textContent)`,v=>v.length===6,5000,'six comparison groups'),['Where the points came from','Four factors','Efficiency','Rebounds and ball control','Starters vs bench','Game control']);
+  assert.match(await browser.evaluate<string>(`document.querySelector('#game-view [data-testid=points-split]').textContent`),/HTA.*2PT \d+.*BJK.*2PT \d+/);
+  assert.ok(await browser.evaluate<number>(`document.querySelectorAll('#game-view [data-testid=better]').length`)>10,'better-team markers');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('#game-view [data-testid=shared-row] span')].map(s=>s.textContent)`),['Lead changes','Ties']);
+  assert.ok(await browser.evaluate<boolean>(`document.documentElement.scrollWidth<=document.documentElement.clientWidth`),'no horizontal overflow');
   await tab(browser,'Shooting');
   await waitFor<boolean>(browser,`!!document.querySelector('#game-view [data-testid=zone-courts]')&&!!document.querySelector('#game-view [data-testid=shot-chart]')`,v=>v,5000,'the shooting views');
   const requests=await browser.evaluate<string[]>(`performance.getEntriesByType('resource').map(e=>e.name)`);

@@ -7,7 +7,7 @@ export type BoxView = (typeof boxViews)[number];
 export type AdvancedStats = { fg: string; fgPct: string; efgPct: string; tsPct: string; usgPct: string; astTo: string };
 
 /** Made and attempted from the adapter's "made/attempted" text. */
-function shots(pair: string) {
+export function shots(pair: string) {
   const [made, attempted] = pair.split("/").map(Number);
   return { made: made || 0, attempted: attempted || 0 };
 }
@@ -21,7 +21,7 @@ export function minutesPlayed(minutes: string) {
 const percent = (part: number, whole: number) => (whole > 0 ? ((100 * part) / whole).toFixed(1) : "—");
 
 /** Field goals, free-throw attempts, and turnovers: the inputs every usage and efficiency figure shares. */
-function totals(p: Player) {
+export function totals(p: Player) {
   const two = shots(p.two),
     three = shots(p.three);
   return {
@@ -57,7 +57,9 @@ export function advancedStats(p: Player, team?: Player): AdvancedStats {
 
 /**
  * A side-by-side team statistic; null where there is nothing to show. `decimals` fixes how many the value shows,
- * `detail` is small text under each side's value (made/attempted), `note` small text under the label.
+ * `detail` is small text under each side's value (made/attempted), `note` small text under the label. `better` marks the
+ * side with the higher or lower value, `display` replaces the shown values, and a `shared` row is one game-wide value (`home`)
+ * shown under the label without a share bar.
  */
 export type StatRow = {
   label: string;
@@ -66,6 +68,9 @@ export type StatRow = {
   decimals?: number;
   detail?: [string, string];
   note?: string;
+  better?: "high" | "low";
+  display?: [string, string];
+  shared?: true;
 };
 export type StatGroup = { title: string; rows: StatRow[] };
 

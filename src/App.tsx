@@ -7,9 +7,10 @@ import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
 import { GameFlowTab } from "./components/GameFlowTab.tsx";
 import { OverviewTab } from "./components/OverviewTab.tsx";
 import { RotationsTab } from "./components/RotationsTab.tsx";
+import { TeamComparisonTab } from "./components/TeamComparisonTab.tsx";
 import type { BoxView } from "./lib/boxstats.ts";
 import { DashboardTab } from "./components/DashboardTab.tsx";
-import { DetailPage, Shooting, TeamComparison } from "./components/DetailPage.tsx";
+import { DetailPage, Shooting } from "./components/DetailPage.tsx";
 import { Footer } from "./components/Footer.tsx";
 import { Header, PageHeading } from "./components/Header.tsx";
 import { PlayByPlayTab } from "./components/PlayByPlayTab.tsx";
@@ -151,7 +152,7 @@ export function App() {
                 )}
                 {view === "Game flow" && <GameFlowTab game={game} plays={game.data.playbyplay?.plays ?? []} />}
                 {view === "Rotations" && <RotationsTab game={game} plays={game.data.playbyplay?.plays ?? []} />}
-                {view === "Team comparison" && <TeamComparison game={game} />}
+                {view === "Team comparison" && <TeamComparisonTab game={game} />}
                 {view === "Shooting" && <Shooting game={game} />}
                 {view === "Play-by-play" && (
                   <PlayByPlayTab

@@ -26,8 +26,8 @@ function GameSummary({ game }: { game: GameState }) {
   );
 }
 
-/** Team statistics side by side from the Comparison and Shooting graphic feeds; also the Team comparison tab. */
-export function TeamComparison({ game }: { game: GameState }) {
+/** Team statistics side by side from the Comparison and Shooting graphic feeds, for the Game summary detail. */
+function TeamComparison({ game }: { game: GameState }) {
   return (
     <Panel>
       <PanelTitle title="Team comparison" note="Independent feeds can update at different times" />

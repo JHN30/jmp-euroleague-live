@@ -216,7 +216,22 @@ export function QuarterTable({ box, margin = false }: { box: GameState["data"]["
   );
 }
 
-/** Team statistics side by side with a share bar; a null value shows "—". The feed Comparison rows fit as they are. */
+/** The side with the better value (`better` says whether higher or lower wins); none on a tie or a missing value. */
+function betterSide(r: StatRow) {
+  if (!r.better || r.home === null || r.away === null || r.home === r.away) return -1;
+  return (r.home > r.away) === (r.better === "high") ? 0 : 1;
+}
+
+const Better = ({ className }: { className: string }) => (
+  <span className={`${className} inline-block size-1.5 rounded-full bg-current align-middle`} data-testid="better">
+    <span className="sr-only">better</span>
+  </span>
+);
+
+/**
+ * Team statistics side by side with a share bar; a null value shows "—". The feed Comparison rows fit as they are. A
+ * `better` row marks the leading side with a dot; a `shared` row shows its one value under the label, without a bar.
+ */
 export function Compare({ rows }: { rows: StatRow[] }) {
   if (!rows.length) return <Empty text="Comparison data will appear when available." />;
   return (
@@ -225,11 +240,20 @@ export function Compare({ rows }: { rows: StatRow[] }) {
         const [home, away] = [r.home ?? 0, r.away ?? 0];
         const share = home + away ? (home / (home + away)) * 100 : 50;
         const show = (v: number | null) => (v === null ? "—" : r.decimals === undefined ? v : v.toFixed(r.decimals));
+        if (r.shared)
+          return (
+            <div key={r.label} className="text-center" data-testid="shared-row">
+              <span className="block text-xs font-semibold text-base-content/70">{r.label}</span>
+              <strong className="text-sm font-black tabular-nums">{show(r.home)}</strong>
+            </div>
+          );
+        const best = betterSide(r);
         return (
           <div key={r.label}>
             <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
               <div className="tabular-nums">
-                <strong className="text-sm font-black text-primary">{show(r.home)}</strong>
+                <strong className="text-sm font-black text-primary">{r.display?.[0] ?? show(r.home)}</strong>
+                {best === 0 && <Better className="ml-1.5 text-primary" />}
                 {r.detail && <span className="block text-[0.7rem] font-semibold text-base-content/60">{r.detail[0]}</span>}
               </div>
               <div className="text-center">
@@ -237,7 +261,8 @@ export function Compare({ rows }: { rows: StatRow[] }) {
                 {r.note && <span className="block text-[0.7rem] font-semibold text-base-content/60">{r.note}</span>}
               </div>
               <div className="text-right tabular-nums">
-                <strong className="text-sm font-black text-secondary">{show(r.away)}</strong>
+                {best === 1 && <Better className="mr-1.5 text-secondary" />}
+                <strong className="text-sm font-black text-secondary">{r.display?.[1] ?? show(r.away)}</strong>
                 {r.detail && <span className="block text-[0.7rem] font-semibold text-base-content/60">{r.detail[1]}</span>}
               </div>
             </div>
