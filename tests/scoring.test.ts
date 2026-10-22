@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {biggestLeads,currentPeriod,currentScore,extendEvolution,playMinute,reconcileBox,scoreGains} from '../src/lib/scoring.ts';
 import type {Header,Play,TeamBox} from '../shared/model.ts';
-const play=(period:string,clock:string,score:[number,number]|null):Play=>({id:`${period}:${clock}`,order:0,period,clock,team:'',player:'',description:'',type:score?'2FGM':'D',score});
+const play=(period:string,clock:string,score:[number,number]|null):Play=>({id:`${period}:${clock}`,order:0,period,clock,team:'',player:'',playerId:'',description:'',type:score?'2FGM':'D',score});
 const box=(h:number,a:number)=>[{totals:{points:h}},{totals:{points:a}}] as unknown as TeamBox[];
 const header=(h:number,a:number)=>({score:[h,a]}) as unknown as Header;
 const pbp=(...plays:Play[])=>({plays,actualPeriod:1,ended:false});

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { GameState, Play } from "../../shared/model.ts";
 import { gameFlow, type FlowMoment, type GameFlow } from "../lib/flow.ts";
+import { gameTime } from "../lib/format.ts";
 import { readable } from "../lib/overview.ts";
 import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
 import { QuarterTable } from "./charts.tsx";
@@ -10,8 +11,6 @@ type Teams = { names: [string, string]; codes: [string, string] };
 const tones = ["text-primary", "text-secondary"] as const;
 const badges = ["bg-primary/15 text-primary", "bg-secondary/15 text-secondary"] as const;
 
-/** Minutes and seconds of game time, "22:10". */
-const mmss = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
 const when = (m: FlowMoment) => `${m.period} ${m.clock} · ${m.score[0]}-${m.score[1]}`;
 
 function StatCard({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
@@ -42,11 +41,11 @@ function TimeLeading({ flow, teams }: { flow: GameFlow; teams: Teams }) {
       </div>
       <p className="mt-1.5 flex flex-wrap justify-between gap-x-3">
         <span>
-          <b className="text-primary">{teams.codes[0]}</b> led {mmss(home)}
+          <b className="text-primary">{teams.codes[0]}</b> led {gameTime(home)}
         </span>
-        <span>Tied {mmss(tied)}</span>
+        <span>Tied {gameTime(tied)}</span>
         <span>
-          <b className="text-secondary">{teams.codes[1]}</b> led {mmss(away)}
+          <b className="text-secondary">{teams.codes[1]}</b> led {gameTime(away)}
         </span>
       </p>
     </div>

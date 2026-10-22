@@ -6,9 +6,9 @@ import { useGameFeed } from "./socket.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
 import { GameFlowTab } from "./components/GameFlowTab.tsx";
 import { OverviewTab } from "./components/OverviewTab.tsx";
+import { RotationsTab } from "./components/RotationsTab.tsx";
 import type { BoxView } from "./lib/boxstats.ts";
 import { DashboardTab } from "./components/DashboardTab.tsx";
-import { ComingSoon } from "./components/ComingSoon.tsx";
 import { DetailPage, Shooting, TeamComparison } from "./components/DetailPage.tsx";
 import { Footer } from "./components/Footer.tsx";
 import { Header, PageHeading } from "./components/Header.tsx";
@@ -150,9 +150,7 @@ export function App() {
                   <BoxScoreTab game={game} team={team} onTeam={setTeam} view={boxView} onView={setBoxView} />
                 )}
                 {view === "Game flow" && <GameFlowTab game={game} plays={game.data.playbyplay?.plays ?? []} />}
-                {view === "Rotations" && (
-                  <ComingSoon title="Rotations" text="Coming soon: who is on the court, stints, and lineups." />
-                )}
+                {view === "Rotations" && <RotationsTab game={game} plays={game.data.playbyplay?.plays ?? []} />}
                 {view === "Team comparison" && <TeamComparison game={game} />}
                 {view === "Shooting" && <Shooting game={game} />}
                 {view === "Play-by-play" && (

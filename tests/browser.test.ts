@@ -225,12 +225,12 @@ test('a finished game downloads once and plays in the browser without a socket',
   await browser.evaluate(checkbox('Key moments only')+'.click(),true');
   await waitFor<string[]>(browser,rowTitles,v=>v.includes('Substitution'),5000,'all events again');
   assert.deepEqual(titles.filter(t=>t==='In'||t==='Out'),[]);
-  // Game flow, the Rotations placeholder, then the real team comparison and shooting views.
+  // Game flow and Rotations, then the team comparison and shooting views.
   const tabView=`document.querySelector('#game-view')?.textContent??''`;
   await tab(browser,'Game flow');
   await waitFor<string>(browser,tabView,v=>v.includes('Lead tracker')&&v.includes('Turning points'),5000,'the Game flow tab');
   await tab(browser,'Rotations');
-  await waitFor<string>(browser,tabView,v=>v.includes('Coming soon: who is on the court'),5000,'the Rotations placeholder');
+  await waitFor<string>(browser,tabView,v=>v.includes('Minutes on the court')&&v.includes('Most-used lineups'),5000,'the Rotations tab');
   await tab(browser,'Team comparison');
   await waitFor<string>(browser,tabView,v=>v.includes('Team comparison')&&!v.includes('Comparison data will appear'),5000,'the team comparison');
   await tab(browser,'Shooting');
@@ -382,6 +382,37 @@ test('the Game flow tab shows lead changes, biggest leads, the longest run, the 
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Pregame').click(),true`);
   await waitFor<string[]>(browser,values,v=>v.every(x=>x==='—'),10000,'empty cards before tip-off');
   assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=lead-tracker]')&&!document.querySelector('[data-testid=turning-points]')`),true);
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('the Rotations tab shows each player\x27s stints, the minutes check, stint details, and lineups',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+  await tab(browser,'Rotations');
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
+  const checks=`[...document.querySelectorAll('[data-testid=minutes-check]')].map(b=>b.textContent)`;
+  await waitFor<string[]>(browser,checks,v=>v.join('|')==='Matches the box score|Matches the box score',10000,'both teams checked at the final');
+  // Each row's minutes equal the box score's for that player (game 48 rebuilds exactly).
+  const mins=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=rotation-min]')].map(m=>m.textContent)`);
+  assert.equal(mins.length,21+3,'every rostered player, DNP included');
+  assert.ok(mins.includes('25:42')&&mins.filter(m=>m==='DNP').length===3);
+  const stint=await browser.evaluate<string>(`document.querySelector('[data-testid=stint]').getAttribute('aria-label')`);
+  assert.match(stint,/^[A-Z][a-z]+ [A-Z][a-z]+: Q1 10:00 – Q\d \d\d:\d\d, \d+:\d\d, \d+ points?$/);
+  await browser.evaluate(`document.querySelector('[data-testid=stint]').click(),true`);
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=stint-detail]').textContent`),stint);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=lineups]').length`),2);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=lineups] li').length`),10);
+  assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-mark=basket]').length`)>40);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=on-court]').length`),0,'nobody on court after the final');
+  assert.equal(await browser.evaluate<number>(scroll),0);
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}

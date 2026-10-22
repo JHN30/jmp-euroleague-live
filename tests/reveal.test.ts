@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BURST_MS,FRESH_MS,INSTANT_OVER,reconcile,step,view,type RevealState} from '../src/lib/reveal.ts';
 import type {Play} from '../shared/model.ts';
-const play=(n:number,description='Play'):Play=>({id:`Q1:${n}`,order:n,period:'Q1',clock:'10:00',team:'HTA',player:'',description,type:'D',score:null});
+const play=(n:number,description='Play'):Play=>({id:`Q1:${n}`,order:n,period:'Q1',clock:'10:00',team:'HTA',player:'',playerId:'',description,type:'D',score:null});
 const plays=(from:number,to:number)=>Array.from({length:to-from+1},(_,i)=>play(from+i));
 const ids=(s:RevealState,list:Play[],now:number)=>view(s,'G',list,now).plays.map(p=>p.order);
 // Runs the reveal clock until nothing is queued; returns the reveal time of each play.

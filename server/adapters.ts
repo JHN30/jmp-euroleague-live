@@ -154,6 +154,7 @@ export function normalize<E extends Endpoint>(endpoint: E, value: unknown): Endp
             clock: text(p.MARKERTIME),
             team: text(p.CODETEAM),
             player: text(p.PLAYER),
+            playerId: text(p.PLAYER_ID),
             description: text(p.PLAYINFO) || text(p.COMMENT),
             type: text(p.PLAYTYPE),
             score:

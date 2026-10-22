@@ -46,3 +46,7 @@ export const relative = (time: string | null, now: number) => {
 // (for example after a restart with other --games).
 export const pick = (list: { key: string }[]) => (current: string) =>
   list.some((g) => g.key === current) ? current : (list[0]?.key ?? "");
+
+/** Seconds of game time as minutes and seconds, "22:10". */
+export const gameTime = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;

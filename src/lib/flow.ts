@@ -39,6 +39,23 @@ export function elapsedSeconds(play: Pick<Play, "period" | "clock">) {
 }
 
 /**
+ * How far the game has run: `end` is the latest play's game time, or the end of the last period once the game is
+ * final; `length` is regulation or the end of the last overtime played.
+ */
+export function gameSpan(plays: Play[], final: boolean) {
+  let latest = 0,
+    length = 2400;
+  for (const play of plays) {
+    const seconds = elapsedSeconds(play);
+    if (seconds === undefined) continue;
+    latest = Math.max(latest, seconds);
+    const p = period(play.period)!;
+    length = Math.max(length, p.start + p.length);
+  }
+  return { end: final ? length : latest, length };
+}
+
+/**
  * Lead changes and ties (counted as Key moments counts them), each team's peak lead and best run, time leading, and the
  * margin over time, all from the scoring plays. A run is consecutive points, free throws included, before the other
  * team scores; the first lead or run to reach a size keeps it.
@@ -52,9 +69,7 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
   let prev: [number, number] = [0, 0],
     run = { team: -1, size: 0 },
     at = 0,
-    margin = 0,
-    latest = 0,
-    lastEnd = 2400;
+    margin = 0;
   const hold = (until: number) => {
     const span = Math.max(0, until - at);
     if (margin > 0) leading.home += span;
@@ -65,9 +80,6 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
   for (const play of plays) {
     const seconds = elapsedSeconds(play);
     if (seconds === undefined) continue;
-    latest = Math.max(latest, seconds);
-    const p = period(play.period)!;
-    lastEnd = Math.max(lastEnd, p.start + p.length);
     if (!play.score) continue;
     const moment = (team: 0 | 1, size: number): FlowMoment => ({
       team,
@@ -90,7 +102,7 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
     points.push({ seconds, margin });
     prev = play.score;
   }
-  const end = final ? lastEnd : latest;
+  const { end, length } = gameSpan(plays, final);
   hold(end);
   const [home, away] = runs;
   const longest = !home || !away ? (home ?? away) : away.size > home.size || (away.size === home.size && away.seconds < home.seconds) ? away : home;
@@ -103,6 +115,6 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
     leading,
     points,
     end,
-    length: lastEnd,
+    length,
   };
 }

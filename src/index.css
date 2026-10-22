@@ -206,6 +206,27 @@
     font-weight: 600;
     opacity: 0.6;
   }
+  /* A stint still going on in a live game: its right edge pulses. */
+  .stint-open::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    right: -2px;
+    width: 4px;
+    border-radius: 9999px;
+    background: var(--color-base-content);
+    animation: stint-pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes stint-pulse {
+    50% {
+      opacity: 0.2;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stint-open::after {
+      animation: none;
+    }
+  }
   /* The lead tracker's team codes, large and faint in the corners of the plot. */
   .viz-svg .flow-code {
     font-size: 22px;

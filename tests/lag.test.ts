@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {playsBehind,shotsBehind} from '../src/lib/lag.ts';
 import type {Header,Play,Shot,TeamBox} from '../shared/model.ts';
 const header=(h:number,a:number)=>({score:[h,a],period:'Q1'}) as unknown as Header;
-const basket=(team:string,type:string,score:[number,number]|null=null):Play=>({id:Math.random().toString(),order:1,period:'Q1',clock:'08:00',team,player:'',description:'',type,score});
+const basket=(team:string,type:string,score:[number,number]|null=null):Play=>({id:Math.random().toString(),order:1,period:'Q1',clock:'08:00',team,player:'',playerId:'',description:'',type,score});
 const pbp=(...plays:Play[])=>({plays,actualPeriod:1,ended:false});
 const team=(two:string,three:string,points=0)=>({name:'',players:[],totals:{points,two,three},quarters:{}}) as unknown as TeamBox;
 const shot=(team:string,action:string):Shot=>({id:Math.random().toString(),team,player:'',action,x:0,y:0,minute:1,clock:'',points:0});

@@ -6,7 +6,7 @@ import {GameStore} from '../server/state.ts';
 import {displayPeriod,gameStatus,keyMoments,momentRow,teamKeyPlays} from '../src/lib/moments.ts';
 import type {Header,Play} from '../shared/model.ts';
 let n=0;
-const play=(type:string,o:Partial<Play>={}):Play=>({id:`Q2:${++n}`,order:n,period:'Q2',clock:'08:29',team:'BES',player:'',description:'x (1)',type,score:null,...o});
+const play=(type:string,o:Partial<Play>={}):Play=>({id:`Q2:${++n}`,order:n,period:'Q2',clock:'08:29',team:'BES',player:'',playerId:'',description:'x (1)',type,score:null,...o});
 const score=(team:string,s:[number,number])=>play('2FGM',{team,player:'NOWELL, JAYLEN',score:s});
 const header={home:'A',away:'B',homeCode:'AAA',awayCode:'BES'} as Header;
 const status=(phase:Parameters<typeof gameStatus>[0],plays:Play[],h:Header|undefined=header)=>gameStatus(phase,h,plays);
@@ -72,7 +72,7 @@ test('key moments cover the specified codes only',()=>{
  const excluded=['JB','IN','OUT','CM','RV','OF','D','O','AS','ST','TO','FV','AG','2FGA','3FGA','FTA','FTM'];
  assert.deepEqual(keyMoments(included.map(t=>play(t))).map(m=>m.play.type),included);
  assert.deepEqual(keyMoments(excluded.map(t=>play(t))),[]);
- const [bp,ep,timeout,tech]=keyMoments([play('BP',{period:'Q3'}),play('EP',{period:'Q2'}),play('TOUT',{team:'BES',description:'Time Out (2)'}),play('CMT1',{player:'NOWELL, JAYLEN',description:'Technical Foul 1 (1)'})]);
+ const [bp,ep,timeout,tech]=keyMoments([play('BP',{period:'Q3'}),play('EP',{period:'Q2'}),play('TOUT',{team:'BES',description:'Time Out (2)'}),play('CMT1',{player:'NOWELL, JAYLEN',playerId:'',description:'Technical Foul 1 (1)'})]);
  assert.equal(bp.title,'Start of Q3');assert.equal(bp.kind,'period');
  assert.equal(ep.title,'End of Q2 · Halftime');
  assert.deepEqual([timeout.kind,timeout.title,timeout.detail],['timeout','Timeout','BES · 2nd']);
@@ -90,7 +90,7 @@ test('lead changes and ties come from consecutive scoring plays',()=>{
  assert.notEqual(basket.id,tie.id,'a lead moment never shares its basket row id');
 });
 test('a fifth personal foul is fouling out; earlier counts and other events are not',()=>{
- const foul=(type:string,count:number)=>play(type,{player:'NOWELL, JAYLEN',description:`Foul (${count})`});
+ const foul=(type:string,count:number)=>play(type,{player:'NOWELL, JAYLEN',playerId:'',description:`Foul (${count})`});
  assert.deepEqual(keyMoments([foul('CM',4),foul('RV',5),foul('CMT1',5)]).filter(x=>x.kind==='foulout'),[]);
  const [out]=keyMoments([foul('CM',4),foul('OF',5)]);
  assert.deepEqual([out.kind,out.title,out.detail],['foulout','Fouled out','J. Nowell · BES']);
@@ -100,7 +100,7 @@ test('every moment carries the score at that point',()=>{
  assert.deepEqual(m.map(x=>x.score),[null,[2,0],[2,0],[2,2],[2,2],[2,2]]);
 });
 test('every made field goal is a key moment with its player and running score; free throws are not',()=>{
- const three=play('3FGM',{team:'AAA',player:'NOWELL, JAYLEN',description:'Three Pointer (1/1 -  3 pt)',score:[3,0]});
+ const three=play('3FGM',{team:'AAA',player:'NOWELL, JAYLEN',playerId:'',description:'Three Pointer (1/1 -  3 pt)',score:[3,0]});
  const [m]=keyMoments([three,play('FTM',{score:[4,0]})]);
  assert.deepEqual([m.kind,m.title,m.detail,m.score,m.id],['score','Three-pointer made','J. Nowell · 1/1 3PT · 3 pts',[3,0],three.id]);
  assert.equal(keyMoments([three,play('FTM',{score:[4,0]})]).length,1);

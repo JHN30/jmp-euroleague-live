@@ -14,7 +14,7 @@ const finals=readdirSync(dir).filter(f=>f.endsWith('.json.gz')).map(f=>{
  return {game:r.game,header:last('header'),comparison:last('comparison'),plays:(normalize('playbyplay',last('playbyplay')) as {plays:Play[]}).plays};
 });
 let n=0;
-const play=(period:string,clock:string,score:[number,number]|null,type='2FGM'):Play=>({id:String(++n),order:n,period,clock,team:'',player:'',description:'',type,score});
+const play=(period:string,clock:string,score:[number,number]|null,type='2FGM'):Play=>({id:String(++n),order:n,period,clock,team:'',player:'',playerId:'',description:'',type,score});
 
 test('runs and peak leads from play-by-play match the Comparison feed in every recorded game',()=>{
  assert.ok(finals.length>=8);

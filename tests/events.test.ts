@@ -6,7 +6,7 @@ import {GameStore} from '../server/state.ts';
 import {describe,eventRows,knownCode,ordinal,playerName} from '../src/lib/events.ts';
 import type {Play} from '../shared/model.ts';
 let n=0;
-const play=(type:string,description:string,o:Partial<Play>={}):Play=>({id:`Q2:${++n}`,order:n,period:'Q2',clock:'08:29',team:'BES',player:'NOWELL, JAYLEN',description,type,score:null,...o});
+const play=(type:string,description:string,o:Partial<Play>={}):Play=>({id:`Q2:${++n}`,order:n,period:'Q2',clock:'08:29',team:'BES',player:'NOWELL, JAYLEN',playerId:'',description,type,score:null,...o});
 test('every code in the data inventory has its title',()=>{
  const titles:Record<string,string>={'2FGM':'Two-pointer made','2FGA':'Two-pointer missed','3FGM':'Three-pointer made','3FGA':'Three-pointer missed',FTM:'Free throw made',FTA:'Free throw missed',
   D:'Defensive rebound',O:'Offensive rebound',AS:'Assist',ST:'Steal',TO:'Turnover',FV:'Block',AG:'Shot blocked',CM:'Foul',RV:'Foul drawn',OF:'Offensive foul',
