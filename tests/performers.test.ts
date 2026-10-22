@@ -5,7 +5,7 @@ import {loadRecording} from '../server/replay.ts';
 import {GameStore} from '../server/state.ts';
 import {topPerformers} from '../src/lib/performers.ts';
 import type {Player,TeamBox} from '../shared/model.ts';
-const p=(name:string,o:Partial<Player>={}):Player=>({id:name,name,number:'1',minutes:'10:00',starter:false,playing:false,points:0,rebounds:0,assists:0,steals:0,blocks:0,turnovers:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
+const p=(name:string,o:Partial<Player>={}):Player=>({id:name,name,number:'1',minutes:'10:00',starter:false,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
 const team=(players:Player[],totals:Partial<Player>={}):TeamBox=>({name:'T',players,totals:p('Team total',totals),quarters:{}});
 
 test('categories come in a fixed order',()=>{

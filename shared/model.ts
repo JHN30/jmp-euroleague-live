@@ -1,7 +1,7 @@
 export const endpoints = ['header','boxscore','playbyplay','points','evolution','comparison','shootinggraphic'] as const;
 export type Endpoint = typeof endpoints[number];
 export const paths: Record<Endpoint,string> = {header:'Header',boxscore:'BoxScore',playbyplay:'PlaybyPlay',points:'Points',evolution:'Evolution',comparison:'Comparison',shootinggraphic:'ShootingGraphic'};
-export type Player = {id:string;name:string;number:string;minutes:string;starter:boolean;playing:boolean;points:number;rebounds:number;assists:number;steals:number;blocks:number;turnovers:number;pir:number;plusMinus:number|null;two:string;three:string;ft:string};
+export type Player = {id:string;name:string;number:string;minutes:string;starter:boolean;playing:boolean;points:number;rebounds:number;offRebounds:number;defRebounds:number;assists:number;steals:number;blocks:number;blocksAgainst:number;turnovers:number;foulsCommitted:number;foulsDrawn:number;pir:number;plusMinus:number|null;two:string;three:string;ft:string};
 export type TeamBox = {name:string;players:Player[];totals:Player;quarters:Record<string,number>};
 export type Play = {id:string;order:number;period:string;clock:string;team:string;player:string;description:string;type:string;score:[number,number]|null};
 export type Header = {home:string;away:string;homeCode:string;awayCode:string;score:[number,number];period:string;clock:string;elapsed:string;live:boolean;venue:string;round:string;date:string};

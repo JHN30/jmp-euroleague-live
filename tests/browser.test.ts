@@ -54,6 +54,8 @@ test('dev React app updates every tab and Source health from live polling withou
   await waitFor<Record<string,Row>>(browser,sources,v=>v.points.checked!==supplementary.points.checked&&v.shootinggraphic.checked!==supplementary.shootinggraphic.checked,20000,'supplementary checks');
   await tab(browser,'Box score');
   await changes(browser,`document.querySelector('[data-testid=box-table]')?.textContent??''`,1,20000,'Box score');
+  // A changed stat cell is marked for its fading highlight.
+  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=box-table] td[data-changed]').length`,v=>v>0,5000,'a highlighted box score cell');
   await tab(browser,'Play-by-play');
   await changes(browser,`document.querySelector('[data-testid=pbp-count]')?.textContent??''`,1,20000,'Play-by-play');
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=connection]').textContent`),/^Connected · updated \d+s ago$/);
@@ -318,6 +320,40 @@ test('detail views have addresses: a link opens the view, Back leaves it, an unk
   await browser.evaluate(`location.hash='#/dashboard/nonsense',true`);
   await tab(browser,'Dashboard');
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')&&!document.querySelector('[data-testid=detail-page]')`,v=>v,5000,'the dashboard for an unknown address');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('the box score fits a 1440x900 window in both views and keeps the chosen view across tabs',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ const headers=`[...document.querySelectorAll('[data-testid=box-table] thead th')].map(th=>th.textContent)`;
+ const fit=`(()=>{const t=document.querySelector('[data-testid=box-table]');return {height:t.closest('section').getBoundingClientRect().height,overflow:t.parentElement.scrollWidth-t.parentElement.clientWidth};})()`;
+ const press=(group:string,name:string)=>browser.evaluate(`[...document.querySelectorAll('[role=group][aria-label=${group}] button')][${name}].click(),true`);
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+  await tab(browser,'Box score');
+  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=box-table] tbody tr').length`,v=>v>0,10000,'box score rows');
+  assert.deepEqual(await browser.evaluate<string[]>(headers),['Player','MIN','PTS','2PT','3PT','FT','OREB','DREB','REB','AST','STL','BLK','BLKA','TO','PF','FD','PIR','+/−']);
+  for(const view of [0,1]){
+   await press('Statistics',String(view));
+   for(const team of [0,1]){
+    await press('Team',String(team));
+    const {height,overflow}=await browser.evaluate<{height:number;overflow:number}>(fit);
+    assert.ok(height<=900,`view ${view}, team ${team}: panel ${height}px tall`);
+    assert.equal(overflow,0,`view ${view}, team ${team}: no horizontal scroll`);
+   }
+  }
+  assert.deepEqual(await browser.evaluate<string[]>(headers),['Player','MIN','FG','FG%','eFG%','TS%','USG%','AST/TO','PIR']);
+  // The totals row leaves its minutes cell empty.
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=box-table] tfoot td:nth-child(2)').textContent`),'');
+  // A final game: switching view and team changed nothing, so nothing is highlighted.
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=box-table] td[data-changed]').length`),0);
+  await tab(browser,'Dashboard');
+  await tab(browser,'Box score');
+  await waitFor<string[]>(browser,headers,v=>v.includes('USG%'),5000,'the Advanced view kept');
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}

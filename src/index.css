@@ -384,6 +384,22 @@
       transform: scale(1.3);
     }
   }
+  /* A box score cell whose value just changed: tinted, fading back. */
+  .cell-flash {
+    animation: cell-flash 2.5s ease-out;
+  }
+  @keyframes cell-flash {
+    from {
+      background-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
+    }
+  }
+  /* Reduced motion: the same tint held still, then gone. */
+  @keyframes cell-flash-still {
+    from,
+    to {
+      background-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .shot-drop,
     .zone-fade {
@@ -391,6 +407,9 @@
     }
     .stat-bump {
       animation: none;
+    }
+    .cell-flash {
+      animation: cell-flash-still 2.5s steps(1, end);
     }
     .event-enter {
       animation: none;

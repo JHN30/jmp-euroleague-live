@@ -4,6 +4,7 @@ import { useDetail } from "./detail.ts";
 import { useRevealedPlays } from "./reveal.ts";
 import { useGameFeed } from "./socket.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
+import type { BoxView } from "./lib/boxstats.ts";
 import { DashboardTab } from "./components/DashboardTab.tsx";
 import { ComingSoon } from "./components/ComingSoon.tsx";
 import { DetailPage, Shooting, TeamComparison } from "./components/DetailPage.tsx";
@@ -45,6 +46,7 @@ export function App() {
     setTab(name);
   };
   const [team, setTeam] = useState(0);
+  const [boxView, setBoxView] = useState<BoxView>("Traditional");
   const [period, setPeriod] = useState("All periods");
   const [scoring, setScoring] = useState(false);
   const [moments, setMoments] = useState(false);
@@ -132,7 +134,9 @@ export function App() {
                     restoreFocus={openedFrom.current}
                   />
                 )}
-                {view === "Box score" && <BoxScoreTab game={game} team={team} onTeam={setTeam} />}
+                {view === "Box score" && (
+                  <BoxScoreTab game={game} team={team} onTeam={setTeam} view={boxView} onView={setBoxView} />
+                )}
                 {view === "Game flow" && (
                   <ComingSoon title="Game flow" text="Coming soon: scoring runs, lead changes, and scoring by period." />
                 )}

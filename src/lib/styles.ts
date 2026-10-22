@@ -3,9 +3,14 @@ export const selectClass =
   "rounded-field border border-base-300 bg-base-100 px-3 py-2 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 export const tableClass = "w-full border-collapse whitespace-nowrap text-xs sm:text-sm";
-export const thClass =
-  "border-b border-base-300 px-2 py-2.5 text-right text-[0.7rem] font-extrabold uppercase tracking-wider text-base-content/60 first:text-left";
-export const tdClass = "border-b border-base-300/60 px-2 py-2.5 text-right tabular-nums first:text-left";
+const thBase =
+  "border-b border-base-300 text-right text-[0.7rem] font-extrabold uppercase tracking-wider text-base-content/60 first:text-left";
+const tdBase = "border-b border-base-300/60 text-right tabular-nums first:text-left";
+export const thClass = `${thBase} px-2 py-2.5`;
+export const tdClass = `${tdBase} px-2 py-2.5`;
+/** Tighter cells for the box score, so a full roster and totals fit on one screen. */
+export const compactThClass = `${thBase} px-1.5 py-1.5`;
+export const compactTdClass = `${tdBase} px-1.5 py-1`;
 
 export const alertClass = {
   warning: "rounded-box border border-warning/40 bg-warning/10 px-4 py-3 text-sm leading-relaxed text-warning",
