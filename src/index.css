@@ -423,6 +423,15 @@
       background-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
     }
   }
+  /* A dashboard panel's Updating chip: its dot breathes while the panel's feed lags behind. */
+  .lag-pulse {
+    animation: lag-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes lag-pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
   /* Reduced motion: the same tint held still, then gone. */
   @keyframes cell-flash-still {
     from,
@@ -449,6 +458,9 @@
     }
     .score-gain[data-gain]::after {
       animation-name: score-gain-still;
+    }
+    .lag-pulse {
+      animation: none;
     }
   }
 }

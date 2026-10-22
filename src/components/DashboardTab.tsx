@@ -62,10 +62,12 @@ function TeamPanel({
         <span className="ml-auto flex items-center gap-2">
           {behind && (
             <span
-              className="rounded-field border border-base-300 px-2 py-0.5 text-[0.65rem] font-bold text-base-content/70"
+              className="inline-flex items-center gap-1.5 rounded-field border border-warning/40 bg-warning/10 px-2 py-0.5 text-[0.65rem] font-bold text-warning"
               title={behind}
               data-testid="catching-up"
             >
+              {/* Only the dot breathes, so the chip never changes size. */}
+              <i className="lag-pulse size-1.5 rounded-full bg-warning" aria-hidden="true" />
               Updating
             </span>
           )}
