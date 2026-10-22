@@ -4,6 +4,7 @@ import { useDetail } from "./detail.ts";
 import { useRevealedPlays } from "./reveal.ts";
 import { useGameFeed } from "./socket.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
+import { GameFlowTab } from "./components/GameFlowTab.tsx";
 import { OverviewTab } from "./components/OverviewTab.tsx";
 import type { BoxView } from "./lib/boxstats.ts";
 import { DashboardTab } from "./components/DashboardTab.tsx";
@@ -148,9 +149,7 @@ export function App() {
                 {view === "Box score" && (
                   <BoxScoreTab game={game} team={team} onTeam={setTeam} view={boxView} onView={setBoxView} />
                 )}
-                {view === "Game flow" && (
-                  <ComingSoon title="Game flow" text="Coming soon: scoring runs, lead changes, and scoring by period." />
-                )}
+                {view === "Game flow" && <GameFlowTab game={game} plays={game.data.playbyplay?.plays ?? []} />}
                 {view === "Rotations" && (
                   <ComingSoon title="Rotations" text="Coming soon: who is on the court, stints, and lineups." />
                 )}

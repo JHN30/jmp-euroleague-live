@@ -206,6 +206,12 @@
     font-weight: 600;
     opacity: 0.6;
   }
+  /* The lead tracker's team codes, large and faint in the corners of the plot. */
+  .viz-svg .flow-code {
+    font-size: 22px;
+    font-weight: 900;
+    opacity: 0.5;
+  }
   .viz-svg .line {
     fill: none;
     stroke-width: 2.5;
@@ -265,6 +271,9 @@
   @media (max-width: 39.999rem) {
     .viz-svg text {
       font-size: 20px;
+    }
+    .viz-svg .flow-code {
+      font-size: 30px;
     }
   }
 

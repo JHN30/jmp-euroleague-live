@@ -88,6 +88,8 @@ export function normalize<E extends Endpoint>(endpoint: E, value: unknown): Endp
         away: text(d.TeamB),
         homeCode: text(d.CodeTeamA),
         awayCode: text(d.CodeTeamB),
+        // This season's display codes (Fenerbahce FBT, club code ULK); the club code is the permanent identifier.
+        tvCodes: [text(d.TVCodeA) || text(d.CodeTeamA), text(d.TVCodeB) || text(d.CodeTeamB)],
         score: [num(d.ScoreA), num(d.ScoreB)],
         period,
         clock: text(d.RemainingPartialTime),

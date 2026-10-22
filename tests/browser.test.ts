@@ -225,10 +225,10 @@ test('a finished game downloads once and plays in the browser without a socket',
   await browser.evaluate(checkbox('Key moments only')+'.click(),true');
   await waitFor<string[]>(browser,rowTitles,v=>v.includes('Substitution'),5000,'all events again');
   assert.deepEqual(titles.filter(t=>t==='In'||t==='Out'),[]);
-  // The new tabs: two placeholders, then the real team comparison and shooting views.
+  // Game flow, the Rotations placeholder, then the real team comparison and shooting views.
   const tabView=`document.querySelector('#game-view')?.textContent??''`;
   await tab(browser,'Game flow');
-  await waitFor<string>(browser,tabView,v=>v.includes('Coming soon: scoring runs'),5000,'the Game flow placeholder');
+  await waitFor<string>(browser,tabView,v=>v.includes('Lead tracker')&&v.includes('Turning points'),5000,'the Game flow tab');
   await tab(browser,'Rotations');
   await waitFor<string>(browser,tabView,v=>v.includes('Coming soon: who is on the court'),5000,'the Rotations placeholder');
   await tab(browser,'Team comparison');
@@ -354,6 +354,34 @@ test('the Overview tab shows game facts, teams, officials, period scores, and te
   assert.equal(await browser.evaluate<number>(scroll),0);
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('the Game flow tab shows lead changes, biggest leads, the longest run, the lead tracker, margins, and turning points',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+  await tab(browser,'Game flow');
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
+  // Game 48 final: 6 lead changes, HTA up by 21, BES (TV code BJK) up by 4, a 12-0 run.
+  const values=`[...document.querySelectorAll('[data-testid=flow-value]')].map(v=>v.textContent)`;
+  await waitFor<string[]>(browser,values,v=>v.join('|')==='6|+21|+4|12-0',10000,'the final game flow cards');
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=lead-tracker]').getAttribute('aria-label')`),/HTA led by up to 21; BJK led by up to 4; 6 lead changes/);
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=time-leading]').textContent`),/HTA led \d+:\d\d.*Tied.*BJK led/);
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=margin-row] td:last-child').textContent`),'+18');
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=turning-points] > *').length`),4);
+  assert.equal(await browser.evaluate<number>(scroll),0);
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
+  // Before tip-off nothing has happened yet.
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Pregame').click(),true`);
+  await waitFor<string[]>(browser,values,v=>v.every(x=>x==='—'),10000,'empty cards before tip-off');
+  assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=lead-tracker]')&&!document.querySelector('[data-testid=turning-points]')`),true);
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}

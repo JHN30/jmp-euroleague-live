@@ -159,7 +159,11 @@ export function EvolutionLegend({ game }: { game: GameState }) {
   );
 }
 
-export function QuarterTable({ box }: { box: GameState["data"]["boxscore"] }) {
+/** Signed from the home side: "+14", "-10", "0". */
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+/** Points per period; with `margin`, a row of each period's and the game's margin from the home side. */
+export function QuarterTable({ box, margin = false }: { box: GameState["data"]["boxscore"]; margin?: boolean }) {
   if (!box?.length) return <Empty text="Waiting for period scores." />;
   const columns = periodColumns(box);
   return (
@@ -191,6 +195,20 @@ export function QuarterTable({ box }: { box: GameState["data"]["boxscore"] }) {
               <td className={`${tdClass} font-black`}>{t.totals.points}</td>
             </tr>
           ))}
+          {margin && box.length > 1 && (
+            <tr data-testid="margin-row">
+              <td className={`${tdClass} text-base-content/65`}>Margin</td>
+              {columns.map(({ key }) => {
+                const [home, away] = [box[0].quarters[key], box[1].quarters[key]];
+                return (
+                  <td key={key} className={`${tdClass} text-base-content/70`}>
+                    {home === undefined || away === undefined ? "—" : signed(home - away)}
+                  </td>
+                );
+              })}
+              <td className={`${tdClass} font-bold text-base-content/80`}>{signed(box[0].totals.points - box[1].totals.points)}</td>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
