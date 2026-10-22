@@ -9,6 +9,7 @@ export type ScheduleResult =
       ok: true;
       starts: Map<number, number>;
       teams: Map<number, [string, string]>;
+      tvCodes: Map<number, [string, string]>;
       capacities: Map<number, number>;
       durationMs: number;
       bytes: number;
@@ -20,7 +21,7 @@ export const scheduleUrl = (season: string) =>
 
 /**
  * Reads the season schedule once. `gameCode` and `utcDate` are required (entries without both are skipped);
- * `local.club.code` and `road.club.code` are kept when both are present, and `venue.capacity` when it is a positive number.
+ * `local.club.code` and `road.club.code` are kept when both are present, and their `tvCode`s likewise, and `venue.capacity` when it is a positive number.
  */
 export async function fetchSchedule(
   season: string,
@@ -51,12 +52,13 @@ export async function fetchSchedule(
     if (!Array.isArray(data)) return done("Schedule has no data list");
     const starts = new Map<number, number>(),
       teams = new Map<number, [string, string]>(),
+      tvCodes = new Map<number, [string, string]>(),
       capacities = new Map<number, number>();
     type Entry = {
       gameCode?: unknown;
       utcDate?: unknown;
-      local?: { club?: { code?: unknown } };
-      road?: { club?: { code?: unknown } };
+      local?: { club?: { code?: unknown; tvCode?: unknown } };
+      road?: { club?: { code?: unknown; tvCode?: unknown } };
       venue?: { capacity?: unknown };
     };
     const code = (x: unknown) => (typeof x === "string" ? x.trim() : "");
@@ -67,11 +69,14 @@ export async function fetchSchedule(
       const home = code(entry.local?.club?.code),
         away = code(entry.road?.club?.code);
       if (home && away) teams.set(entry.gameCode as number, [home, away]);
+      const homeTv = code(entry.local?.club?.tvCode),
+        awayTv = code(entry.road?.club?.tvCode);
+      if (homeTv && awayTv) tvCodes.set(entry.gameCode as number, [homeTv, awayTv]);
       const capacity = entry.venue?.capacity;
       if (typeof capacity === "number" && capacity > 0) capacities.set(entry.gameCode as number, capacity);
     }
     if (!starts.size) return done("Schedule has no usable games");
-    return { ok: true, starts, teams, capacities, durationMs: Math.round(performance.now() - started), bytes };
+    return { ok: true, starts, teams, tvCodes, capacities, durationMs: Math.round(performance.now() - started), bytes };
   } catch (e) {
     return done(e instanceof Error ? e.message : String(e));
   }

@@ -59,7 +59,7 @@ function Plays({ game, revealed }: { game: GameState; revealed: RevealedPlays })
   const h = game.data.header;
   const plays = revealed.plays;
   // Key moments are few and matter at once, so they follow the latest plays, not the gradual reveal.
-  const moments = keyMoments(game.data.playbyplay?.plays ?? []);
+  const moments = keyMoments(game.data.playbyplay?.plays ?? [], false, game.data.header);
   const freshMoments = useFreshIds(
     moments.map((m) => m.id),
     game.key,

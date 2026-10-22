@@ -8,6 +8,7 @@ import { crowd, headerDate, readable } from "../lib/overview.ts";
 import { periodRows } from "../lib/quarters.ts";
 import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
 import { statusTone } from "../lib/styles.ts";
+import { sideCodes } from "../lib/teams.ts";
 import { Compare } from "./charts.tsx";
 import { Dot, Empty, Panel, PanelTitle } from "./ui.tsx";
 
@@ -97,8 +98,8 @@ function Timeouts({ taken, tone }: { taken: number; tone: string }) {
 
 function TeamsPanel({ h }: { h: Header }) {
   const teams = [
-    { name: h.home, code: h.homeCode, text: "text-primary", fill: "bg-primary", edge: "border-primary" },
-    { name: h.away, code: h.awayCode, text: "text-secondary", fill: "bg-secondary", edge: "border-secondary" },
+    { name: h.home, code: sideCodes(h)[0], text: "text-primary", fill: "bg-primary", edge: "border-primary" },
+    { name: h.away, code: sideCodes(h)[1], text: "text-secondary", fill: "bg-secondary", edge: "border-secondary" },
   ];
   return (
     <div className="grid gap-5">

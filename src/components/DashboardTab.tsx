@@ -3,6 +3,7 @@ import type { GameState, Play } from "../../shared/model.ts";
 import { Evolution, EvolutionLegend } from "./charts.tsx";
 import { KeyPlayers } from "./KeyPlayers.tsx";
 import { KeyPlays } from "./KeyPlays.tsx";
+import { tvCode } from "../lib/teams.ts";
 import { ShootingPanel, type ShootingView } from "./ShootingPanel.tsx";
 import { Scoreboard } from "./Scoreboard.tsx";
 import { DetailsButton } from "./ui.tsx";
@@ -101,7 +102,9 @@ function TeamColumn({
   onOpen: Open;
 }) {
   const header = game.data.header;
+  // The club code matches plays and shots; the TV code is what the panels show.
   const code = side === "home" ? header?.homeCode : header?.awayCode;
+  const label = code && tvCode(header, code);
   const i = side === "home" ? 0 : 1;
   const playsLag = playsBehind(game.data, code ?? "", i) ? "Play-by-play has not caught up with the score yet" : undefined;
   const shotsLag = shotsBehind(game.data, code ?? "", i)
@@ -109,7 +112,7 @@ function TeamColumn({
     : undefined;
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2 lg:h-full">
-      <TeamPanel side={side} title="Key players" view="players" onOpen={onOpen} code={code} className="lg:flex-none">
+      <TeamPanel side={side} title="Key players" view="players" onOpen={onOpen} code={label} className="lg:flex-none">
         <KeyPlayers boxscore={game.data.boxscore} side={side} />
       </TeamPanel>
       <TeamPanel
@@ -117,7 +120,7 @@ function TeamColumn({
         title="Key plays"
         view="plays"
         onOpen={onOpen}
-        code={code}
+        code={label}
         behind={playsLag}
         className="lg:min-h-49 lg:flex-1"
       >
@@ -128,7 +131,7 @@ function TeamColumn({
         title="Shooting"
         view="shooting"
         onOpen={onOpen}
-        code={code}
+        code={label}
         behind={shotsLag}
         className="lg:flex-initial"
       >

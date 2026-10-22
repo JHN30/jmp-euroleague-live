@@ -1,4 +1,5 @@
 import type { GameState } from "../../shared/model.ts";
+import { tvCode } from "../lib/teams.ts";
 import { chartShots } from "../lib/shots.ts";
 import { countWithoutLocation, isFieldGoal, summarizeZones } from "../lib/zones.ts";
 import { ShotCourt } from "./ShotCourt.tsx";
@@ -47,7 +48,8 @@ export function ShootingPanel({
   const mine = (game.data.points ?? []).filter((s) => isFieldGoal(s) && s.team === code);
   const missing = countWithoutLocation(mine);
   const shots = h ? chartShots(mine, h) : [];
-  const team = code || (side === "home" ? "Home" : "Away");
+  // Filtered by club code, labelled by TV code.
+  const team = tvCode(h, code) || (side === "home" ? "Home" : "Away");
   const unlocated = missing ? `${missing} without a location not shown` : "";
   // Before the first shot the court is drawn empty, so the dashboard keeps its in-game layout.
   const waiting = !shots.length && !missing;

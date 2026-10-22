@@ -5,6 +5,7 @@ import { displayPeriod, gameStatus } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
 import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
+import { sideCodes } from "../lib/teams.ts";
 import { statusTone } from "../lib/styles.ts";
 import { Dot } from "./ui.tsx";
 
@@ -169,7 +170,7 @@ export function Scoreboard({
       <div
         className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-6 sm:gap-6 sm:px-6 sm:py-8 ${fill ? "min-h-0 flex-1 lg:gap-4 lg:py-2" : ""}`}
       >
-        <Team side="home" code={h?.homeCode} name={h?.home} compact={fill} />
+        <Team side="home" code={h && sideCodes(h)[0]} name={h?.home} compact={fill} />
         <div className="text-center" data-testid="score">
           <strong
             className={`block whitespace-nowrap text-4xl font-black leading-none tracking-tight tabular-nums sm:text-6xl ${fill ? "lg:text-5xl 2xl:text-6xl" : ""}`}
@@ -199,7 +200,7 @@ export function Scoreboard({
           {!fill && statusChip}
           {!fill && clockNote}
         </div>
-        <Team side="away" code={h?.awayCode} name={h?.away} compact={fill} />
+        <Team side="away" code={h && sideCodes(h)[1]} name={h?.away} compact={fill} />
       </div>
       {fill && !!game.data.boxscore?.length && (
         <div className="border-t border-base-300 px-3 py-2">
@@ -207,8 +208,8 @@ export function Scoreboard({
               played follows the clock line, so a break does not show the next period as played. */}
           <PeriodScores
             box={reconcileBox(game.data.boxscore, score, currentPeriod(game.data))!}
-            home={h?.homeCode ?? ""}
-            away={h?.awayCode ?? ""}
+            home={h ? sideCodes(h)[0] : ""}
+            away={h ? sideCodes(h)[1] : ""}
             period={displayPeriod(h, plays)}
           />
         </div>

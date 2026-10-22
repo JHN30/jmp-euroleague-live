@@ -55,8 +55,9 @@ export function gameTiles(games: GameListing[]): GameTile[] {
     .map(({ g }) => {
       const h = g.header,
         upcoming = group(g.phase) === 1;
-      const home = h?.homeCode || g.schedule?.home,
-        away = h?.awayCode || g.schedule?.away;
+      // TV codes, this season's display codes: from Header, else the schedule, else the club codes.
+      const home = h?.tvCodes?.[0] || h?.homeCode || g.schedule?.tvCodes?.[0] || g.schedule?.home,
+        away = h?.tvCodes?.[1] || h?.awayCode || g.schedule?.tvCodes?.[1] || g.schedule?.away;
       const codes: [string, string] | null = home && away ? [home, away] : null;
       return {
         key: g.key,

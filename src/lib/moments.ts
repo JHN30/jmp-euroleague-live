@@ -1,6 +1,7 @@
 import { periodLabel, type GameState, type Header, type Play } from "../../shared/model.ts";
 import { describe, playerName, type EventRowData } from "./events.ts";
 import { periodNumber } from "./quarters.ts";
+import { tvCode } from "./teams.ts";
 
 export type StatusTone = "live" | "pause" | "end";
 export type GameStatus = { label: string; tone: StatusTone };
@@ -54,13 +55,13 @@ export function gameStatus(phase: GameState["phase"], header: Header | undefined
   if (!header || phase === "waiting" || phase === "pregame") return null;
   if (phase === "final") return { label: "Final", tone: "end" };
   const last = lastRealPlay(plays);
-  const team = last?.team ? ` · ${last.team}` : "";
+  const team = last?.team ? ` · ${tvCode(header, last.team)}` : "";
   switch (last?.type) {
     case "TOUT":
     case "TOUT_TV": {
       const called = plays.find((p) => p.type === "TOUT" && p.period === last.period && p.clock === last.clock);
       if (!called) return { label: "TV timeout", tone: "pause" };
-      return { label: `Timeout${called.team ? ` · ${called.team}` : ""}`, tone: "pause" };
+      return { label: `Timeout${called.team ? ` · ${tvCode(header, called.team)}` : ""}`, tone: "pause" };
     }
     case "CCH":
       return { label: `Coach's challenge${team}`, tone: "pause" };
@@ -115,8 +116,9 @@ const freeThrows: Record<string, MomentKind> = { FTM: "freethrow", FTA: "freethr
 /**
  * Key moments in play order. Recomputed from the whole list, so corrected or reordered plays stay consistent. With
  * `withFreeThrows` made and missed free throws are moments too (a team's Key plays panel); the game-wide lists leave them out.
+ * With `header`, teams in the texts are shown by their TV codes; the moments' plays keep the club codes.
  */
-export function keyMoments(plays: Play[], withFreeThrows = false): Moment[] {
+export function keyMoments(plays: Play[], withFreeThrows = false, header?: Header): Moment[] {
   const moments: Moment[] = [];
   let score: [number, number] | null = null; // latest scoring play's score
   let leader = 0; // sign of the last nonzero margin (home minus away)
@@ -130,7 +132,7 @@ export function keyMoments(plays: Play[], withFreeThrows = false): Moment[] {
         play,
         kind,
         title: play.type === "EP" && play.period === "Q2" ? `${title} · Halftime` : title,
-        detail: stoppage ? [play.team, detail].filter(Boolean).join(" · ") : detail,
+        detail: stoppage ? [tvCode(header, play.team), detail].filter(Boolean).join(" · ") : detail,
         score: play.score ?? score,
       });
     } else if (personalFouls.has(play.type) && foulCount(play) === 5) {
@@ -139,7 +141,7 @@ export function keyMoments(plays: Play[], withFreeThrows = false): Moment[] {
         play,
         kind: "foulout",
         title: "Fouled out",
-        detail: [playerName(play.player), play.team].filter(Boolean).join(" · "),
+        detail: [playerName(play.player), tvCode(header, play.team)].filter(Boolean).join(" · "),
         score,
       });
     }
@@ -150,7 +152,7 @@ export function keyMoments(plays: Play[], withFreeThrows = false): Moment[] {
     const prev: [number, number] = score ?? [0, 0];
     score = play.score;
     if (sign !== 0 && leader !== 0 && sign !== leader)
-      moments.push({ id: `lead:${play.id}`, play, kind: "lead", title: "Lead change", detail: `${play.team} lead`, score: play.score });
+      moments.push({ id: `lead:${play.id}`, play, kind: "lead", title: "Lead change", detail: `${tvCode(header, play.team)} lead`, score: play.score });
     else if (sign === 0 && prev[0] !== prev[1])
       moments.push({ id: `lead:${play.id}`, play, kind: "lead", title: "Tied", detail: "", score: play.score });
     if (sign !== 0) leader = sign;
@@ -171,9 +173,9 @@ export const momentRow = (m: Moment): EventRowData => ({
 });
 
 /** A team's baskets, free throws (made and missed), own timeouts, and technical-type fouls, newest first. Plays with another or no team never match. */
-export function teamKeyPlays(plays: Play[], teamCode: string, limit: number): Moment[] {
+export function teamKeyPlays(plays: Play[], teamCode: string, limit: number, header?: Header): Moment[] {
   if (!teamCode) return [];
-  return keyMoments(plays, true)
+  return keyMoments(plays, true, header)
     .filter(
       (m) =>
         m.play.team === teamCode &&

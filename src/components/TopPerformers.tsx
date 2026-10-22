@@ -1,4 +1,5 @@
 import type { GameState } from "../../shared/model.ts";
+import { sideCodes } from "../lib/teams.ts";
 import { topPerformers, type Leader } from "../lib/performers.ts";
 import { tableClass, tdClass, thClass } from "../lib/styles.ts";
 import { Empty } from "./ui.tsx";
@@ -30,8 +31,8 @@ export function TopPerformers({ game }: { game: GameState }) {
         <thead>
           <tr>
             <th className={thClass}>Statistic</th>
-            <th className={`${thClass} !text-left`}>{h?.homeCode || "Home"}</th>
-            <th className={`${thClass} !text-left`}>{h?.awayCode || "Away"}</th>
+            <th className={`${thClass} !text-left`}>{sideCodes(h)[0]}</th>
+            <th className={`${thClass} !text-left`}>{sideCodes(h)[1]}</th>
           </tr>
         </thead>
         <tbody>

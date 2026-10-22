@@ -1,4 +1,5 @@
 import type { GameState } from "../../shared/model.ts";
+import { sideCodes } from "../lib/teams.ts";
 import { chartShots } from "../lib/shots.ts";
 import { countWithoutLocation, isFieldGoal } from "../lib/zones.ts";
 import { ShotCourt } from "./ShotCourt.tsx";
@@ -26,8 +27,7 @@ export function ShotChart({ game }: { game: GameState }) {
   const missing = countWithoutLocation(points.filter(isFieldGoal));
   const shots = h ? chartShots(points, h) : [];
   const note = `Field goals at their recorded position, free throws excluded${missing ? ` · ${missing} without a location not shown` : ""}`;
-  const home = h?.homeCode || "Home";
-  const away = h?.awayCode || "Away";
+  const [home, away] = sideCodes(h);
   return (
     <Panel className="lg:col-span-2">
       <PanelTitle title="Shot chart" note={note} />

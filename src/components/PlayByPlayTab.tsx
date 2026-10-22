@@ -30,7 +30,7 @@ export function PlayByPlayTab({
   const plays = revealed.plays;
   // Rows are built after filtering, so a substitution never spans a filtered-out play; newest first.
   const inPeriod = (p: { period: string }) => period === "All periods" || p.period === period;
-  const allMoments = keyMoments(game.data.playbyplay?.plays ?? []);
+  const allMoments = keyMoments(game.data.playbyplay?.plays ?? [], false, game.data.header);
   const freshMoments = useFreshIds(
     allMoments.map((m) => m.id),
     game.key,

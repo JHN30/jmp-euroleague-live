@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Header } from "../../shared/model.ts";
+import { tvCode } from "../lib/teams.ts";
 import type { EventRowData } from "../lib/events.ts";
 
 /** One play-by-play row: team chip (absent for game events), plain title, detail, and score. Fresh rows were just revealed. */
@@ -37,7 +38,7 @@ export function EventRow({
             title={name}
             data-testid="team-chip"
           >
-            {row.team}
+            {tvCode(header, row.team)}
           </span>
         )}
         <div className="min-w-0">

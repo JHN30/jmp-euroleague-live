@@ -12,7 +12,7 @@ const MIN_ROWS = 2;
 
 /** One team's latest baskets, timeouts, and technical-type fouls, newest first; new ones slide in and flash. */
 export function KeyPlays({ plays, code, header, gameKey }: { plays: Play[]; code: string; header?: Header; gameKey: string }) {
-  const moments = teamKeyPlays(plays, code, LIMIT);
+  const moments = teamKeyPlays(plays, code, LIMIT, header);
   const fresh = useFreshIds(
     moments.map((m) => m.id),
     gameKey,

@@ -1,4 +1,5 @@
 import type { GameState } from "../../shared/model.ts";
+import { sideCodes } from "../lib/teams.ts";
 import { countWithoutLocation, isFieldGoal, summarizeZones } from "../lib/zones.ts";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 import { ZoneCourt } from "./ZoneCourt.tsx";
@@ -7,7 +8,8 @@ export function ShotZones({ game }: { game: GameState }) {
   const h = game.data.header;
   const fieldGoals = (game.data.points ?? []).filter(isFieldGoal);
   const missing = countWithoutLocation(fieldGoals);
-  const teams = [h?.homeCode || "Home", h?.awayCode || "Away"];
+  // Labels are TV codes; shots are filtered by the club codes they carry.
+  const teams = sideCodes(h);
   const note = `Field goals by zone, free throws excluded${missing ? ` · ${missing} without a location not shown` : ""}`;
   return (
     <Panel className="lg:col-span-2">

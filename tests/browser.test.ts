@@ -175,8 +175,8 @@ test('a finished game downloads once and plays in the browser without a socket',
   // Score evolution: each line has a head dot on its last point, and the drawn points are the recording's own series.
   const heads=await browser.evaluate<string[]>(`['home','away'].map(side=>{const p=document.querySelector('[data-testid=dashboard] polyline.line-'+side);const h=document.querySelector('[data-testid=dashboard] [data-testid=evolution-head][data-side='+side+']');const pts=p.getAttribute('points').trim().split(' ');const last=pts.at(-1).split(',').map(Number);return [pts.length,Math.abs(last[0]-Number(h.getAttribute('cx')))<0.01&&Math.abs(last[1]-Number(h.getAttribute('cy')))<0.01].join(':')})`);
   assert.deepEqual(heads,[`${recordedStore.state.data.evolution!.home.length}:true`,`${recordedStore.state.data.evolution!.away.length}:true`]);
-  // The header carries compact period scores under team codes; the total matches the final score.
-  assert.equal(await browser.evaluate<string>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody th')].map(t=>t.textContent).join(',')`),`${recordedStore.state.data.header!.homeCode},${recordedStore.state.data.header!.awayCode}`);
+  // The header carries compact period scores under the TV codes; the total matches the final score.
+  assert.equal(await browser.evaluate<string>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody th')].map(t=>t.textContent).join(',')`),recordedStore.state.data.header!.tvCodes.join(','));
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody tr')].map(r=>r.lastElementChild.textContent)`),['100','82']);
   const rec=recordedStore.state.data;
   const shooting=(side:string)=>`document.querySelector('[data-panel=${side}-shooting] [data-testid=shooting-panel]')`;
@@ -206,7 +206,7 @@ test('a finished game downloads once and plays in the browser without a socket',
   const evo=`document.querySelector('[data-testid=detail-page][data-detail=score-evolution]')`;
   assert.deepEqual(await browser.evaluate<string[]>(`[...${evo}.querySelectorAll('[data-testid=evolution-period] text')].map(t=>t.textContent)`),['Q1','Q2','Q3','Q4']);
   assert.equal(await browser.evaluate<number>(`${evo}.querySelectorAll('[data-testid=evolution-end]').length`),2);
-  assert.match(await browser.evaluate<string>(`${evo}.querySelector('svg').getAttribute('aria-label')`),/; now HTA \d+, BES \d+; HTA biggest lead \d+ at \d+′/);
+  assert.match(await browser.evaluate<string>(`${evo}.querySelector('svg').getAttribute('aria-label')`),/; now HTA \d+, BJK \d+; HTA biggest lead \d+ at \d+′/);
   await backToDashboard(browser);
   await openDetail(browser,'plays');
   // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.
@@ -413,6 +413,32 @@ test('the Rotations tab shows each player\x27s stints, the minutes check, stint 
   assert.equal(await browser.evaluate<number>(scroll),0);
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('team codes show as TV codes on every tab while plays and shots still attach to the right team',{skip,timeout:120000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ // Game 48 is HTA (TV HTA) against BES, whose TV code this season is BJK.
+ const text=`document.body.innerText`;
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
+  await waitFor<string>(browser,text,v=>/\bBJK\b/.test(v),10000,'BJK on the dashboard');
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=game-strip]').textContent`),/HTA – BJK/);
+  // Besiktas's panels still have its key plays and shots, matched by the club code.
+  assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=key-plays]')[1].children.length`)>1);
+  assert.ok(!(await browser.evaluate<string>(`document.querySelectorAll('[data-testid=shooting-panel]')[1].textContent`)).includes('Shots appear once'));
+  for(const name of ['Dashboard','Overview','Box score','Game flow','Rotations','Play-by-play']){
+   await tab(browser,name);
+   await new Promise(r=>setTimeout(r,400));
+   const page=await browser.evaluate<string>(text);
+   assert.doesNotMatch(page,/\bBES\b/,`${name} shows no club code BES`);
+   assert.match(page,/\bBJK\b/,`${name} shows BJK`);
+  }
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}

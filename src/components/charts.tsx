@@ -3,6 +3,7 @@ import type { StatRow } from "../lib/boxstats.ts";
 import { periodColumns } from "../lib/quarters.ts";
 import { biggestLeads, currentScore, extendEvolution, lastScoringPlay, playMinute } from "../lib/scoring.ts";
 import { tableClass, tdClass, thClass } from "../lib/styles.ts";
+import { sideCodes } from "../lib/teams.ts";
 import { useElementSize } from "../element-size.ts";
 import { useSeriesTween } from "../series-tween.ts";
 import { Empty } from "./ui.tsx";
@@ -54,7 +55,7 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
     return <circle cx={x} cy={y} r={4} className={`head head-${side}`} aria-hidden="true" data-testid="evolution-head" data-side={side} />;
   };
   const h = game.data.header;
-  const codes = [h?.homeCode || "Home", h?.awayCode || "Away"] as const;
+  const codes = sideCodes(h);
   // The current scores beside the line ends, pushed apart when they would overlap; the higher score (home on a tie) on top.
   // Rounded: while a line animates its value passes through fractions, and the label counts up in whole points.
   const ends = [Math.round(e.home.at(-1) ?? 0), Math.round(e.away.at(-1) ?? 0)];
@@ -149,11 +150,11 @@ export function EvolutionLegend({ game }: { game: GameState }) {
     <div className="mt-3 flex justify-center gap-5 text-xs font-semibold text-base-content/70">
       <span className="flex items-center gap-1.5">
         <i className="inline-block h-0.5 w-4 rounded bg-primary" aria-hidden="true" />
-        {h?.homeCode || "Home"}
+        {sideCodes(h)[0]}
       </span>
       <span className="flex items-center gap-1.5">
         <i className="inline-block h-0.5 w-4 rounded bg-secondary" aria-hidden="true" />
-        {h?.awayCode || "Away"}
+        {sideCodes(h)[1]}
       </span>
     </div>
   );

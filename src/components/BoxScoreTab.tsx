@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { GameState, Player } from "../../shared/model.ts";
 import { advancedStats, boxViews, type AdvancedStats, type BoxView } from "../lib/boxstats.ts";
 import { compactTdClass, compactThClass, tableClass } from "../lib/styles.ts";
+import { sideCodes } from "../lib/teams.ts";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
 /** `clock`: the value moves with the game clock (minutes and what depends on them), so a change is not highlighted. */
@@ -126,7 +127,7 @@ export function BoxScoreTab({
           <div className="tab-strip tab-level-2 border-b-0" role="group" aria-label="Team">
             {[0, 1].map((i) => (
               <button className={toggleClass} aria-pressed={team === i} key={i} onClick={() => onTeam(i)}>
-                {i === 0 ? h?.homeCode || "Home" : h?.awayCode || "Away"}
+                {sideCodes(h)[i]}
               </button>
             ))}
           </div>

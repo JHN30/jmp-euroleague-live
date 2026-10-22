@@ -10,8 +10,8 @@ export type Comparison = {label:string;home:number;away:number}[];
 export type EndpointData = {header:Header;boxscore:TeamBox[];playbyplay:{plays:Play[];actualPeriod:number;ended:boolean};points:Shot[];evolution:{minutes:number[];home:number[];away:number[]};comparison:Comparison;shootinggraphic:Comparison};
 export type SourceState = {status:'waiting'|'ok'|'empty'|'error'|'blocked';checkedAt:string|null;validAt:string|null;changedAt:string|null;error:string|null;httpStatus:number|null;failures:number;nextCheckAt:string|null};
 /** Scheduled start and the time polling opens (ISO, UTC); `opensAt` is the start minus the opening lead. */
-/** home/away: team codes from the season schedule, when it lists both; capacity: the venue's seats, when listed. */
-export type GameSchedule = {start:string;opensAt:string;home?:string;away?:string;capacity?:number};
+/** home/away: club codes from the season schedule, when it lists both; tvCodes: the season's display codes likewise; capacity: the venue's seats, when listed. */
+export type GameSchedule = {start:string;opensAt:string;home?:string;away?:string;tvCodes?:[string,string];capacity?:number};
 export type GameState = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;revision:number;sourceTime:string;phase:'waiting'|'pregame'|'in-progress'|'finalizing'|'final';sources:Record<Endpoint,SourceState>;data:Partial<EndpointData>;halted:boolean;replay?:{start:number;end:number;tipOff?:number;position:number;playing:boolean;speed:number}};
 export type GameMode = 'live'|'replay'|'playback';
 export type GameListing = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;phase:GameState['phase'];header?:Header};
