@@ -54,3 +54,9 @@ export const COURT_VIEW = {
   w: STRIP_TO + 10 - (COURT.baselineY - 10),
   h: 2 * COURT.halfWidth + 20,
 };
+
+/**
+ * The widest a full-size court (with its team header) may be so it still fits the window height below the site header,
+ * panel title, and team header; never narrower than 18rem.
+ */
+export const FIT_SCREEN_WIDTH = `max(18rem, calc((100dvh - 17rem) * ${COURT_VIEW.w / COURT_VIEW.h}))`;

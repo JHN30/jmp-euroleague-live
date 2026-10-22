@@ -50,6 +50,16 @@ const percent = (row: ZoneRow) => `${Math.round((100 * row.made) / row.attempts)
 
 const outline = { paintOrder: "stroke", stroke: "var(--color-base-100)", strokeWidth: 6 } as const;
 
+// Zone edges, drawn over the fills so neighbouring zones read apart and no coloured seam shows where they meet.
+const edge = {
+  fill: "none",
+  stroke: "var(--color-base-content)",
+  strokeOpacity: 0.45,
+  strokeWidth: 1.5,
+  vectorEffect: "non-scaling-stroke",
+} as const;
+const rays = (deg: number) => ([-1, 1] as const).map((s) => `M 0,0 L ${points(ray(deg, s))}`).join(" ");
+
 /** One zone's made/attempted and percent. With `animate` the numbers count up, and a zone that first appears fades in. */
 function ZoneLabel({ row, animate, settled, large }: { row: ZoneRow; animate: boolean; settled: boolean; large: boolean }) {
   const [fade] = useState(animate && settled);
@@ -79,7 +89,7 @@ function ZoneLabel({ row, animate, settled, large }: { row: ZoneRow; animate: bo
 }
 
 /**
- * One team's zone heat map. `fill` is the dashboard panel form (no caption, larger numbers); `animate` counts
+ * One team's zone heat map. `fill` is the dashboard panel form (larger numbers); `animate` counts
  * zone numbers up and fades in new zones. Nothing animates on the first render.
  */
 export function ZoneCourt({
@@ -109,7 +119,6 @@ export function ZoneCourt({
 
   return (
     <figure className={`relative min-w-0${fillSpace ? " lg:h-full" : ""}`} data-testid="zone-court">
-      {!fillSpace && <figcaption className="micro-label mb-2">{team}</figcaption>}
       <svg
         viewBox={`${COURT_VIEW.x} ${COURT_VIEW.y} ${COURT_VIEW.w} ${COURT_VIEW.h}`}
         className={`block w-full rounded-field bg-base-100${fillSpace ? " lg:h-full" : ""}`}
@@ -154,7 +163,9 @@ export function ZoneCourt({
                   style={{ fill: fill(s < 0 ? "Right corner 3" : "Left corner 3") }}
                 />
               ))}
+              <path d={`${rays(WING_ANGLE)} M ${-BIG},${CMAX} H ${BIG}`} {...edge} />
             </g>
+            <circle r={DEEP_THREE_DISTANCE} {...edge} />
           </g>
 
           {/* Two-point zones inside the line: central, wings, corners, then the paint and restricted area. */}
@@ -174,6 +185,8 @@ export function ZoneCourt({
                 style={{ fill: fill(s < 0 ? "Right corner mid-range" : "Left corner mid-range") }}
               />
             ))}
+            {/* The paint and restricted area, drawn next, hide these edges where they cross them. */}
+            <path d={`${rays(CORNER_ANGLE)} ${rays(WING_ANGLE)}`} {...edge} />
             <rect
               x={-COURT.laneHalfWidth}
               y={BASE}

@@ -5,7 +5,7 @@ import { detailViews, type DetailView } from "../lib/detail.ts";
 import { eventRows } from "../lib/events.ts";
 import { keyMoments, momentRow } from "../lib/moments.ts";
 import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
-import { focusRing } from "../lib/styles.ts";
+import { focusRing, toggleClass } from "../lib/styles.ts";
 import type { RevealedPlays } from "../reveal.ts";
 import { Compare, Evolution, EvolutionLegend, QuarterTable } from "./charts.tsx";
 import { EventRow } from "./events.tsx";
@@ -94,14 +94,29 @@ function Plays({ game, revealed }: { game: GameState; revealed: RevealedPlays })
   );
 }
 
-/** Zone heat maps and the shot chart; also the Shooting tab. */
-export function Shooting({ game }: { game: GameState }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <ShotZones game={game} />
-      <ShotChart game={game} />
+export const shootingViews = ["Zones", "Chart"] as const;
+export type ShootingTabView = (typeof shootingViews)[number];
+
+/** Zone heat maps or the shot chart, one at a time behind a switch; also the Shooting tab. */
+export function Shooting({
+  game,
+  view,
+  onView,
+}: {
+  game: GameState;
+  view: ShootingTabView;
+  onView: (view: ShootingTabView) => void;
+}) {
+  const controls = (
+    <div className="tab-strip tab-level-2 border-b-0" role="group" aria-label="Shooting view" data-testid="shooting-switch">
+      {shootingViews.map((v) => (
+        <button className={toggleClass} aria-pressed={view === v} key={v} onClick={() => onView(v)}>
+          {v}
+        </button>
+      ))}
     </div>
   );
+  return view === "Zones" ? <ShotZones game={game} controls={controls} /> : <ShotChart game={game} controls={controls} />;
 }
 
 /**
@@ -113,11 +128,15 @@ export function DetailPage({
   game,
   revealed,
   onBack,
+  shooting,
+  onShooting,
 }: {
   view: DetailView;
   game: GameState;
   revealed: RevealedPlays;
   onBack: () => void;
+  shooting: ShootingTabView;
+  onShooting: (view: ShootingTabView) => void;
 }) {
   const page = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -144,7 +163,7 @@ export function DetailPage({
       {view === "score-evolution" && <ScoreEvolution game={game} />}
       {view === "players" && <Players game={game} />}
       {view === "plays" && <Plays game={game} revealed={revealed} />}
-      {view === "shooting" && <Shooting game={game} />}
+      {view === "shooting" && <Shooting game={game} view={shooting} onView={onShooting} />}
     </div>
   );
 }

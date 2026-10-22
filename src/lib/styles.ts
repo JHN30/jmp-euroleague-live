@@ -28,3 +28,6 @@ export const statusTone: Record<StatusTone, string> = {
   pause: "bg-warning/15 text-warning",
   end: "bg-base-300 text-base-content/80",
 };
+
+/** A button in a pressed-state switch (Box score views, Shooting views). */
+export const toggleClass = "tab focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";

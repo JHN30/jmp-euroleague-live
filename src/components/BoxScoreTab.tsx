@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { GameState, Player } from "../../shared/model.ts";
 import { advancedStats, boxViews, type AdvancedStats, type BoxView } from "../lib/boxstats.ts";
-import { compactTdClass, compactThClass, tableClass } from "../lib/styles.ts";
+import { compactTdClass, compactThClass, tableClass, toggleClass } from "../lib/styles.ts";
 import { sideCodes } from "../lib/teams.ts";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
@@ -95,8 +95,6 @@ function PlayerRow({ p, view, team, total = false }: { p: Player; view: BoxView;
     </tr>
   );
 }
-
-const toggleClass = "tab focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
 
 export function BoxScoreTab({
   game,

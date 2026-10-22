@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {gameMoments,loadRecording,loadRecordings} from '../server/replay.ts';
 import {GameStore} from '../server/state.ts';
 import {hasLocation,isFieldGoal} from '../src/lib/zones.ts';
+import {advancedStats} from '../src/lib/boxstats.ts';
 const chrome=findChrome();
 const skip=chrome?false:'Chrome/Edge/Chromium not found (set CHROME_PATH)';
 type Row={checked:string;valid:string;changed:string;next:string};
@@ -165,6 +166,15 @@ test('a finished game downloads once and plays in the browser without a socket',
   const located=recordedStore.state.data.points!.filter(isFieldGoal).filter(hasLocation).length;
   assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=zone-courts] [data-testid=zone-court]").length'),2);
   assert.equal(await browser.evaluate<number>('[...document.querySelectorAll("[data-testid=zone-courts] table tbody tr td:nth-child(2)")].reduce((n,td)=>n+Number(td.textContent.split("/")[1]),0)'),located);
+  // Zones show first, under each team's header from the box score; the switch swaps in the shot chart.
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=shot-chart]')`),false);
+  const shotLine=(pair:string)=>{const [m,a]=pair.split('/').map(Number);return `${m}-${a} (${a?(100*m/a).toFixed(1)+'%':'—'})`;};
+  const homeTotals=recordedStore.state.data.boxscore![0].totals;
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelector('[data-testid=team-shooting]').querySelectorAll('dd')].map(d=>d.textContent)`),[shotLine(homeTotals.two),shotLine(homeTotals.three),advancedStats(homeTotals).efgPct+'%']);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=team-shooting]').length`),2);
+  await browser.evaluate(`[...document.querySelectorAll('[data-testid=shooting-switch] button')].find(b=>b.textContent==='Chart').click(),true`);
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=shot-chart]')&&!document.querySelector('[data-testid=zone-courts]')`,v=>v,5000,'the shot chart after the switch');
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=team-shooting]').length`),2);
   // Shot chart: a court per team, one marker per located field goal, made as dots and missed as crosses.
   const markers=await browser.evaluate<string[]>('[...document.querySelectorAll("[data-testid=shot-markers] > * > *")].map(m=>m.tagName)');
   assert.equal(markers.length,located);
@@ -243,7 +253,14 @@ test('a finished game downloads once and plays in the browser without a socket',
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('#game-view [data-testid=shared-row] span')].map(s=>s.textContent)`),['Lead changes','Ties']);
   assert.ok(await browser.evaluate<boolean>(`document.documentElement.scrollWidth<=document.documentElement.clientWidth`),'no horizontal overflow');
   await tab(browser,'Shooting');
-  await waitFor<boolean>(browser,`!!document.querySelector('#game-view [data-testid=zone-courts]')&&!!document.querySelector('#game-view [data-testid=shot-chart]')`,v=>v,5000,'the shooting views');
+  // The choice made on the detail view carries over, and survives a trip to another tab.
+  await waitFor<boolean>(browser,`!!document.querySelector('#game-view [data-testid=shot-chart]')`,v=>v,5000,'the shot chart kept from the detail view');
+  await browser.evaluate(`[...document.querySelectorAll('[data-testid=shooting-switch] button')].find(b=>b.textContent==='Zones').click(),true`);
+  await waitFor<boolean>(browser,`!!document.querySelector('#game-view [data-testid=zone-courts]')`,v=>v,5000,'zones after the switch');
+  await browser.evaluate(`[...document.querySelectorAll('[data-testid=shooting-switch] button')].find(b=>b.textContent==='Chart').click(),true`);
+  await tab(browser,'Overview');
+  await tab(browser,'Shooting');
+  await waitFor<boolean>(browser,`!!document.querySelector('#game-view [data-testid=shot-chart]')&&!document.querySelector('#game-view [data-testid=zone-courts]')`,v=>v,5000,'the chart kept across tabs');
   const requests=await browser.evaluate<string[]>(`performance.getEntriesByType('resource').map(e=>e.name)`);
   assert.equal(requests.filter(r=>r.includes('/timeline')).length,1,'timeline downloaded once');
   assert.deepEqual(requests.filter(r=>r.includes('/socket.io')),[]);
@@ -311,7 +328,7 @@ test('detail views have addresses: a link opens the view, Back leaves it, an unk
  try{
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/#/dashboard/shooting`});
   await waitFor<string>(browser,title,v=>v==='Shooting',30000,'the Shooting view from the address');
-  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=zone-courts]')&&!!document.querySelector('[data-testid=shot-chart]')`),true);
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=zone-courts]')&&!document.querySelector('[data-testid=shot-chart]')`),true,'Zones by default');
   assert.equal(await browser.evaluate<string>(`document.querySelector('[role=tab][aria-selected=true]').textContent`),'Dashboard');
   // Back from a view opened by the address leaves the page's own history; the button clears the hash instead.
   await browser.evaluate(`document.querySelector('[data-testid=detail-back]').click(),true`);

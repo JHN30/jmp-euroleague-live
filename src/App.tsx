@@ -10,7 +10,7 @@ import { RotationsTab } from "./components/RotationsTab.tsx";
 import { TeamComparisonTab } from "./components/TeamComparisonTab.tsx";
 import type { BoxView } from "./lib/boxstats.ts";
 import { DashboardTab } from "./components/DashboardTab.tsx";
-import { DetailPage, Shooting } from "./components/DetailPage.tsx";
+import { DetailPage, Shooting, type ShootingTabView } from "./components/DetailPage.tsx";
 import { Footer } from "./components/Footer.tsx";
 import { Header, PageHeading } from "./components/Header.tsx";
 import { PlayByPlayTab } from "./components/PlayByPlayTab.tsx";
@@ -59,6 +59,7 @@ export function App() {
   };
   const [team, setTeam] = useState(0);
   const [boxView, setBoxView] = useState<BoxView>("Traditional");
+  const [shooting, setShooting] = useState<ShootingTabView>("Zones");
   const [period, setPeriod] = useState("All periods");
   const [scoring, setScoring] = useState(false);
   const [moments, setMoments] = useState(false);
@@ -134,7 +135,14 @@ export function App() {
               <Tabs current={view} onChange={chooseTab} names={playback.active ? playbackTabs : undefined} />
               <TabPanel current={view}>
                 {view === "Dashboard" && detail && (
-                  <DetailPage view={detail} game={game} revealed={revealed} onBack={closeDetail} />
+                  <DetailPage
+                    view={detail}
+                    game={game}
+                    revealed={revealed}
+                    onBack={closeDetail}
+                    shooting={shooting}
+                    onShooting={setShooting}
+                  />
                 )}
                 {view === "Dashboard" && !detail && (
                   <DashboardTab
@@ -153,7 +161,7 @@ export function App() {
                 {view === "Game flow" && <GameFlowTab game={game} plays={game.data.playbyplay?.plays ?? []} />}
                 {view === "Rotations" && <RotationsTab game={game} plays={game.data.playbyplay?.plays ?? []} />}
                 {view === "Team comparison" && <TeamComparisonTab game={game} />}
-                {view === "Shooting" && <Shooting game={game} />}
+                {view === "Shooting" && <Shooting game={game} view={shooting} onView={setShooting} />}
                 {view === "Play-by-play" && (
                   <PlayByPlayTab
                     revealed={revealed}

@@ -39,7 +39,7 @@ function Marker({ shot, drop, big }: { shot: ChartShot; drop: boolean; big: bool
 }
 
 /**
- * One team's shot chart. `fill` is the dashboard panel form (no caption). `animate` drops in
+ * One team's shot chart. `fill` is the dashboard panel form, sized to its panel. `animate` drops in
  * shots that arrive after the first render of this `gameKey`, using the same freshness rule as the other live lists.
  */
 export function ShotCourt({
@@ -62,7 +62,6 @@ export function ShotCourt({
   );
   return (
     <figure className={`relative min-w-0${fill ? " lg:h-full" : ""}`} data-testid="shot-court">
-      {!fill && <figcaption className="micro-label mb-2">{team}</figcaption>}
       <svg
         viewBox={`${COURT_VIEW.x} ${COURT_VIEW.y} ${COURT_VIEW.w} ${COURT_VIEW.h}`}
         className={`block w-full rounded-field bg-base-100${fill ? " lg:h-full" : ""}`}
