@@ -226,18 +226,29 @@ test('a finished game downloads once and plays in the browser without a socket',
   const rowTitles=`[...document.querySelectorAll('[data-testid=event-row] b')].map(b=>b.textContent)`;
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=event-row] [data-testid=team-chip]').length`)>0,'team chips in Latest possessions');
   await tab(browser,'Play-by-play');
-  const titles=await waitFor<string[]>(browser,rowTitles,v=>v.length>100,10000,'play-by-play rows');
-  assert.ok(titles.includes('Substitution'));assert.ok(titles.includes('Two-pointer made'));
+  // Readable rows: one sentence per action, scoring rows with the points added, tagged key moments, and period headings.
+  const rowTexts=`[...document.querySelectorAll('[data-testid=pbp-text]')].map(p=>p.textContent)`;
+  const texts=await waitFor<string[]>(browser,rowTexts,v=>v.length>100,10000,'play-by-play rows');
+  assert.ok(texts.some(t=>/^A\. Coffey hits a three · assist T\. Satoransky/.test(t)),'a basket with its assist in one row');
+  assert.ok(texts.some(t=>/ in for /.test(t)),'grouped substitutions');
+  assert.ok(texts.some(t=>/^V\. Micic fouls A\. Zizic.*Fouled out/i.test(t)),'a tagged foul-out');
+  assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=pbp-row][data-level=score]').length`)>50);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-period]')].map(d=>d.textContent.slice(0,2))`),['Q4','Q3','Q2','Q1']);
+  assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=pbp-tag]').length`)>0);
+  assert.equal(await browser.evaluate<string>(text('[data-testid=pbp-count]')),String(texts.length));
   // "Key moments only" lists moments, disables "Scoring only", and resets on game change.
   const checkbox=(label:string)=>'[...document.querySelectorAll("label")].find(l=>l.textContent.includes('+JSON.stringify(label)+')).querySelector("input")';
   await browser.evaluate(checkbox('Key moments only')+'.click(),true');
-  const momentTitles=await waitFor<string[]>(browser,rowTitles,v=>v.length>0&&!v.includes('Substitution'),5000,'only key moments');
-  assert.ok(momentTitles.length<titles.length&&momentTitles.includes('End of game'));
+  const momentTexts=await waitFor<string[]>(browser,rowTexts,v=>v.length>0&&!v.some(t=>/ in for /.test(t)),5000,'only key moments');
+  assert.ok(momentTexts.length<texts.length&&momentTexts.includes('End of game'));
   assert.equal(await browser.evaluate<boolean>(checkbox('Scoring only')+'.disabled'),true);
-  assert.equal(await browser.evaluate<string>(text('[data-testid=pbp-count]')),String(momentTitles.length));
+  assert.equal(await browser.evaluate<string>(text('[data-testid=pbp-count]')),String(momentTexts.length));
   await browser.evaluate(checkbox('Key moments only')+'.click(),true');
-  await waitFor<string[]>(browser,rowTitles,v=>v.includes('Substitution'),5000,'all events again');
-  assert.deepEqual(titles.filter(t=>t==='In'||t==='Out'),[]);
+  await waitFor<string[]>(browser,rowTexts,v=>v.some(t=>/ in for /.test(t)),5000,'all events again');
+  // Scoring only: every row is a scoring row.
+  await browser.evaluate(checkbox('Scoring only')+'.click(),true');
+  await waitFor<boolean>(browser,`[...document.querySelectorAll('[data-testid=pbp-row]')].every(r=>r.dataset.level==='score')`,v=>v,5000,'scoring rows only');
+  await browser.evaluate(checkbox('Scoring only')+'.click(),true');
   // Game flow and Rotations, then the team comparison and shooting views.
   const tabView=`document.querySelector('#game-view')?.textContent??''`;
   await tab(browser,'Game flow');

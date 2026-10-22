@@ -1,10 +1,11 @@
+import { Fragment } from "react";
 import type { GameState } from "../../shared/model.ts";
 import { useFreshIds } from "../fresh.ts";
 import type { RevealedPlays } from "../reveal.ts";
 import { selectClass } from "../lib/styles.ts";
-import { eventRows } from "../lib/events.ts";
-import { keyMoments, momentRow } from "../lib/moments.ts";
-import { EventRow } from "./events.tsx";
+import { keyMoments } from "../lib/moments.ts";
+import { momentPbpRow, pbpRows, periodDividers } from "../lib/pbp.ts";
+import { PbpRow, PeriodHeading } from "./PbpRow.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
 export function PlayByPlayTab({
@@ -28,7 +29,7 @@ export function PlayByPlayTab({
 }) {
   const h = game.data.header;
   const plays = revealed.plays;
-  // Rows are built after filtering, so a substitution never spans a filtered-out play; newest first.
+  // Rows are built from the period's plays, so a merged row never spans a filtered-out play; newest first.
   const inPeriod = (p: { period: string }) => period === "All periods" || p.period === period;
   const allMoments = keyMoments(game.data.playbyplay?.plays ?? [], false, game.data.header);
   const freshMoments = useFreshIds(
@@ -37,9 +38,12 @@ export function PlayByPlayTab({
   );
   const timeline = (
     moments
-      ? allMoments.filter((m) => inPeriod(m.play)).map(momentRow)
-      : eventRows(plays.filter((p) => inPeriod(p) && (!scoring || p.score !== null)))
+      ? allMoments.filter((m) => inPeriod(m.play)).map(momentPbpRow)
+      : pbpRows(plays.filter(inPeriod), allMoments).filter((r) => !scoring || r.level === "score")
   ).reverse();
+  // Each period's heading sits above its newest row.
+  const dividers = new Map(periodDividers(plays).map((d) => [d.period, d]));
+  const headed = new Set<string>();
   const periods = [...new Set(plays.map((p) => p.period))];
   return (
     <Panel>
@@ -102,9 +106,20 @@ export function PlayByPlayTab({
         </div>
       </PanelTitle>
       <div>
-        {timeline.map((r) => (
-          <EventRow key={r.id} row={r} header={h} fresh={moments ? freshMoments.has(r.id) : r.plays.some((p) => revealed.fresh.has(p.id))} />
-        ))}
+        {timeline.map((r) => {
+          const d = !headed.has(r.period) && dividers.get(r.period);
+          headed.add(r.period);
+          return (
+            <Fragment key={r.id}>
+              {d && <PeriodHeading d={d} header={h} />}
+              <PbpRow
+                row={r}
+                header={h}
+                fresh={moments ? freshMoments.has(r.id) : r.plays.some((p) => revealed.fresh.has(p.id))}
+              />
+            </Fragment>
+          );
+        })}
         {!timeline.length && <Empty text={moments ? "No key moments for this selection yet." : "No events for this selection yet."} />}
       </div>
     </Panel>
