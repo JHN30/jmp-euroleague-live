@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/replay.ts';
+import {loadRecording} from '../server/recordings.ts';
 import {GameStore} from '../server/state.ts';
 import {topPerformers} from '../src/lib/performers.ts';
 import type {Player,TeamBox} from '../shared/model.ts';
@@ -30,7 +30,7 @@ test('missing box score or players does not throw',()=>{
 });
 test('the recorded game leaders equal the maximum of the final box score',()=>{
  const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
- const store=new GameStore(recording.season,recording.game,'replay');for(const e of recording.events)store.apply(e);
+ const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const box=store.state.data.boxscore!;
  const r=topPerformers(box);
  const keys=['points','rebounds','assists','steals','blocks','pir'] as const;

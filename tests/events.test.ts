@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/replay.ts';
+import {loadRecording} from '../server/recordings.ts';
 import {GameStore} from '../server/state.ts';
 import {describe,eventRows,gameCounts,knownCode,ordinal,playerName} from '../src/lib/events.ts';
 import type {Play} from '../shared/model.ts';
@@ -52,7 +52,7 @@ test('substitutions group by team, period, and clock',()=>{
 });
 test('every play of the bundled game reads with a known title',()=>{
  const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
- const store=new GameStore(recording.season,recording.game,'replay');for(const e of recording.events)store.apply(e);
+ const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const plays=store.state.data.playbyplay!.plays;
  assert.ok(plays.length>500);
  assert.deepEqual(plays.filter(p=>!knownCode(p.type)).map(p=>p.type),[]);
@@ -66,7 +66,7 @@ test('timeouts and challenges read the team\'s game total, not the feed\'s per-p
  const dir=fileURLToPath(new URL('../data/',import.meta.url));
  for(const game of ['48','55','56','57','58','59','60','61']){
   const r=loadRecording(`${dir}E2026-${game}.json.gz`);
-  const store=new GameStore(r.season,r.game,'replay');for(const e of r.events)store.apply(e);
+  const store=new GameStore(r.season,r.game,'playback');for(const e of r.events)store.apply(e);
   const plays=store.state.data.playbyplay!.plays,h=store.state.data.header!;
   const counts=gameCounts(plays);
   // Each team's last timeout reads Header's total for that team.

@@ -1,21 +1,18 @@
-import type { GameState, Header } from "../../shared/model.ts";
+import type { Header } from "../../shared/model.ts";
 import { stamp } from "../lib/format.ts";
+import type { usePlayback } from "../playback.ts";
 import { focusRing, selectClass } from "../lib/styles.ts";
 
-type Replay = NonNullable<GameState["replay"]>;
+type Replay = NonNullable<ReturnType<typeof usePlayback>["replay"]>;
 
-/** Playback controls: shared by every viewer in --replay mode, or this viewer's own for a downloaded finished game. */
+/** This viewer's own playback controls for a downloaded finished game. */
 export function ReplayLab({
   replay: r,
   header,
-  ready,
-  shared,
   control,
 }: {
   replay: Replay;
   header?: Header;
-  ready: boolean;
-  shared: boolean;
   control: (command: unknown) => void;
 }) {
   const shortcut = `text-xs font-semibold text-base-content/70 hover:text-primary ${focusRing}`;
@@ -24,7 +21,7 @@ export function ReplayLab({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <b className="text-sm font-bold text-primary">↻ Replay lab</b>
         <span className="order-3 w-full text-xs text-base-content/65 sm:order-none sm:w-auto">
-          {[header && `${header.home} – ${header.away}`, header?.date, shared ? "shared playback" : "your own playback"]
+          {[header && `${header.home} – ${header.away}`, header?.date, "your own playback"]
             .filter(Boolean)
             .join(" · ")}
         </span>
@@ -32,8 +29,7 @@ export function ReplayLab({
       </div>
       <div className="mt-4 flex items-center gap-3 sm:gap-5">
         <button
-          className={`min-w-[5.5rem] rounded-field bg-primary px-4 py-2 text-sm font-bold text-primary-content hover:brightness-110 disabled:cursor-wait disabled:opacity-50 ${focusRing}`}
-          disabled={!ready}
+          className={`min-w-[5.5rem] rounded-field bg-primary px-4 py-2 text-sm font-bold text-primary-content hover:brightness-110 ${focusRing}`}
           onClick={() => control({ action: r.playing ? "pause" : "play" })}
         >
           {r.playing ? "Ⅱ Pause" : "▶ Play"}

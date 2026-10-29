@@ -1,13 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/replay.ts';
+import {loadRecording} from '../server/recordings.ts';
 import {GameStore} from '../server/state.ts';
 import {diffState} from '../server/changes.ts';
 import {applyUpdate} from '../src/lib/changes.ts';
 import type {GameState} from '../shared/model.ts';
 const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
-// A viewer's copy goes through JSON, as it does over Socket.IO.
+// A viewer's copy goes through JSON, as it does over the event stream.
 const wire=<T>(x:T):T=>JSON.parse(JSON.stringify(x));
 test('updates rebuild the server state exactly across the whole recording, at a fraction of full snapshots',(t)=>{
  const store=new GameStore(recording.season,recording.game,'live');

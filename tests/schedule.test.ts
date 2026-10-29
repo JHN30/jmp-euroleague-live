@@ -51,6 +51,35 @@ test("venue capacity is kept only when it is a positive number", async () => {
   assert.deepEqual([...result.capacities], [[61, 12373]]);
 });
 
+test("team names, round, and venue name are kept for the pre-game page, each only when usable", async () => {
+  const club = (code: string, name?: string) => ({ club: { code, ...(name === undefined ? {} : { name }) } });
+  const result = await fetchSchedule(
+    "E2026",
+    json({
+      data: [
+        {
+          gameCode: 81,
+          utcDate: "2026-10-29T19:00:00Z",
+          round: 9,
+          local: club("RED", "Crvena Zvezda Meridianbet Belgrade "),
+          road: club("MUN", "FC Bayern Munich"),
+          venue: { name: "BELGRADE ARENA", capacity: 21000 },
+        },
+        { gameCode: 82, utcDate: "2026-10-29T19:30:00Z", round: "9", local: club("PAN", "Panathinaikos"), road: club("OLY") },
+        { gameCode: 83, utcDate: "2026-10-29T20:00:00Z", round: 0, venue: { name: " " } },
+      ],
+    }),
+  );
+  assert.ok(result.ok);
+  assert.deepEqual(result.facts.get(81), {
+    names: ["Crvena Zvezda Meridianbet Belgrade", "FC Bayern Munich"],
+    round: 9,
+    venue: "BELGRADE ARENA",
+  });
+  assert.equal(result.facts.has(82), false, "a single name and a text round are not kept");
+  assert.equal(result.facts.has(83), false, "round 0 and a blank venue are not kept");
+});
+
 test("entries without an integer game code or a parsable start are skipped", async () => {
   const result = await fetchSchedule(
     "E2026",

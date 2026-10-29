@@ -4,7 +4,7 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/replay.ts';
+import {loadRecording} from '../server/recordings.ts';
 import {GameStore} from '../server/state.ts';
 import {fromFolder,parseCsv,rowsToEvents,run} from '../scripts/record.ts';
 import {endpoints,type Endpoint} from '../shared/model.ts';
@@ -48,7 +48,7 @@ test('a folder converts, and the result loads and plays through the game store',
   const out=join(dir,'data');const r=run([f],out);
   assert.deepEqual(r.failed,[]);assert.equal(r.done.length,1);assert.match(r.done[0],/^E2026-77: 2 events, 1 snapshots/);
   const rec=loadRecording(join(out,'E2026-77.json.gz'));assert.deepEqual([rec.season,rec.game,rec.events.length],['E2026','77',2]);
-  const store=new GameStore(rec.season,rec.game,'replay');for(const e of rec.events)store.apply(e);
+  const store=new GameStore(rec.season,rec.game,'playback');for(const e of rec.events)store.apply(e);
   assert.equal(store.state.data.header?.homeCode,'ALP');
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
@@ -76,7 +76,7 @@ test('a snapshot that is not JSON, or a missing snapshots folder, is named',()=>
 });
 const real=fileURLToPath(new URL('../recordings/monitor-E2026-55-live-only',import.meta.url));
 test('the recorded game 55 converts to a finished game with both teams',{skip:!existsSync(join(real,'observations.csv'))},()=>{
- const rec=fromFolder(real);const store=new GameStore(rec.season,rec.game,'replay');for(const e of rec.events)store.apply(e);
+ const rec=fromFolder(real);const store=new GameStore(rec.season,rec.game,'playback');for(const e of rec.events)store.apply(e);
  assert.equal(rec.game,'55');assert.ok(store.state.data.header?.homeCode&&store.state.data.header?.awayCode);
  assert.equal(store.state.phase,'final');assert.ok(readFileSync(join(real,'observations.csv'),'utf8').length>0);
 });

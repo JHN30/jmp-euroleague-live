@@ -5,21 +5,21 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {gzipSync} from 'node:zlib';
 import {fileURLToPath} from 'node:url';
-import {gameMoments,loadRecording,loadRecordings,Replay} from '../server/replay.ts';
+import {gameMoments,loadRecording,loadRecordings} from '../server/recordings.ts';
 import {finishedGame} from '../server/timeline.ts';
 import {GameStore} from '../server/state.ts';
 import type {Recording} from '../shared/model.ts';
 import {applyFrame,framesUntil,stateAt} from '../src/lib/playback.ts';
 const path=fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url));
 const recording=loadRecording(path),game=finishedGame(recording),{timeline}=game;
-const replayAt=(at:number)=>{const r=new Replay(recording);r.seek(at);return r.store.state;};
-const same=(at:number)=>{const s=stateAt(timeline,at),r=replayAt(at),when=new Date(at).toISOString();assert.deepEqual(s.data,r.data,when);assert.equal(s.phase,r.phase,when);};
-test('playing the timeline to the end matches the server replay (100–82, final)',()=>{
+const observedAt=(at:number)=>{const s=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)if(e.at<=at)s.apply(e);return s.state;};
+const same=(at:number)=>{const s=stateAt(timeline,at),r=observedAt(at),when=new Date(at).toISOString();assert.deepEqual(s.data,r.data,when);assert.equal(s.phase,r.phase,when);};
+test('playing the timeline to the end matches applying every observation (100–82, final)',()=>{
  same(timeline.end);const s=stateAt(timeline,timeline.end);
  assert.deepEqual(s.data.header?.score,[100,82]);assert.equal(s.phase,'final');assert.equal(s.mode,'playback');
  assert.deepEqual(game.listing,{key:'E2026:48',season:'E2026',game:'48',mode:'playback',phase:'final',header:s.data.header});
 });
-test('the timeline matches the server replay at the opening moment and 20 positions across the game',()=>{
+test('the timeline matches applying the observations at the opening moment and 20 positions across the game',()=>{
  same(timeline.open);
  for(let i=0;i<=20;i++)same(timeline.start+Math.round((timeline.end-timeline.start)*i/20));
 });
@@ -44,7 +44,7 @@ test('tip-off is the first event after which the game has a play, and the page o
  assert.ok(m.tipOff>timeline.start&&m.tipOff<timeline.end);
  assert.equal(m.open,m.tipOff+20*MIN);
  assert.equal(timeline.tipOff,m.tipOff);assert.equal(timeline.open,m.open);
- const store=new GameStore(recording.season,recording.game,'replay');
+ const store=new GameStore(recording.season,recording.game,'playback');
  for(const e of recording.events){if(e.at>=m.tipOff)break;store.apply(e);}
  assert.equal(store.state.data.playbyplay?.plays.length??0,0,'no play before tip-off');
 });
@@ -55,10 +55,6 @@ test('moments fall back to the recording start without plays, and open is clampe
  const play={Quarter:1,FirstQuarter:[{NUMBEROFPLAY:1,PLAYTYPE:'BP',MARKERTIME:'10:00',CODETEAM:'',PLAYER_ID:'',PLAYER:'',PLAYINFO:'Begin Period',COMMENT:'',DORSAL:'',TYPE:0,MINUTE:1,POINTS_A:0,POINTS_B:0}]};
  const short:Recording={season:'E2026',game:'91',events:[ev(t0,'header',header),ev(t0+2*MIN,'playbyplay',play),ev(t0+4*MIN,'header',header)]};
  const m=gameMoments(short);assert.equal(m.open,t0+4*MIN);assert.ok(m.tipOff>=t0);
-});
-test('the shared replay opens at the same moment and reports its tip-off',()=>{
- const r=new Replay(recording);
- assert.equal(r.position,timeline.open);assert.equal(r.store.state.replay?.tipOff,timeline.tipOff);
 });
 test('every game file in a folder loads in order, and a bad or foreign file is skipped or ignored',()=>{
  const dir=mkdtempSync(join(tmpdir(),'games-'));

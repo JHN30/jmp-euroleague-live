@@ -71,7 +71,6 @@ export function usePlayback(listing: GameListing | undefined) {
     return state;
   }, [timeline, clock.position]);
 
-  // The same commands as the shared replay's replay-control, applied in this browser only.
   const control = (command: unknown) => {
     if (!timeline || !command || typeof command !== "object") return;
     const c = command as Record<string, unknown>;

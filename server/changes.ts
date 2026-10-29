@@ -30,6 +30,5 @@ export function diffState(previous:GameState,next:GameState):GameUpdate|null{
  if(previous.phase!==next.phase){update.phase=next.phase;changed=true;}
  if(previous.halted!==next.halted){update.halted=next.halted;changed=true;}
  if(json(previous.schedule)!==json(next.schedule)&&next.schedule){update.schedule=structuredClone(next.schedule);changed=true;}
- if(json(previous.replay)!==json(next.replay)){update.replay=structuredClone(next.replay);changed=true;}
  return changed?update:null;
 }

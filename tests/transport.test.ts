@@ -1,29 +1,37 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
-import {io,type Socket} from 'socket.io-client';
-const nextSocket=(socket:Socket,event:string):Promise<unknown[]>=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>{socket.off(event,done);reject(Error('Socket event timeout: '+event));},3000);const done=(...args:unknown[])=>{clearTimeout(timer);resolve(args);};socket.once(event,done);});
-import {fileURLToPath} from 'node:url';
 import type {GameListing,GameState} from '../shared/model.ts';
-test('REST, real Socket.IO updates, replay controls, and reconnect work together', {timeout:20000},async(t)=>{
- const port=32000+Math.floor(Math.random()*12000);const base=`http://127.0.0.1:${port}`;
- const processServer=spawn(process.execPath,['--import','tsx','server/index.ts','--replay','--production','--port',String(port)],{cwd:fileURLToPath(new URL('../',import.meta.url)),stdio:['ignore','pipe','pipe']});
- let output='';processServer.stdout.on('data',d=>output+=d);processServer.stderr.on('data',d=>output+=d);
- const socket=io(base,{autoConnect:false,transports:['websocket'],reconnection:false});
+import {openStream} from './support/events.ts';
+import {startServer} from './support/server.ts';
+test('REST, the event stream, and its refusals work together, and open streams end on shutdown',{timeout:30000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,same'}});
+ let stopped=false;
  try{
-  for(let i=0;i<60;i++){try{if((await fetch(base+'/api/games')).ok)break;}catch{}if(processServer.exitCode!==null){if(output.includes('listen EPERM')){t.skip('Environment prohibits local listening sockets');return;}throw Error(output);}await delay(100);}
-  const games=await (await fetch(base+'/api/games')).json() as GameListing[];assert.equal(games.length,1);assert.equal(games[0].mode,'replay');
-  const html=await (await fetch(base)).text();assert.match(html,/JMP Live/);assert.match(html,/\/assets\//);
-  const conn=nextSocket(socket,'connect');socket.connect();await conn;
-  let next=nextSocket(socket,'snapshot');
-  const ack=await socket.timeout(3000).emitWithAck('watch',games[0].key);assert.equal(ack.ok,true);const watched=(await next)[0] as GameState;assert.equal(watched.key,games[0].key);
-  next=nextSocket(socket,'snapshot');await socket.timeout(3000).emitWithAck('replay-control',{action:'seek',position:watched.replay!.end});
-  assert.deepEqual(((await next)[0] as GameState).data.header!.score,[100,82]);
-  socket.disconnect();const reconnect=nextSocket(socket,'connect');socket.connect();await reconnect;
-  next=nextSocket(socket,'snapshot');await socket.timeout(3000).emitWithAck('watch',games[0].key);assert.equal(((await next)[0] as GameState).phase,'final');
-  const bad=await socket.timeout(3000).emitWithAck('watch','E2026:bogus');assert.equal(bad.error,'Unknown game');
-  const invalid=await socket.timeout(3000).emitWithAck('replay-control',{action:'seek',position:'invalid'});assert.ok(invalid.error);
- }finally{socket.disconnect();if(processServer.exitCode===null){const exit=once(processServer,'exit');processServer.kill('SIGTERM');await exit;}}
+  const games=await (await fetch(server.base+'/api/games')).json() as GameListing[];
+  assert.deepEqual(games.map(g=>[g.key,g.mode]),[['E2026:48','live']]);
+  const html=await (await fetch(server.base)).text();assert.match(html,/JMP Live/);assert.match(html,/\/assets\//);
+  const res=await fetch(server.base+'/api/games/E2026/48/events');
+  assert.equal(res.status,200);assert.match(String(res.headers.get('content-type')),/^text\/event-stream/);assert.equal(res.headers.get('cache-control'),'no-store');
+  await res.body?.cancel();
+  const bad=await fetch(server.base+'/api/games/2026/48/events');assert.equal(bad.status,400);
+  const unknown=await fetch(server.base+'/api/games/E2026/99/events');assert.equal(unknown.status,404);
+  const body=await unknown.json() as {error:string;games:GameListing[]};assert.equal(body.error,'Unknown game');assert.deepEqual(body.games.map(g=>g.key),['E2026:48']);
+  const foreign=await openStream(server.base,'E2026:48',{Origin:'http://evil.example'});assert.equal(foreign.status,403);
+  const local=await openStream(server.base,'E2026:48',{Origin:`http://localhost:${server.port}`});assert.equal(local.status,200);
+  assert.equal((await local.first<GameState>('snapshot')).key,'E2026:48');
+  assert.match(server.output(),/stream rejected: unknown game E2026:99/);
+  assert.match(server.output(),/stream rejected: origin http:\/\/evil\.example/);
+  await server.stop();stopped=true;
+  await Promise.race([local.ended,delay(3000).then(()=>{throw Error('the stream did not end on shutdown');})]);
+ }finally{if(!stopped)await server.stop();}
+});
+test('playback offers no event stream and --replay is gone',{timeout:30000},async()=>{
+ const server=await startServer(['--no-log','--no-record','--production']);
+ try{
+  const games=await (await fetch(server.base+'/api/games')).json() as GameListing[];
+  assert.ok(games.length>0&&games.every(g=>g.mode==='playback'));
+  assert.equal((await fetch(server.base+'/api/games/E2026/48/events')).status,404);
+ }finally{await server.stop();}
+ await assert.rejects(startServer(['--replay','--no-log','--no-record']),/Unknown argument --replay/);
 });

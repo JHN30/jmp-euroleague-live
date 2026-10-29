@@ -34,8 +34,7 @@ Already working:
 - Normalized scoreboard, box score, play-by-play, score evolution, quarter totals,
   team comparison, and per-endpoint source health
 - Game phase tracking: waiting, pregame, in progress, finalizing, final, overtime
-- Real-time updates to every open page over Socket.IO, with reconnect and stall recovery
-- Replay of a recorded real game (E2026 game 48) with shared playback controls
+- Real-time updates to every open page over Server-Sent Events, with reconnect and stall recovery
 - Terminal and file logging of every request, and research-monitor recordings
   (observations CSV plus changed raw snapshots) of every live game
 - A strict command line (validated `--live`, `--season`, `--games`, `--interval`,
@@ -83,7 +82,7 @@ Recordings run roughly 10 to 25 MB per game in earlier monitor runs.
 ## 5. Tech - What stack are we using?
 
 - Node.js 22.12+ server in TypeScript, run directly with `tsx` (no server build step)
-- Node `http` server plus Socket.IO 4.8 for real-time state delivery, moving to Express to match the production app (build-plan item 20)
+- Express server (matching the production app) with Server-Sent Events for real-time state delivery
 - React 19 single-page frontend, built and served by Vite 7 (middleware in dev,
   static `dist/` with `--production`)
 - Tailwind v4 (`@tailwindcss/vite`) with the production dark-theme tokens, matching the production app (build-plan item 12); new UI uses Tailwind utilities
@@ -113,8 +112,8 @@ never miss events when several arrive at once.
 
 ## 8. Deployment - Where and how will this ship?
 
-The demo runs locally only: the server binds to `127.0.0.1` and accepts Socket.IO
-connections only from localhost pages. It is started from a terminal before games
+The demo runs locally only: the server binds to `127.0.0.1` and accepts event
+streams only from localhost pages. It is started from a terminal before games
 (`npm run dev -- --live ...` or `npm run build` then `npm start -- --live ...`).
 
 Production deployment belongs to the main JMP EuroLeague project, not this repository.

@@ -1,0 +1,119 @@
+// The event stream router in-process, with each game's polling window set by the test instead of the poller.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import express from "express";
+import { eventsRouter, type StreamWindow } from "../server/routes/events.ts";
+import { GameStore } from "../server/state.ts";
+import type { GameListing, GameState, StreamEnd } from "../shared/model.ts";
+import { openStream } from "./support/events.ts";
+
+const schedule = { start: "2026-10-29T19:00:00.000Z", opensAt: "2026-10-29T18:50:00.000Z" };
+
+async function serve(window: StreamWindow) {
+  const store = new GameStore("E2026", "48", "live");
+  store.setSchedule(schedule);
+  const lines: string[] = [];
+  const state = { window };
+  // A minimal listing: the router only serializes it.
+  const listings = () => [{ key: store.state.key }] as GameListing[];
+  const events = eventsRouter([store], listings, () => state.window, 0, (line) => lines.push(line));
+  const server = express().use("/api", events.router).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const stop = async () => {
+    events.close();
+    server.close();
+    await once(server, "close");
+  };
+  return { store, events, state, lines, base, stop };
+}
+
+const within = <T>(promise: Promise<T>, what: string) =>
+  Promise.race([promise, new Promise<never>((_, reject) => setTimeout(() => reject(Error(what)), 3000))]);
+
+test("before polling opens, a stream gets the state once, then end with the opening time, and closes", async () => {
+  const s = await serve("before");
+  try {
+    const stream = await openStream(s.base, "E2026:48");
+    assert.equal(stream.status, 200);
+    await within(stream.ended, "the stream did not close");
+    assert.deepEqual(
+      stream.events.map((e) => e.event),
+      ["snapshot", "games", "end"],
+      "the current game list comes with the state, so the page's strip starts current",
+    );
+    assert.equal((stream.events[0].data as GameState).schedule?.opensAt, schedule.opensAt);
+    assert.deepEqual(stream.events[1].data, [{ key: "E2026:48" }]);
+    assert.deepEqual(stream.events[2].data as StreamEnd, { reason: "not-open", opensAt: schedule.opensAt });
+    assert.equal(s.events.count(), 0, "no stream is held");
+    assert.match(s.lines.join("\n"), /stream 1 ended E2026:48 \(not-open\)/);
+    assert.doesNotMatch(s.lines.join("\n"), /opened/);
+  } finally {
+    await s.stop();
+  }
+});
+
+test("after polling finished, a stream gets the final state once, then end, and closes", async () => {
+  const s = await serve("finished");
+  try {
+    const stream = await openStream(s.base, "E2026:48");
+    await within(stream.ended, "the stream did not close");
+    assert.deepEqual(
+      stream.events.map((e) => [e.event, e.data]),
+      [
+        ["snapshot", stream.events[0].data],
+        ["games", [{ key: "E2026:48" }]],
+        ["end", { reason: "final" }],
+      ],
+    );
+    assert.equal(s.events.count(), 0);
+  } finally {
+    await s.stop();
+  }
+});
+
+test("a push that finishes the game sends its update, then end, to every open stream, and closes them", async () => {
+  const s = await serve("open");
+  try {
+    const a = await openStream(s.base, "E2026:48"),
+      b = await openStream(s.base, "E2026:48");
+    await within(Promise.all([a.first("snapshot"), b.first("snapshot")]), "no snapshot");
+    assert.equal(s.events.count(), 2);
+    s.events.broadcast(s.store);
+    s.store.setSchedule({ ...schedule, venue: "BELGRADE ARENA" });
+    s.state.window = "finished";
+    s.events.broadcast(s.store);
+    await within(Promise.all([a.ended, b.ended]), "the streams did not close");
+    for (const stream of [a, b]) {
+      assert.deepEqual(
+        stream.events.map((e) => e.event),
+        ["snapshot", "games", "update", "end"],
+        "an unchanged push sends nothing; the finishing push sends its update first",
+      );
+      assert.deepEqual(stream.events[3].data, { reason: "final" });
+    }
+    assert.equal(s.events.count(), 0);
+    const log = s.lines.join("\n");
+    assert.match(log, /stream 1 ended E2026:48 \(final\)/);
+    assert.match(log, /stream 2 ended E2026:48 \(final\)/);
+  } finally {
+    await s.stop();
+  }
+});
+
+test("a push that puts the opening ahead ends a stream opened before the schedule was read", async () => {
+  const s = await serve("open");
+  try {
+    const stream = await openStream(s.base, "E2026:48");
+    await within(stream.first("snapshot"), "no snapshot");
+    s.store.setSchedule({ ...schedule, round: 9 });
+    s.state.window = "before";
+    s.events.broadcast(s.store);
+    await within(stream.ended, "the stream did not close");
+    assert.deepEqual(stream.events.at(-1)?.data, { reason: "not-open", opensAt: schedule.opensAt });
+  } finally {
+    await s.stop();
+  }
+});

@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {findChrome,launchBrowser,waitFor,type Browser} from './support/browser.ts';
 import {startServer,root,randomPort} from './support/server.ts';
 import {fileURLToPath} from 'node:url';
-import {gameMoments,loadRecording,loadRecordings} from '../server/replay.ts';
+import {gameMoments,loadRecording,loadRecordings} from '../server/recordings.ts';
 import {GameStore} from '../server/state.ts';
 import {hasLocation,isFieldGoal} from '../src/lib/zones.ts';
 import {advancedStats} from '../src/lib/boxstats.ts';
@@ -60,8 +60,8 @@ test('dev React app updates every tab and Source health from live polling withou
   await tab(browser,'Play-by-play');
   await changes(browser,`document.querySelector('[data-testid=pbp-count]')?.textContent??''`,1,20000,'Play-by-play');
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=connection]').textContent`),/^Connected · updated \d+s ago$/);
-  // Returning to a tab resubscribes and receives the authoritative state again.
-  const watches=()=>server.output().match(/watching E2026:48/g)?.length??0,before=watches();
+  // Returning to a tab opens a new stream, which starts from the authoritative state.
+  const watches=()=>server.output().match(/stream \d+ opened E2026:48/g)?.length??0,before=watches();
   await browser.evaluate(`document.dispatchEvent(new Event('visibilitychange')),true`);
   for(let i=0;i<30&&watches()===before;i++)await new Promise(r=>setTimeout(r,100));
   assert.equal(watches(),before+1);
@@ -80,6 +80,12 @@ test('a game that has not opened shows its start and opening time, and Source he
   const opens=await browser.evaluate<string>(`document.body.textContent.match(/Polling opens (\\d\\d:\\d\\d:\\d\\d)/)?.[1]??''`);
   assert.match(opens,/^\d\d:\d\d:\d\d$/);
   assert.doesNotMatch(await browser.evaluate<string>(`document.body.textContent`),/Awaiting feed/);
+  // Basic facts come from the season schedule; the page holds no stream until the opening.
+  const board=await browser.evaluate<string>(`document.body.textContent`);
+  for(const fact of ['Crvena Zvezda Meridianbet Belgrade','FC Bayern Munich','Round 9','BELGRADE ARENA'])assert.ok(board.includes(fact),fact);
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=connection]').textContent`),/^Opens \d\d:\d\d:\d\d$/);
+  assert.match(server.output(),/stream \d+ ended E2026:48 \(not-open\)/);
+  assert.doesNotMatch(server.output(),/stream \d+ opened/);
   await tab(browser,'Source health');
   const next=await waitFor<Record<string,Row>>(browser,sources,v=>Object.keys(v).length>=7,10000,'Source health rows');
   assert.ok(Object.values(next).every(r=>r.next===opens&&r.checked==='—'),JSON.stringify(next));
@@ -89,7 +95,26 @@ test('a game that has not opened shows its start and opening time, and Source he
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('a finished game downloads once and plays in the browser without a socket',{skip,timeout:90000},async()=>{
+test('a page on a game that has not opened holds no stream, yet the strip keeps following a game that is live',{skip,timeout:120000},async()=>{
+ // Game 48 opens in 25 minutes; game 49 is not in the mocked schedule, so it is polled at once.
+ const server=await startServer(['--live','--no-log','--no-record','--games','48,49','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":1500}',MOCK_UPSTREAM_PATTERN:'change'}});
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<string>(browser,`document.querySelector('[data-testid=connection]')?.textContent??''`,v=>v.startsWith('Opens'),30000,'game 48 waiting for its opening');
+  const loads=browser.state.navigations;
+  assert.equal(await browser.evaluate<string|null>(`document.querySelector('[data-testid=game-tile][aria-current=true]')?.dataset.key??null`),'E2026:48');
+  const tile=`document.querySelector('[data-testid=game-tile][data-key="E2026:49"]')?.textContent??''`;
+  await waitFor<string>(browser,tile,v=>v.length>0,10000,'game 49 tile');
+  // The list is read again every 30 s while the selected game has no stream.
+  await changes(browser,tile,1,45000,'game 49 tile');
+  assert.doesNotMatch(server.output(),/stream \d+ opened E2026:48/);
+  assert.equal(browser.state.navigations,loads,'page must not reload');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('a finished game downloads once and plays in the browser without an event stream',{skip,timeout:90000},async()=>{
  // The default mode is playback; dev mode runs it through Vite and React StrictMode as `npm run dev` does.
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
@@ -162,7 +187,7 @@ test('a finished game downloads once and plays in the browser without a socket',
   await openDetail(browser,'shooting');
   // Shot zones: one court per team; labelled attempts add up to the located field goals of the recording.
   const recorded=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
-  const recordedStore=new GameStore(recorded.season,recorded.game,'replay');for(const e of recorded.events)recordedStore.apply(e);
+  const recordedStore=new GameStore(recorded.season,recorded.game,'playback');for(const e of recorded.events)recordedStore.apply(e);
   const located=recordedStore.state.data.points!.filter(isFieldGoal).filter(hasLocation).length;
   assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=zone-courts] [data-testid=zone-court]").length'),2);
   assert.equal(await browser.evaluate<number>('[...document.querySelectorAll("[data-testid=zone-courts] table tbody tr td:nth-child(2)")].reduce((n,td)=>n+Number(td.textContent.split("/")[1]),0)'),located);
@@ -274,8 +299,8 @@ test('a finished game downloads once and plays in the browser without a socket',
   await waitFor<boolean>(browser,`!!document.querySelector('#game-view [data-testid=shot-chart]')&&!document.querySelector('#game-view [data-testid=zone-courts]')`,v=>v,5000,'the chart kept across tabs');
   const requests=await browser.evaluate<string[]>(`performance.getEntriesByType('resource').map(e=>e.name)`);
   assert.equal(requests.filter(r=>r.includes('/timeline')).length,1,'timeline downloaded once');
-  assert.deepEqual(requests.filter(r=>r.includes('/socket.io')),[]);
-  assert.doesNotMatch(server.output(),/socket \S+ connected/);
+  assert.deepEqual(requests.filter(r=>r.endsWith('/events')),[]);
+  assert.doesNotMatch(server.output(),/stream \S+ opened/);
   assert.equal(browser.state.navigations,loads,'page must not reload');
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
@@ -307,7 +332,7 @@ test('playback offers every recorded game, and choosing one opens it paused at i
  const browser=await launchBrowser(chrome!);
  try{
   const other=extra.at(-1)!;
-  const store=new GameStore(other.season,other.game,'replay');for(const e of other.events)store.apply(e);
+  const store=new GameStore(other.season,other.game,'playback');for(const e of other.events)store.apply(e);
   const header=store.state.data.header!;
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');

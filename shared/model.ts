@@ -10,18 +10,20 @@ export type Comparison = {label:string;home:number;away:number}[];
 export type EndpointData = {header:Header;boxscore:TeamBox[];playbyplay:{plays:Play[];actualPeriod:number;ended:boolean};points:Shot[];evolution:{minutes:number[];home:number[];away:number[]};comparison:Comparison;shootinggraphic:Comparison};
 export type SourceState = {status:'waiting'|'ok'|'empty'|'error'|'blocked';checkedAt:string|null;validAt:string|null;changedAt:string|null;error:string|null;httpStatus:number|null;failures:number;nextCheckAt:string|null};
 /** Scheduled start and the time polling opens (ISO, UTC); `opensAt` is the start minus the opening lead. */
-/** home/away: club codes from the season schedule, when it lists both; tvCodes: the season's display codes likewise; capacity: the venue's seats, when listed. */
-export type GameSchedule = {start:string;opensAt:string;home?:string;away?:string;tvCodes?:[string,string];capacity?:number};
-export type GameState = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;revision:number;sourceTime:string;phase:'waiting'|'pregame'|'in-progress'|'finalizing'|'final';sources:Record<Endpoint,SourceState>;data:Partial<EndpointData>;halted:boolean;replay?:{start:number;end:number;tipOff?:number;position:number;playing:boolean;speed:number}};
-export type GameMode = 'live'|'replay'|'playback';
+/** home/away: club codes from the season schedule, when it lists both; tvCodes and names: the season's display codes and team names likewise; capacity: the venue's seats, when listed; round and venue: the round number and venue name, when listed. */
+export type GameSchedule = {start:string;opensAt:string;home?:string;away?:string;tvCodes?:[string,string];names?:[string,string];capacity?:number;round?:number;venue?:string};
+export type GameState = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;revision:number;sourceTime:string;phase:'waiting'|'pregame'|'in-progress'|'finalizing'|'final';sources:Record<Endpoint,SourceState>;data:Partial<EndpointData>;halted:boolean};
+export type GameMode = 'live'|'playback';
+/** Why the server ended an event stream: the game finished polling, or polling has not opened yet. */
+export type StreamEnd = {reason:'final'}|{reason:'not-open';opensAt:string};
 export type GameListing = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;phase:GameState['phase'];header?:Header};
 /** The next list is previous.slice(0, keep).concat(add); keep is the common prefix, so upstream corrections are covered. */
 export type ListPatch<T> = {keep:number;add:T[]};
 export type TimelineChange = {header?:Header;boxscore?:TeamBox[];evolution?:EndpointData['evolution'];comparison?:Comparison;shootinggraphic?:Comparison;playbyplay?:{plays:ListPatch<Play>;actualPeriod:number;ended:boolean};points?:ListPatch<Shot>};
 /** at: epoch ms, ascending. Only game data changes; source health is not part of a timeline. */
 export type TimelineFrame = {at:number;phase:GameState['phase'];changes:TimelineChange};
-/** What changed since revision `from`; a viewer holding another revision re-watches for a full snapshot. */
-export type GameUpdate = {key:string;from:number;revision:number;sourceTime:string;sources?:Partial<Record<Endpoint,SourceState>>;data?:TimelineChange;phase?:GameState['phase'];halted?:boolean;replay?:GameState['replay'];schedule?:GameSchedule};
+/** What changed since revision `from`; a viewer holding another revision reopens its stream for a full snapshot. */
+export type GameUpdate = {key:string;from:number;revision:number;sourceTime:string;sources?:Partial<Record<Endpoint,SourceState>>;data?:TimelineChange;phase?:GameState['phase'];halted?:boolean;schedule?:GameSchedule};
 export type Timeline ={key:string;season:string;game:string;start:number;end:number;tipOff:number;open:number;frames:TimelineFrame[]};
 export type RecordingEvent = {at:number;endpoint:Endpoint;httpStatus:number;error?:string;data?:unknown};
 export type Recording = {season:string;game:string;events:RecordingEvent[]};

@@ -1,15 +1,19 @@
-import type { GameState } from "../../shared/model.ts";
+import type { GameState, StreamEnd } from "../../shared/model.ts";
+import { stamp } from "../lib/format.ts";
 import { focusRing } from "../lib/styles.ts";
 import { Dot } from "./ui.tsx";
 
 export function Header({
   connected,
+  ended,
   received,
   now,
   playback,
   dashboard = false,
 }: {
   connected: boolean;
+  /** The server ended the stream: the game is final, or polling has not opened yet. */
+  ended: StreamEnd | null;
   received: number | null;
   now: number;
   playback: boolean;
@@ -46,6 +50,11 @@ export function Header({
               <Dot tone="idle" />
               Playback · downloaded
             </>
+          ) : ended ? (
+            <>
+              <Dot tone="idle" />
+              {ended.reason === "final" ? "Final · feed closed" : `Opens ${stamp(ended.opensAt)}`}
+            </>
           ) : (
             <>
               <Dot tone={connected ? "live" : "warn"} />
@@ -70,7 +79,7 @@ export function PageHeading({ game }: { game: GameState | null }) {
         <p className="mt-2 text-sm text-base-content/65">Every possession. Every number. One place.</p>
       </div>
       <div className="flex shrink-0 items-center gap-2 rounded-field border border-primary/30 bg-primary/5 px-3 py-2 text-[0.65rem] font-extrabold uppercase tracking-widest text-primary">
-        {game?.mode === "live" ? "Live feed" : game?.mode === "playback" ? "Finished game" : "Recorded replay"}
+        {game?.mode === "playback" ? "Finished game" : "Live feed"}
         <span className="hidden border-l border-primary/30 pl-2 text-base-content/60 sm:inline">
           {game?.season ?? "E2026"}
         </span>

@@ -1,9 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
-import {io} from 'socket.io-client';
-import type {GameState,GameUpdate} from '../shared/model.ts';
-import {applyUpdate} from '../src/lib/changes.ts';
+import type {GameState} from '../shared/model.ts';
+import {follow,openStream,type Stream} from './support/events.ts';
 import {startServer} from './support/server.ts';
 // Fetch log line: timestamp, game, endpoint, HTTP status, duration, bytes, outcome, next delay.
 const fetchLine=/^\d{4}-\d\d-\d\dT[\d:.]+Z E2026:48\s+(\w+)\s+HTTP (\d{3}|---)\s+\d+ms\s+\d+B (baseline|changed|unchanged|empty|error|blocked)\s+next (\d+\.\d)s/gm;
@@ -11,21 +10,18 @@ const scheduleLine=/^\d{4}-\d\d-\d\dT[\d:.]+Z schedule E2026 HTTP (\d{3}|---) \d
 test('live polling sends one snapshot then only changes, including health-only updates, and logs every fetch',{timeout:60000},async()=>{
  // change, same, empty per endpoint: data changes, a valid unchanged response, then an empty body that must not erase data.
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,same,empty'}});
- // Default transports (HTTP long-polling, then WebSocket upgrade), as in the browser.
- const socket=io(server.base,{reconnection:false});
+ let stream:Stream|null=null,second:Stream|null=null;
  try{
-  // `snapshots` holds the viewer's state after the join snapshot and after every applied update.
-  const snapshots:GameState[]=[],updates:GameUpdate[]=[];let full=0;
-  socket.on('snapshot',(s:GameState)=>{full++;snapshots.push(s);});
-  socket.on('update',(u:GameUpdate)=>{updates.push(u);const next=applyUpdate(snapshots.at(-1)??null,u);assert.ok(next,`update ${u.revision} did not apply`);snapshots.push(next);});
-  let games:unknown[]=[];socket.on('games',(g:unknown[])=>{games=g;});
-  await new Promise<void>((resolve,reject)=>{socket.once('connect',()=>resolve());socket.once('connect_error',reject);});
-  const ack=await socket.timeout(3000).emitWithAck('watch','E2026:48');assert.equal(ack.ok,true);
+  stream=await openStream(server.base,'E2026:48');assert.equal(stream.status,200);
+  // `snapshots` holds the viewer's state after the open snapshot and after every applied update.
+  const {states:snapshots,updates,failed}=follow(stream);
+  let games:unknown[]=[];stream.on('games',(g:unknown[])=>{games=g;});
   const headers=()=>snapshots.map(s=>s.sources.header);
   for(let i=0;i<150&&new Set(headers().map(h=>h.checkedAt)).size<5;i++)await delay(100);
   const checks=[...new Map(headers().map(h=>[h.checkedAt,h])).values()];
   assert.ok(checks.length>=5,`expected five Header checks within 15s at --interval 3, saw ${checks.length}`);
-  // Revisions only move forward on one connection.
+  assert.deepEqual(failed,[],'every update applies to the state before it');
+  // Revisions only move forward on one stream.
   for(let i=1;i<snapshots.length;i++)assert.ok(snapshots[i].revision>snapshots[i-1].revision);
   // A valid but unchanged response refreshes checkedAt and validAt and leaves changedAt alone.
   assert.ok(checks.some((h,i)=>i>0&&h.status==='ok'&&h.validAt===h.checkedAt&&h.changedAt===checks[i-1].changedAt),'no health-only Header update observed');
@@ -35,17 +31,17 @@ test('live polling sends one snapshot then only changes, including health-only u
   assert.ok(empty,'no empty Header observed');assert.ok(empty.data.header);assert.notEqual(empty.sources.header.validAt,empty.sources.header.checkedAt);
   assert.ok(Date.parse(empty.sources.header.nextCheckAt!)>Date.parse(empty.sources.header.checkedAt!));
   assert.ok(games.length===1);
-  assert.equal(full,1,'one full snapshot, on watch');
+  assert.equal(stream.events.filter(e=>e.event==='snapshot').length,1,'one full snapshot, on open');
   const healthOnly=updates.filter(u=>!u.data);
   // One update per burst: a health-only update carries every checked source of that burst, no data, and stays small.
   assert.ok(healthOnly.length>0&&healthOnly.every(u=>u.sources&&JSON.stringify(u).length<2000),'health-only updates carry sources, no data, under 2 kB');
   assert.ok(healthOnly.some(u=>Object.keys(u.sources!).length>1),'a burst is pushed as one update with several sources');
-  // The state rebuilt from updates equals a fresh full snapshot. Socket.IO keeps order, so every update sent before the
-  // re-watch snapshot has been applied when it arrives; the listener above has just pushed it, so the rebuilt state is at(-2).
-  const fresh=new Promise<[GameState,GameState]>(resolve=>socket.once('snapshot',(s:GameState)=>resolve([snapshots.at(-2)!,s])));
-  const [[rebuilt,state]]=await Promise.all([fresh,socket.timeout(3000).emitWithAck('watch','E2026:48')]);
-  assert.equal(rebuilt.revision,state.revision,'viewer was not at the revision the server reports');
-  assert.deepEqual(rebuilt,state);
+  // The state rebuilt from updates equals a fresh full snapshot: a second stream opens at the last pushed revision,
+  // which the first stream has already been sent.
+  second=await openStream(server.base,'E2026:48');
+  const state=await second.first<GameState>('snapshot');
+  for(let i=0;i<30&&!snapshots.some(s=>s.revision===state.revision);i++)await delay(100);
+  assert.deepEqual(snapshots.find(s=>s.revision===state.revision),state);
   const lines=[...server.output().matchAll(fetchLine)];
   assert.ok(lines.length>=14,`expected fetch log lines, got:\n${server.output()}`);
   assert.deepEqual(new Set(lines.map(l=>l[3])),new Set(['baseline','changed','unchanged','empty']));
@@ -55,26 +51,24 @@ test('live polling sends one snapshot then only changes, including health-only u
   assert.ok(lines.some(l=>l[1]==='header'&&l[3]==='empty'&&l[4]==='6.0'));
   assert.match(server.output(),/--interval 3s/);
   assert.match(server.output(),/Schedule: .*pushed as one update, at most 2 requests per game and 4 in total at once; about 1\.7 req\/s with 1 game open/);
-  assert.match(server.output(),/socket \S+ connected via polling/);
-  assert.match(server.output(),/socket \S+ watching E2026:48 at revision \d+/);
-  socket.disconnect();
-  for(let i=0;i<30&&!/disconnected: client namespace disconnect/.test(server.output());i++)await delay(100);
-  assert.match(server.output(),/socket \S+ disconnected: client namespace disconnect/);
- }finally{socket.disconnect();await server.stop();}
+  for(let i=0;i<30&&!/stream 2 opened/.test(server.output());i++)await delay(100);
+  assert.match(server.output(),/stream 1 opened E2026:48 at revision \d+ \(1 watching\)/);
+  assert.match(server.output(),/stream 2 opened E2026:48 at revision \d+ \(2 watching\)/);
+  // The keep-alive ping comes every 20 s, so a game with nothing new still shows a live stream.
+  await stream.first('ping',25000);
+  second.close();
+  for(let i=0;i<30&&!/stream 2 closed E2026:48 \(1 watching\)/.test(server.output());i++)await delay(100);
+  assert.match(server.output(),/stream 2 closed E2026:48 \(1 watching\)/);
+ }finally{stream?.close();second?.close();await server.stop();}
 });
 test('an access restriction stops all polling, is pushed to viewers, and is logged',{timeout:30000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,429'}});
- const socket=io(server.base,{reconnection:false});
+ const stream=await openStream(server.base,'E2026:48');
  try{
-  // The viewer's state: the watch snapshot with every update applied.
-  let viewer:GameState|null=null;
-  const halted=new Promise<GameState>(resolve=>{
-   const seen=(s:GameState|null)=>{viewer=s;if(s?.halted)resolve(s);};
-   socket.on('snapshot',seen);socket.on('update',(u:GameUpdate)=>seen(applyUpdate(viewer,u)));
-  });
-  await new Promise<void>(resolve=>socket.once('connect',()=>resolve()));
-  await socket.timeout(3000).emitWithAck('watch','E2026:48');
-  const state=await halted;
+  // The viewer's state: the open snapshot with every update applied.
+  const {states}=follow(stream);
+  for(let i=0;i<100&&!states.at(-1)?.halted;i++)await delay(100);
+  const state=states.at(-1)!;assert.equal(state.halted,true);
   assert.equal(state.sources.header.status,'blocked');assert.ok(state.data.header,'last valid Header retained');
   assert.ok(Object.values(state.sources).every(s=>s.nextCheckAt===null));
   for(let i=0;i<20&&!/ACCESS RESTRICTED/.test(server.output());i++)await delay(100);
@@ -83,7 +77,7 @@ test('an access restriction stops all polling, is pushed to viewers, and is logg
   const fetches=()=>server.output().match(/ HTTP (\d{3}|---) /g)?.length;
   // Requests already in flight when the 429 landed still finish and are logged; none may start after it.
   await delay(500);const before=fetches();await delay(3500);assert.equal(fetches(),before,'no requests after the restriction');
- }finally{socket.disconnect();await server.stop();}
+ }finally{stream.close();await server.stop();}
 });
 test('live mode writes the terminal log to logs/ as it runs, complete even when the process is killed',{timeout:30000},async()=>{
  const {readFileSync,rmSync}=await import('node:fs');
@@ -153,19 +147,20 @@ test('live mode logs RESOURCES lines whose request counts match the fetch log, a
   assert.ok([...saved.matchAll(resource)].length>=lines.length-1,'RESOURCES lines are written to the log file');
  }finally{if(file)rmSync(file,{force:true});rmSync(dir,{recursive:true,force:true});}
 });
-test('replay prints no RESOURCES lines and an invalid --resource-interval stops startup',{timeout:30000},async()=>{
- const replay=await startServer(['--no-log','--no-record','--production','--resource-interval','1']);
- try{await delay(1500);assert.doesNotMatch(replay.output(),/RESOURCES/);}finally{await replay.stop();}
+test('playback prints no RESOURCES lines and an invalid --resource-interval stops startup',{timeout:30000},async()=>{
+ const playback=await startServer(['--no-log','--no-record','--production','--resource-interval','1']);
+ try{await delay(1500);assert.doesNotMatch(playback.output(),/RESOURCES/);}finally{await playback.stop();}
  await assert.rejects(startServer(['--live','--no-log','--no-record','--resource-interval','0']),/--resource-interval must be a whole number of seconds from 1 to 3600/);
 });
-test('a game that starts in 25 minutes is not polled, is shown with its start, and the page is told',{timeout:30000},async()=>{
+test('a game that starts in 25 minutes is not polled, its stream sends the state and ends until the opening',{timeout:30000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'{"48":1500}',MOCK_UPSTREAM_PATTERN:'change'}});
- const socket=io(server.base,{reconnection:false});
  try{
-  await new Promise<void>((resolve,reject)=>{socket.once('connect',()=>resolve());socket.once('connect_error',reject);});
-  await socket.timeout(3000).emitWithAck('watch','E2026:48');
   await delay(4000);
-  const state=await new Promise<GameState>(resolve=>{socket.once('snapshot',resolve);void socket.timeout(3000).emitWithAck('watch','E2026:48');});
+  const stream=await openStream(server.base,'E2026:48');const state=await stream.first<GameState>('snapshot');
+  await stream.ended;
+  assert.deepEqual(stream.events.map(e=>e.event),['snapshot','games','end']);
+  assert.deepEqual(stream.events[2].data,{reason:'not-open',opensAt:state.schedule!.opensAt});
+  assert.deepEqual([state.schedule!.names,state.schedule!.round,state.schedule!.venue],[['Crvena Zvezda Meridianbet Belgrade','FC Bayern Munich'],9,'BELGRADE ARENA']);
   const start=Date.parse(state.schedule!.start);
   assert.ok(Math.abs(start-(Date.now()+1500_000))<10_000,'start is about 25 minutes away');
   assert.equal(Date.parse(state.schedule!.opensAt),start-600_000);
@@ -178,18 +173,23 @@ test('a game that starts in 25 minutes is not polled, is shown with its start, a
   assert.match(out,/E2026:48 starts \S+, polling opens \S+/);
   assert.equal([...out.matchAll(fetchLine)].length,0,'no game request before the opening');
   assert.match(out,/Start times: the season schedule is read at startup/);
- }finally{socket.disconnect();await server.stop();}
+  for(let i=0;i<30&&!/stream \d+ ended E2026:48 \(not-open\)/.test(server.output());i++)await delay(100);
+  assert.match(server.output(),/stream \d+ ended E2026:48 \(not-open\)/);
+ }finally{await server.stop();}
 });
-test('a game 2 seconds from opening starts polling then, and viewers receive it as updates',{timeout:30000},async()=>{
+test('a game 2 seconds from opening starts polling then, and a stream reopened at the opening receives it',{timeout:30000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'{"48":602}',MOCK_UPSTREAM_PATTERN:'change'}});
- const socket=io(server.base,{reconnection:false});
+ let stream=await openStream(server.base,'E2026:48');
  try{
-  const states:GameState[]=[];
-  socket.on('snapshot',(s:GameState)=>states.push(s));
-  socket.on('update',(u:GameUpdate)=>{const next=applyUpdate(states.at(-1)??null,u);assert.ok(next,`update ${u.revision} did not apply`);states.push(next);});
-  await new Promise<void>((resolve,reject)=>{socket.once('connect',()=>resolve());socket.once('connect_error',reject);});
-  await socket.timeout(3000).emitWithAck('watch','E2026:48');
-  assert.equal(states.at(-1)!.sources.header.checkedAt,null);
+  // Opened during startup or after the schedule read, the stream ends with the opening time, as the page sees it.
+  await Promise.race([stream.ended,delay(5000)]);
+  const ending=stream.events.at(-1)!.data as {reason:string;opensAt:string};
+  assert.equal(ending.reason,'not-open');
+  assert.equal((stream.events[0].data as GameState).sources.header.checkedAt,null);
+  await delay(Math.max(0,Date.parse(ending.opensAt)-Date.now())+1000);
+  stream=await openStream(server.base,'E2026:48');
+  const {states,failed}=follow(stream);
+  await stream.first('snapshot');
   for(let i=0;i<150&&!states.at(-1)!.sources.header.checkedAt;i++)await delay(100);
   const first=states.at(-1)!;
   assert.ok(first.sources.header.checkedAt,'Header was fetched after the opening');
@@ -197,7 +197,8 @@ test('a game 2 seconds from opening starts polling then, and viewers receive it 
   assert.ok(first.data.header,'game data arrived');
   assert.match(server.output(),/E2026:48 polling opens/);
   assert.equal([...server.output().matchAll(fetchLine)].filter(l=>Date.parse(l[0].slice(0,24))<Date.parse(first.schedule!.opensAt)-50).length,0);
- }finally{socket.disconnect();await server.stop();}
+  assert.deepEqual(failed,[]);
+ }finally{stream.close();await server.stop();}
 });
 test('an unreadable schedule, or a game missing from it, polls immediately',{timeout:30000},async()=>{
  for(const env of [{MOCK_SCHEDULE:'fail'},{MOCK_SCHEDULE:'{"49":1500}'}]){
@@ -211,14 +212,12 @@ test('an unreadable schedule, or a game missing from it, polls immediately',{tim
 });
 test('a 429 on the schedule stops all polling before any game request and tells viewers',{timeout:30000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'429'}});
- const socket=io(server.base,{reconnection:false});
  try{
-  await new Promise<void>((resolve,reject)=>{socket.once('connect',()=>resolve());socket.once('connect_error',reject);});
   for(let i=0;i<50&&!/ACCESS RESTRICTED/.test(server.output());i++)await delay(100);
-  const state=await new Promise<GameState>(resolve=>{socket.once('snapshot',resolve);void socket.timeout(3000).emitWithAck('watch','E2026:48');});
+  const stream=await openStream(server.base,'E2026:48');const state=await stream.first<GameState>('snapshot');stream.close();
   assert.equal(state.halted,true);
   assert.match(server.output(),/ACCESS RESTRICTED: HTTP 429 from schedule E2026\. All polling stopped for every game/);
   await delay(1500);
   assert.equal([...server.output().matchAll(fetchLine)].length,0);
- }finally{socket.disconnect();await server.stop();}
+ }finally{await server.stop();}
 });

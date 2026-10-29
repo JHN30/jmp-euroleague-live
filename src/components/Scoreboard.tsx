@@ -84,7 +84,7 @@ function Team({ side, code, name, compact }: { side: "home" | "away"; code?: str
   );
 }
 
-const modeLabels: Record<GameState["mode"], string> = { live: "Live", replay: "Replay", playback: "Playback" };
+const modeLabels: Record<GameState["mode"], string> = { live: "Live", playback: "Playback" };
 
 /** One team's score, with its +1/+2/+3 badge drawn beneath by `.score-gain::after` (outside the text content). */
 function TeamScore({ value, gain, side }: { value?: number; gain: Gain | null; side: "home" | "away" }) {
@@ -131,6 +131,10 @@ export function Scoreboard({
   // Before the first data, a game with a known start reads as scheduled, not as a missing feed.
   const waiting = game.phase === "waiting" || game.phase === "pregame";
   const start = waiting ? startLabel(game.schedule, reference) : null;
+  // Before Header has data, the season schedule names the teams, round, and venue.
+  const planned = game.schedule;
+  const codes = h ? sideCodes(h) : planned?.tvCodes;
+  const names = h ? [h.home, h.away] : planned?.names;
   const phaseLabel = game.phase === "waiting" && start?.opens ? "Scheduled" : phaseLabels[game.phase];
   // During play the status chip already says what is happening, so the badge says whether this is live or a recording.
   const badgeLabel = live ? modeLabels[game.mode] : phaseLabel;
@@ -161,7 +165,7 @@ export function Scoreboard({
         </span>
         <span className="flex items-center gap-3">
           <span className="micro-label text-[0.65rem]">
-            Round {h?.round || "—"} · Game {game.game}
+            Round {h?.round || planned?.round || "—"} · Game {game.game}
             {h?.date ? ` · ${h.date}` : ""}
           </span>
           {action}
@@ -170,7 +174,7 @@ export function Scoreboard({
       <div
         className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-6 sm:gap-6 sm:px-6 sm:py-8 ${fill ? "min-h-0 flex-1 lg:gap-4 lg:py-2" : ""}`}
       >
-        <Team side="home" code={h && sideCodes(h)[0]} name={h?.home} compact={fill} />
+        <Team side="home" code={codes?.[0]} name={names?.[0]} compact={fill} />
         <div className="text-center" data-testid="score">
           <strong
             className={`block whitespace-nowrap text-4xl font-black leading-none tracking-tight tabular-nums sm:text-6xl ${fill ? "lg:text-5xl 2xl:text-6xl" : ""}`}
@@ -195,12 +199,13 @@ export function Scoreboard({
           {start && (
             <div className="mt-2 text-xs font-semibold text-base-content/80 sm:text-sm" data-testid="starts-at">
               {start.starts}
+              {!h && planned?.venue ? ` · ${planned.venue}` : ""}
             </div>
           )}
           {!fill && statusChip}
           {!fill && clockNote}
         </div>
-        <Team side="away" code={h && sideCodes(h)[1]} name={h?.away} compact={fill} />
+        <Team side="away" code={codes?.[1]} name={names?.[1]} compact={fill} />
       </div>
       {fill && !!game.data.boxscore?.length && (
         <div className="border-t border-base-300 px-3 py-2">

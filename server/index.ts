@@ -3,19 +3,18 @@ import { mkdirSync, openSync, writeSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
-import { Server } from "socket.io";
-import { Replay, loadRecordings } from "./replay.ts";
+import { loadRecordings } from "./recordings.ts";
 import { GameStore } from "./state.ts";
 import { finishedGame } from "./timeline.ts";
-import { diffState } from "./changes.ts";
 import { gamesRouter } from "./routes/games.ts";
+import { eventsRouter, type StreamWindow } from "./routes/events.ts";
 import type { GameListing } from "../shared/model.ts";
 import { Poller, describeSchedule, timestamp } from "./live.ts";
 import { OPEN_BEFORE_MS } from "./schedule.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
-const flags = new Set(["--live", "--replay", "--production", "--no-log", "--no-record"]),
+const flags = new Set(["--live", "--production", "--no-log", "--no-record"]),
   options = new Set(["--season", "--games", "--interval", "--port", "--record-dir", "--resource-interval"]);
 // `npm run dev --interval 10` (no `--`) hands the flag to npm, not the server, which would then run on defaults.
 for (const name of [...flags, ...options]) {
@@ -35,13 +34,10 @@ for (let i = 0, args = process.argv.slice(2); i < args.length; i++) {
   } else throw Error(`Unknown argument ${args[i]}. Use --live --season E2026 --games 49,50 --interval 10 --port 3000`);
 }
 const arg = (name: string, fallback: string) => parsed.get(name) ?? fallback;
-// Three modes: playback (default; a finished game downloaded once and played in the browser), --replay (the same
-// recording pushed over Socket.IO with shared controls, a test tool for the live path), and --live.
+// Two modes: playback (default; finished games downloaded once and played in the browser) and --live.
 const live = parsed.has("--live"),
-  replaying = parsed.has("--replay"),
   production = parsed.has("--production");
-if (live && replaying) throw Error("Use either --live or --replay, not both");
-const mode = live ? "LIVE" : replaying ? "REPLAY" : "PLAYBACK";
+const mode = live ? "LIVE" : "PLAYBACK";
 const season = arg("--season", "E2026"),
   games = arg("--games", "48").split(",");
 const intervalSeconds = Number(arg("--interval", "30")),
@@ -70,17 +66,13 @@ const log = (line: string) => {
     monitor?.addLogBytes(Buffer.byteLength(text));
   }
 };
-// Playback serves every game in data/; the shared --replay test tool replays the first, game 48 in the bundled set.
+// Playback serves every game in data/.
 const available = live ? null : loadRecordings(resolve(root, "data"));
 if (available) {
   for (const warning of available.warnings) console.warn(`data/${warning}`);
   if (!available.recordings.length) throw Error("No recordings found in data/. Add E2026-48.json.gz or run npm run record.");
 }
-const recording = available?.recordings[0] ?? null;
-const replay = recording && replaying ? new Replay(recording) : null;
-const finished = new Map(
-  available && !replaying ? available.recordings.map(finishedGame).map((g) => [g.listing.key, g] as const) : [],
-);
+const finished = new Map(available ? available.recordings.map(finishedGame).map((g) => [g.listing.key, g] as const) : []);
 const stores = live ? games.map((g) => new GameStore(season, g, "live")) : [];
 // Live runs also record observations.csv and changed raw snapshots per game, in the research-monitor format.
 const recordDir = resolve(root, arg("--record-dir", "recordings"));
@@ -94,10 +86,8 @@ const recorders = new Map(
       ])
     : [],
 );
-const currentStores = () => (replay ? [replay.store] : stores);
-const find = (key: string) => currentStores().find((s) => s.state.key === key);
 const listings = (): GameListing[] => [
-  ...currentStores().map(({ state: s }) => ({
+  ...stores.map(({ state: s }) => ({
     key: s.key,
     season: s.season,
     game: s.game,
@@ -110,7 +100,16 @@ const listings = (): GameListing[] => [
 ];
 const app = express();
 app.disable("x-powered-by");
+// A game streams while it is polled: from its opening until its final correction window is over.
+const windowOf = (store: GameStore): StreamWindow => {
+  const { key, schedule } = store.state;
+  if (poller?.finished.has(key)) return "finished";
+  const waiting = !poller?.opened.has(key) && !!schedule && Date.parse(schedule.opensAt) > Date.now();
+  return waiting ? "before" : "open";
+};
+const events = eventsRouter(stores, listings, windowOf, port, log);
 app.use("/api", gamesRouter(listings, finished));
+app.use("/api", events.router);
 // Dev serves the app through Vite; production serves the built files from dist/. Vite is created after the HTTP server
 // (its HMR socket shares that server), so it is read per request.
 app.use((req, res, next) => (vite ? vite.middlewares(req, res, next) : next()));
@@ -126,83 +125,8 @@ const server = createServer(app);
 const vite = production
   ? null
   : await (await import("vite")).createServer({ root, server: { middlewareMode: true, hmr: { server } }, appType: "spa" });
-const io = new Server(server, {
-  maxHttpBufferSize: 16000,
-  allowRequest: (req, cb) => {
-    const origin = req.headers.origin;
-    const allowed = !origin || origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`;
-    if (!allowed) log(`${timestamp()} socket rejected: origin ${origin} (open http://localhost:${port})`);
-    cb(null, allowed);
-  },
-});
-// Viewers get the full state once on watch, then only what changed since the last state delivered to the game's room.
-// Nothing is sent when nothing changed; the game list goes to every socket only when it differs from the last one sent.
-const delivered = new Map(currentStores().map((s) => [s.state.key, structuredClone(s.state)]));
-let listed = JSON.stringify(listings());
-const sendGames = () => {
-  const now = JSON.stringify(listings());
-  if (now !== listed) {
-    listed = now;
-    io.emit("games", JSON.parse(now));
-  }
-};
-const broadcast = (store: GameStore) => {
-  const previous = delivered.get(store.state.key);
-  const update = previous ? diffState(previous, store.state) : null;
-  if (previous && !update) return;
-  delivered.set(store.state.key, structuredClone(store.state));
-  if (update) io.to(store.state.key).emit("update", update);
-  else io.to(store.state.key).emit("snapshot", store.state);
-  sendGames();
-};
-// A shared replay seek rebuilds the store and restarts its revisions, so control changes resend the full state.
-const resend = (store: GameStore) => {
-  delivered.set(store.state.key, structuredClone(store.state));
-  io.to(store.state.key).emit("snapshot", store.state);
-  sendGames();
-};
-io.on("connection", (socket) => {
-  log(`${timestamp()} socket ${socket.id} connected via ${socket.conn.transport.name} (${io.engine.clientsCount} open)`);
-  socket.conn.once("upgrade", () => log(`${timestamp()} socket ${socket.id} upgraded to ${socket.conn.transport.name}`));
-  socket.on("watch", (key: unknown, ack?: (x: unknown) => void) => {
-    const store = typeof key === "string" ? find(key) : undefined;
-    if (!store) {
-      log(`${timestamp()} socket ${socket.id} watch ${String(key)} rejected: unknown game`);
-      ack?.({ error: "Unknown game", games: listings() });
-      return;
-    }
-    for (const room of socket.rooms) if (room !== socket.id) socket.leave(room);
-    socket.join(store.state.key);
-    socket.emit("snapshot", store.state);
-    ack?.({ ok: true, revision: store.state.revision });
-    log(
-      `${timestamp()} socket ${socket.id} watching ${store.state.key} at revision ${store.state.revision} (${io.sockets.adapter.rooms.get(store.state.key)?.size ?? 0} in room)`,
-    );
-  });
-  socket.on("replay-control", (command: unknown, ack?: (x: unknown) => void) => {
-    try {
-      if (!replay) throw Error("Shared replay controls need the --replay mode");
-      replay.control(command);
-      resend(replay.store);
-      ack?.({ ok: true });
-    } catch (e) {
-      ack?.({ error: e instanceof Error ? e.message : String(e) });
-    }
-  });
-  socket.on("disconnect", (reason) =>
-    log(`${timestamp()} socket ${socket.id} disconnected: ${reason} (${io.engine.clientsCount} open)`),
-  );
-});
-let previous = Date.now();
-const timer = replay
-  ? setInterval(() => {
-      const now = Date.now();
-      if (replay.tick(now - previous)) broadcast(replay.store);
-      previous = now;
-    }, 250)
-  : null;
 const poller = live
-  ? new Poller(stores, interval, broadcast, log, (store, endpoint, result) => {
+  ? new Poller(stores, interval, events.broadcast, log, (store, endpoint, result) => {
       recorders.get(store.state.key)?.record(endpoint, result);
       monitor?.countRequest(result.bytes);
     }, { season, observe: (result) => monitor?.countRequest(result.bytes) })
@@ -220,7 +144,7 @@ server.listen(port, "127.0.0.1", () => {
     for (const r of recorders.values()) log(`Recording to ${r.folder}`);
     if (monitor) {
       log(`Resources: a RESOURCES line every ${resourceSeconds}s and a summary on shutdown`);
-      resourceTimer = setInterval(() => log(monitor.line(io.of("/").sockets.size)), resourceSeconds * 1000);
+      resourceTimer = setInterval(() => log(monitor.line(events.count())), resourceSeconds * 1000);
     }
     void poller.run().catch((e) => {
       log(`${timestamp()} POLLER STOPPED: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
@@ -232,11 +156,10 @@ let stopping = false;
 const shutdown = async () => {
   if (stopping) return;
   stopping = true;
-  if (timer) clearInterval(timer);
   if (resourceTimer) clearInterval(resourceTimer);
   if (monitor) log(monitor.summary());
   poller?.stop.abort();
-  io.close();
+  events.close();
   await vite?.close();
   server.close();
 };

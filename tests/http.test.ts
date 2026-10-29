@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadRecordings } from "../server/replay.ts";
+import { loadRecordings } from "../server/recordings.ts";
 import { root, startServer, type RunningServer } from "./support/server.ts";
 
 type Reply = { status: number; headers: Record<string, string | string[] | undefined>; body: string };
@@ -59,21 +59,18 @@ test("playback timeline: cacheable, gzip on request, ETag revalidation, 400 and 
   }
 });
 
-test("--replay and --live list their games and serve no timeline; both together is an error", { timeout: 30000 }, async () => {
-  for (const args of [["--replay"], ["--live", "--games", "48", "--interval", "3"]]) {
-    const server = await startServer(["--no-log", "--no-record", "--production", ...args], {
-      env: { MOCK_UPSTREAM_PATTERN: "same" },
-    });
-    try {
-      const games = JSON.parse((await raw(server, "/api/games")).body);
-      assert.equal(games[0].mode, args[0].slice(2));
-      assert.equal(games[0].data, undefined);
-      assert.equal((await raw(server, timeline)).status, 404);
-    } finally {
-      await server.stop();
-    }
+test("--live lists its games and serves no timeline", { timeout: 30000 }, async () => {
+  const server = await startServer(["--no-log", "--no-record", "--production", "--live", "--games", "48", "--interval", "3"], {
+    env: { MOCK_UPSTREAM_PATTERN: "same" },
+  });
+  try {
+    const games = JSON.parse((await raw(server, "/api/games")).body);
+    assert.equal(games[0].mode, "live");
+    assert.equal(games[0].data, undefined);
+    assert.equal((await raw(server, timeline)).status, 404);
+  } finally {
+    await server.stop();
   }
-  await assert.rejects(startServer(["--no-log", "--live", "--replay"]), /Use either --live or --replay/);
 });
 
 test("production HTTP contract: API, static files, 404, traversal", { skip: !built && "run npm run build first", timeout: 30000 }, async () => {

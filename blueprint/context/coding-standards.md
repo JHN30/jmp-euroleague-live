@@ -1,6 +1,6 @@
 # Coding Standards
 
-> Conventions for the JMP Live EuroLeague demo: a Node.js + Socket.IO server and a
+> Conventions for the JMP Live EuroLeague demo: a Node.js + Express server pushing Server-Sent Events and a
 > React 19 + Vite frontend, all TypeScript. These describe what the code does today.
 
 ## TypeScript
@@ -8,7 +8,7 @@
 - `strict` mode (see `tsconfig.json`); `npm run typecheck` must stay clean
 - ES modules everywhere (`"type": "module"`); relative imports include the `.ts`/`.tsx`
   extension (`allowImportingTsExtensions`)
-- No `any`; use `unknown` at untrusted boundaries (upstream JSON, socket payloads) and
+- No `any`; use `unknown` at untrusted boundaries (upstream JSON, event stream payloads) and
   narrow it
 - Shared data shapes live in `shared/model.ts` and are imported by both server and client;
   change the contract there, not with local copies
@@ -17,7 +17,7 @@
 
 - Formatted code going forward: multi-line, 2-space indent, semicolons, double quotes,
   trailing commas, about 120 columns, matching `server/index.ts`.
-- `server/live.ts`, `server/state.ts`, `server/adapters.ts`, `server/replay.ts`,
+- `server/live.ts`, `server/state.ts`, `server/adapters.ts`, `server/recordings.ts`,
   and most tests still use a dense one-line style. Reformat a dense file as
   part of the feature that substantially changes it; do not reformat untouched files.
 - No formatter is installed. Adding one (for example Prettier) is a separate,
@@ -25,18 +25,21 @@
 
 ## Project Structure
 
-- `server/index.ts` - entry point: CLI parsing, the Express app (routes, Vite/static serving), Socket.IO,
+- `server/index.ts` - entry point: CLI parsing, the Express app (routes, Vite/static serving),
   logging, startup
 - `server/live.ts` - upstream fetching, scheduling, backoff, request log lines, start-time gating
 - `server/schedule.ts` - the season schedule read (game code to UTC start)
 - `server/adapters.ts` - raw endpoint JSON to normalized models; throws on unusable data
 - `server/state.ts` - `GameStore`: retention, source health, phase derivation
-- `server/replay.ts` - recorded-game playback
+- `server/recordings.ts` - loading `data/` recordings and their opening moments
+- `server/routes/games.ts` - the game list and finished-game timelines
+- `server/routes/events.ts` - the per-game event stream (snapshot, updates, game list, ping) while the game is
+  polled; outside that window it sends the state once and `end`
 - `server/recorder.ts` - research-monitor CSV and snapshot recording
 - `shared/model.ts` - types and endpoint list shared with the client
 - `src/main.tsx` - entry only (mounts `<App/>` in StrictMode, imports `index.css`)
 - `src/App.tsx` - layout, tab state, composition
-- `src/socket.ts` - the Socket.IO client and the `useGameFeed` hook (connection, subscription, snapshots)
+- `src/feed.ts` - the `useGameFeed` hook: the game list and an `EventSource` per live game (connection, snapshots, recovery)
 - `src/components/` - one file per view or piece (`Scoreboard`, `OverviewTab`, `SourceHealthTab`, `charts`, `ui`, ...)
 - `src/lib/` - pure helpers (`format.ts`) and shared utility class strings (`styles.ts`)
 - `src/index.css` - Tailwind import, `@theme` tokens, base and component layer
@@ -48,7 +51,7 @@
 ## Server and Data Flow
 
 - HTTP routes are Express routes on the `app` in `server/index.ts`, registered before the Vite/static
-  middleware and the 404 handler. Socket.IO and Vite HMR share the same `http` server. Add middleware
+  middleware and the 404 handler. Vite HMR shares the same `http` server. Add middleware
   only for a current requirement.
 - The server is authoritative. Browsers never call EuroLeague; they receive complete
   `GameState` snapshots for the game room they watch.
@@ -77,11 +80,11 @@
 - Function components and hooks, one view per file under `src/components/`.
 - Component files export only components so React fast refresh (`@vitejs/plugin-react`)
   can hot-swap them; put constants and helpers in `src/lib/`.
-- Pure logic goes in `src/lib/` with no socket or DOM imports, so `node:test` can import it.
+- Pure logic goes in `src/lib/` with no `EventSource` or DOM imports, so `node:test` can import it.
 - `React.StrictMode` is on: every effect must subscribe and unsubscribe symmetrically
-  (socket listeners, DOM listeners, timers).
-- One module-level Socket.IO client. Never reload the page to recover state; resubscribe
-  instead.
+  (event streams, DOM listeners, timers).
+- One `EventSource` for the selected live game. Never reload the page to recover state; open
+  a new stream instead, which starts from the full state.
 - Display feed values as reported (clock, scores); never simulate or count down locally.
 
 ## Styling
@@ -103,7 +106,7 @@
 
 ## Error Handling
 
-- Socket handlers acknowledge with `{ ok: true, ... }` or `{ error: "message" }`.
+- The event stream answers a request it refuses with a status and `{ error: "message" }` (400, 403, 404).
 - Upstream and parsing failures become source state and log lines, not thrown server
   errors.
 - Startup configuration errors throw with a message that says how to fix the command.
@@ -113,11 +116,11 @@
 `npm test` runs `node --import tsx --test tests/*.test.ts`, so **tests are a gate for
 logic-bearing steps** (the opt-in switch is the `Test` command in `AGENTS.md`).
 
-- Run `npm run build` before `npm test`: the replay transport test and the restart
+- Run `npm run build` before `npm test`: the transport test and the restart
   browser test use the compiled `dist/` frontend.
 - Test files live in `tests/` (not next to source), named `*.test.ts`.
 - **What to test:** adapters, store/phase logic, scheduling and backoff, CLI behavior,
-  logging and recording output, and socket delivery. Use `tests/pipeline.test.ts` for
+  logging and recording output, and event stream delivery (read with `tests/support/events.ts`). Use `tests/pipeline.test.ts` for
   pure logic and the spawned-server tests for integration.
 - Tests must never contact EuroLeague. Live-mode tests spawn the real server through
   `tests/support/server.ts`, which preloads `tests/support/mock-upstream.ts`

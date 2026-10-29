@@ -1,10 +1,10 @@
-import {endpoints,emptySource,type Endpoint,type EndpointData,type GameSchedule,type GameState,type RecordingEvent,periodLabel} from '../shared/model.ts';
+import {endpoints,emptySource,type Endpoint,type EndpointData,type GameMode,type GameSchedule,type GameState,type RecordingEvent,periodLabel} from '../shared/model.ts';
 import {normalize} from './adapters.ts';
 // What one observation did to an endpoint: first valid data, a meaningful change, a valid repeat, or a failure.
 export type Outcome='baseline'|'changed'|'unchanged'|'empty'|'error'|'blocked';
 export class GameStore {
  state:GameState;
- constructor(season:string,game:string,mode:'replay'|'live'){
+ constructor(season:string,game:string,mode:GameMode){
   this.state={key:`${season}:${game}`,season,game,mode,revision:0,sourceTime:new Date().toISOString(),phase:'waiting',sources:Object.fromEntries(endpoints.map(e=>[e,emptySource()])) as GameState['sources'],data:{},halted:false};
  }
  apply(event:RecordingEvent):Outcome{
@@ -30,8 +30,7 @@ export class GameStore {
  }
  /** Records a scheduled start; the revision moves only when it changed, so viewers get exactly one update. */
  setSchedule(schedule:GameSchedule){
-  const s=this.state.schedule;
-  if(s?.start===schedule.start&&s.opensAt===schedule.opensAt&&s.home===schedule.home&&s.away===schedule.away&&s.tvCodes?.join()===schedule.tvCodes?.join()&&s.capacity===schedule.capacity)return;
+  if(JSON.stringify(this.state.schedule)===JSON.stringify(schedule))return;
   this.state.schedule=schedule;this.state.revision++;
  }
  derivePhase(){

@@ -4,7 +4,7 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/replay.ts';
+import {loadRecording} from '../server/recordings.ts';
 import {dedupe,fields,fromFolder,fromRecording,plays,readByApp,render,shots} from '../scripts/inventory.ts';
 const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
 const adapters=readFileSync(fileURLToPath(new URL('../server/adapters.ts',import.meta.url)),'utf8');

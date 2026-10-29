@@ -15,7 +15,7 @@ for optional tool settings.
 
 JMP Live EuroLeague demo: a standalone, local live game centre that polls the seven
 official `live.euroleague.net/api/` endpoints from one Node.js server and pushes complete
-game state to a React page over Socket.IO. It is used to test real EuroLeague games and
+game state to a React page over Server-Sent Events. It is used to test real EuroLeague games and
 polish the approach before it moves into the main JMP EuroLeague project, which this
 repository stays separate from.
 
@@ -322,8 +322,7 @@ checks do not make the Blueprint unusable.
 
 ## Commands
 
-- Dev server (finished game playback of every recording in `data/`, no socket; game 48 first): `npm run dev` (http://localhost:3001)
-- Dev server, shared Socket.IO replay of game 48 (tests the live delivery path): `npm run dev -- --replay`
+- Dev server (finished game playback of every recording in `data/`, no event stream; game 48 first): `npm run dev` (http://localhost:3001)
 - Dev server, live games: `npm run dev -- --live --season E2026 --games 54 --interval 10`
   (server arguments go after `--`; writes `logs/` and `recordings/` unless `--no-log` /
   `--no-record`)

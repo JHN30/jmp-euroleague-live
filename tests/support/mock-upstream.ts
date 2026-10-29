@@ -11,7 +11,7 @@
 //                         holds entries with bad dates and other codes, which the server must skip.
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {loadRecording} from '../../server/replay.ts';
+import {loadRecording} from '../../server/recordings.ts';
 import {endpoints,paths,type Endpoint,type RecordingEvent} from '../../shared/model.ts';
 const recording=loadRecording(fileURLToPath(new URL('../../data/E2026-48.json.gz',import.meta.url)));
 const start=Date.parse(process.env.MOCK_UPSTREAM_START??'2026-10-14T16:20:00Z');
@@ -31,7 +31,8 @@ const schedule=process.env.MOCK_SCHEDULE;
 const scheduleBody=()=>{
  const starts=JSON.parse(schedule!) as Record<string,number>;
  const data:unknown[]=[{gameCode:1,utcDate:'not a date'},{gameCode:'2',utcDate:'2026-10-01T18:00:00Z'},{gameCode:3},{gameCode:380,utcDate:'2027-05-01T18:00:00Z'}];
- for(const [code,seconds] of Object.entries(starts))data.push({gameCode:Number(code),utcDate:new Date(Date.now()+seconds*1000).toISOString()});
+ // Names, round, and venue as the real schedule gives them; no club codes, so the recorded game keeps its own teams.
+ for(const [code,seconds] of Object.entries(starts))data.push({gameCode:Number(code),utcDate:new Date(Date.now()+seconds*1000).toISOString(),round:9,local:{club:{name:'Crvena Zvezda Meridianbet Belgrade'}},road:{club:{name:'FC Bayern Munich'}},venue:{name:'BELGRADE ARENA'}});
  return JSON.stringify({data,total:data.length});
 };
 globalThis.fetch=async(input,init)=>{

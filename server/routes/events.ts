@@ -1,0 +1,119 @@
+import { Router, type Response } from "express";
+import type { GameListing, StreamEnd } from "../../shared/model.ts";
+import { diffState } from "../changes.ts";
+import { timestamp } from "../live.ts";
+import type { GameStore } from "../state.ts";
+
+/** Where a game is in its polling window: not opened yet, polled, or done after its final correction window. */
+export type StreamWindow = "before" | "open" | "finished";
+
+// EventSource hides SSE comments from the page, so the keep-alive is a named event the page can use to detect silence.
+const PING_MS = 20_000;
+// Built once per event and written to every stream; `json` is already serialized.
+const frame = (event: string, json: string) => `event: ${event}\ndata: ${json}\n\n`;
+const ping = frame("ping", "{}");
+
+/**
+ * `/games/:season/:game/events` streams one pushed game as Server-Sent Events while it is polled: the full state once on
+ * open, then only what changed since the last state delivered for that game, the game list when it changes, and a
+ * periodic ping. Outside the polling window a stream gets the state once and `end`, and a push that leaves the window
+ * ends the game's open streams; the page closes its EventSource on `end`, which would otherwise reconnect.
+ */
+export function eventsRouter(
+  stores: GameStore[],
+  listings: () => GameListing[],
+  windowOf: (store: GameStore) => StreamWindow,
+  port: number,
+  log: (line: string) => void,
+) {
+  // Each open response with its id for the log.
+  const viewers = new Map(stores.map((s) => [s.state.key, new Map<Response, number>()]));
+  const delivered = new Map(stores.map((s) => [s.state.key, structuredClone(s.state)]));
+  const open = () => [...viewers.values()].flatMap((streams) => [...streams.keys()]);
+  let listed = JSON.stringify(listings()),
+    next = 0;
+  const end = (res: Response, id: number, store: GameStore, window: Exclude<StreamWindow, "open">) => {
+    const data: StreamEnd =
+      window === "finished" ? { reason: "final" } : { reason: "not-open", opensAt: store.state.schedule!.opensAt };
+    res.end(frame("end", JSON.stringify(data)));
+    log(`${timestamp()} stream ${id} ended ${store.state.key} (${data.reason})`);
+  };
+  const router = Router();
+  router.get("/games/:season/:game/events", (req, res) => {
+    const { season, game } = req.params;
+    if (!/^E\d{4}$/.test(season) || !/^\d{1,4}$/.test(game)) {
+      res.status(400).json({ error: "Invalid game" });
+      return;
+    }
+    // Same-origin EventSource requests carry no Origin; a foreign page's request does.
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://127.0.0.1:${port}` && origin !== `http://localhost:${port}`) {
+      log(`${timestamp()} stream rejected: origin ${origin} (open http://localhost:${port})`);
+      res.status(403).json({ error: "Forbidden origin" });
+      return;
+    }
+    const key = `${season}:${game}`,
+      store = stores.find((s) => s.state.key === key),
+      state = delivered.get(key),
+      watching = viewers.get(key);
+    if (!store || !state || !watching) {
+      log(`${timestamp()} stream rejected: unknown game ${key}`);
+      res.status(404).json({ error: "Unknown game", games: listings() });
+      return;
+    }
+    const id = ++next,
+      window = windowOf(store);
+    res.status(200).set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store" }).flushHeaders();
+    // The last state pushed, not the store's: mid-burst the store is ahead, and the next update builds on what was pushed.
+    res.write(frame("snapshot", JSON.stringify(state)));
+    // The list as it is now, so a page whose stream ends here still starts from current tiles.
+    res.write(frame("games", JSON.stringify(listings())));
+    if (window !== "open") {
+      end(res, id, store, window);
+      return;
+    }
+    watching.set(res, id);
+    log(`${timestamp()} stream ${id} opened ${key} at revision ${state.revision} (${watching.size} watching)`);
+    res.on("close", () => {
+      watching.delete(res);
+      log(`${timestamp()} stream ${id} closed ${key} (${watching.size} watching)`);
+    });
+  });
+  const timer = setInterval(() => {
+    for (const res of open()) res.write(ping);
+  }, PING_MS);
+  // Nothing is sent when nothing changed; the game list goes to every stream only when it differs from the last one sent.
+  const broadcast = (store: GameStore) => {
+    const key = store.state.key,
+      watching = viewers.get(key)!,
+      update = diffState(delivered.get(key)!, store.state);
+    if (update) {
+      delivered.set(key, structuredClone(store.state));
+      const text = frame("update", JSON.stringify(update));
+      for (const res of watching.keys()) res.write(text);
+      const now = JSON.stringify(listings());
+      if (now !== listed) {
+        listed = now;
+        const games = frame("games", now);
+        for (const res of open()) res.write(games);
+      }
+    }
+    // A finished game ends its streams; so does a schedule read after startup that puts the opening ahead.
+    const window = windowOf(store);
+    if (window === "open") return;
+    for (const [res, id] of watching) {
+      watching.delete(res);
+      end(res, id, store, window);
+    }
+  };
+  return {
+    router,
+    broadcast,
+    count: () => open().length,
+    // An open response keeps the HTTP server from closing.
+    close() {
+      clearInterval(timer);
+      for (const res of open()) res.end();
+    },
+  };
+}

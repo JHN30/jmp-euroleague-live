@@ -19,7 +19,7 @@ No accounts or access tiers.
 
 ## Usage model
 
-- Local, single-operator use; server binds `127.0.0.1`, Socket.IO accepts only localhost origins. No auth, accounts, or database.
+- Local, single-operator use; server binds `127.0.0.1`, the event stream accepts only localhost origins. No auth, accounts, or database.
 - Upstream: the seven `https://live.euroleague.net/api/` endpoints (Header, BoxScore, PlaybyPlay, Points, Evolution, Comparison, ShootingGraphic) for live data, plus the season schedule `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/games`, read only to time when each game's polling starts and stops (fetched at startup, then rarely, never per poll). No other v2/v3 APIs.
 - Upstream request volume never grows with visitors: one central scheduler.
 - 403 or 429 stops all polling for every game, with no automatic retry. Permitted rates are unknown; raise polling speed gradually and watch.
@@ -29,13 +29,13 @@ No accounts or access tiers.
 
 Shipped (items 1 to 9 adopted from the existing code; the list below follows build-plan order, with 19 still open):
 
-1. **Recorded replay** - E2026 game 48 replayed from the bundled recording with shared play/seek/speed controls.
+1. **Recorded replay** - E2026 game 48 replayed from the bundled recording with shared play/seek/speed controls. Removed with the move to Server-Sent Events; finished-game playback (21) covers recordings.
 2. **Live polling scheduler** - one scheduler for up to 12 games x 7 endpoints; each game fetches its due endpoints together and pushes one update per burst, games run independently, at most 2 requests per game and 4 in total at once; core every interval, supplementary every 2x; per-endpoint backoff; 10-minute final-game window; global stop on 403/429 (no request starts after the first one is applied).
 3. **Normalization and source health** - adapters, last-valid-data retention, checked/valid/changed/next-check times, phase derivation including overtime.
-4. **Real-time delivery** - Socket.IO game rooms with full snapshots, resubscribe on reconnect and tab resume, stall detection, following server game-list changes.
+4. **Real-time delivery** - one Server-Sent Events stream per watched game (`/api/games/<season>/<game>/events`) with a full snapshot on open, a new stream on reconnect, tab resume, a missed update, or 60 s of silence (a ping every 20 s), following server game-list changes. A stream exists only while its game is polled (10 minutes before the start to 10 minutes after the final): outside that window it sends the state once and `end`, the page closes it and reopens at the opening, and the Scoreboard shows the schedule's teams, round, venue, and start. Every stream sends the game list on open, and with no stream the page re-reads `/api/games` every 30 s, so the strip keeps following every game.
 5. **Live game centre UI** - scoreboard plus Box score, Play-by-play, Source health tabs (an Overview tab was first, then became the detail views of 24e).
 6. **Strict CLI** - validated arguments, minimum 3 s interval, startup schedule summary.
-7. **Request logging** - one line per request plus socket events, mirrored to `logs/`.
+7. **Request logging** - one line per request plus stream opens, closes, ends, and refusals, mirrored to `logs/`.
 8. **Live recording** - research-monitor `observations.csv` and changed raw snapshots under `recordings/`.
 9. **Test suite** - pipeline, transport, mocked live transport, headless browser tests.
 10. **Resource usage logging** - a `RESOURCES` line every `--resource-interval` seconds and a whole-run summary on shutdown.
@@ -47,8 +47,8 @@ Shipped (items 1 to 9 adopted from the existing code; the list below follows bui
 16. **Top performers** - leaders by key box-score statistics.
 17. **Shots and zones** - per-team zone heat map (14 zones classified from shot coordinates) and a per-team court shot chart.
 18. **Overview page** - the Overview tab as four groups (Game flow, Players, Team stats, Shooting).
-20. **Express server** - Express replaces the `node:http` request handler; Socket.IO, routes, and behavior unchanged.
-21. **Finished game playback** - a finished game's compact timeline downloaded once (cacheable, no socket) and played in the browser with each viewer's own controls.
+20. **Express server** - Express replaces the `node:http` request handler; routes and behavior unchanged.
+21. **Finished game playback** - a finished game's compact timeline downloaded once (cacheable, no event stream) and played in the browser with each viewer's own controls.
 22. **Live change updates** - full state once on join, then only changed endpoints; nothing beyond keep-alive when nothing changes.
 23. **Start-time scheduling** - read the season schedule once from the v2 games endpoint; poll each configured game from 10 minutes before its UTC start until 10 minutes after final; show "starts at" for games not yet open.
 
@@ -65,7 +65,7 @@ Next, in build-plan order:
 19. **Faster concurrent polling** - concurrent requests toward a 5 s interval across 6 to 10 games without being blocked.
 26. **Live games strip** - game tiles replace the game dropdown: team codes, score or start time, period and clock, a LIVE indicator while in play, Final when done; live first, then upcoming by start time, then finished; click to switch; also in playback.
 
-> Delivery split: live games use Socket.IO push (22); finished games use a cached download played in the browser (21). The server-side replay stays as a test tool for the live path.
+> Delivery split: live games use a Server-Sent Events push (22); finished games use a cached download played in the browser (21). Over plain HTTP/1.1 a browser keeps about 6 connections per site, so more than about 5 live tabs in one browser stall locally; one tab follows every game through the strip, and production's HTTPS (HTTP/2) lifts the limit.
 
 ## Data model
 
@@ -73,16 +73,15 @@ No database. State is in memory per server process and rebuilt from the feed. Ty
 
 ### GameState (one per configured game; sent whole as a `snapshot`)
 
-- `key` (string) - `"<season>:<game>"`, e.g. `E2026:54`; also the Socket.IO room name
+- `key` (string) - `"<season>:<game>"`, e.g. `E2026:54`
 - `season` (string, `E\d{4}`), `game` (string, 1 to 4 digits)
-- `mode` (`"live" | "replay" | "playback"`)
+- `mode` (`"live" | "playback"`)
 - `revision` (number) - increments on every applied observation
 - `sourceTime` (ISO string) - time of the latest observation
 - `phase` (`waiting | pregame | in-progress | finalizing | final`)
 - `sources` (Record<Endpoint, SourceState>) - one per endpoint
 - `data` (Partial<EndpointData>) - last valid normalized data per endpoint
 - `halted` (boolean) - true after a 403/429
-- `replay?` - `{start, end, tipOff?, position, playing, speed}` in replay and playback
 
 ### SourceState (per endpoint)
 
@@ -107,7 +106,7 @@ No database. State is in memory per server process and rebuilt from the feed. Ty
 
 `Player`: id, name, number, minutes, starter, playing, points, rebounds, assists, steals, blocks, turnovers, pir, plusMinus (nullable), two/three/ft (`made/attempted`).
 
-### RecordingEvent / Recording (replay fixture)
+### RecordingEvent / Recording (playback source and test fixture)
 
 - `RecordingEvent`: `at` (ms), `endpoint`, `httpStatus`, `error?`, `data?` (raw JSON)
 - `Recording`: `{season, game, events[]}`; game 48 is bundled as `data/E2026-48.json.gz` (8,617 observations, 823 snapshots), and any live recording folder becomes `data/<season>-<game>.json.gz` with `npm run record` (`data/` and `recordings/` are git-ignored)
@@ -119,7 +118,9 @@ Observed in one fetch of the games endpoint (`data[]`, 380 regular-season games)
 - `gameCode` (number, 1 to 380) - the same code the live endpoints and `--games` use
 - `utcDate` (ISO, UTC) - scheduled start; `localDate`, `localTimeZone` - arena local time
 - `confirmedDate`, `confirmedHour` (boolean), `played` (boolean), `gameStatus` (e.g. `Confirmed`)
-- `local.club.code`, `road.club.code` - team codes
+- `local.club.code`, `road.club.code` - team codes; `local.club.name`, `road.club.name` - team names
+- `round` (number), `venue.name`, `venue.capacity` - shown before the game feed has data
+- Each entry is the same record the single-game endpoint `/v2/competitions/E/seasons/<season>/games/<code>` returns (checked on game 81), so the season read covers pre-game facts without a request per game
 
 The live Header returns empty bodies until about 8 minutes before the start, so it cannot supply the start time itself.
 
@@ -133,7 +134,7 @@ The live Header returns empty bodies until about 8 minutes before the start, so 
 ## Tech stack
 
 - **Node.js 22.12+ / TypeScript via `tsx`** - server, no server build step
-- **Express 5 + Socket.IO 4.8** - REST `/api/games` plus real-time snapshots and replay controls; Express matches production (item 20)
+- **Express 5 + Server-Sent Events** - REST `/api/games` and timelines, plus a native `EventSource` stream per live game; Express matches production (item 20)
 - **React 19** - single-page game centre
 - **Vite 7** - dev middleware inside the server (HMR on the same port); static `dist/` with `--production`
 - **Tailwind v4** (`@tailwindcss/vite`) - production dark-theme tokens; no daisyUI; new UI uses Tailwind utilities. `@vitejs/plugin-react` for fast refresh
@@ -151,7 +152,7 @@ Visual first: charts and graphics wherever they read better than numbers, for bo
 Single page at `/` (game selector when several games are configured or recorded; a games strip once 26 lands):
 
 - Scoreboard - teams, score, period/clock, phase, last valid response
-- Replay lab - replay and playback modes (per-game title and tip-off shortcut)
+- Replay lab - playback controls (per-game title and tip-off shortcut)
 - Tabs: **Dashboard** (the main screen below; each panel's `Details` button opens a view at `#/dashboard/<view>`: Game summary = quarters and team comparison, Score evolution, Players = top performers, Plays = key moments and latest possessions, Shooting = zone heat maps and shot charts), **Box score**, **Play-by-play** (period, scoring and key-moments filters), **Source health** (per-endpoint status and times; not in playback)
 - `/api/games` - JSON state for all games
 

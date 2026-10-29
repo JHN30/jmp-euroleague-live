@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/replay.ts';
+import {loadRecording} from '../server/recordings.ts';
 import {GameStore} from '../server/state.ts';
 import {displayPeriod,gameStatus,keyMoments,momentRow,teamKeyPlays} from '../src/lib/moments.ts';
 import type {Header,Play} from '../shared/model.ts';
@@ -113,7 +113,7 @@ test('a moment is a display row of its play',()=>{
 });
 test('the recorded game ends Final and holds every recorded boundary and stoppage',()=>{
  const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
- const store=new GameStore(recording.season,recording.game,'replay');for(const e of recording.events)store.apply(e);
+ const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const {phase,data}=store.state,plays=data.playbyplay!.plays;
  assert.deepEqual(gameStatus(phase,data.header,plays),{label:'Final',tone:'end'});
  const count=(...types:string[])=>plays.filter(p=>types.includes(p.type)).length;

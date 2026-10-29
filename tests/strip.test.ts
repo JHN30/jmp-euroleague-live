@@ -29,8 +29,8 @@ test('each state has its line and status, and only a live-mode game in play is l
  assert.equal(gameTiles([g('61',{phase:'finalizing',header:header({})})])[0].status,'Finalizing');
  const [fin]=gameTiles([g('61',{phase:'final',header:header({score:[90,81]})})]);
  assert.deepEqual([fin.score,fin.status,fin.live],[[90,81],'Final',false]);
- const [replay]=gameTiles([g('48',{mode:'replay',phase:'in-progress',header:header({})})]);
- assert.equal(replay.live,false,'a shared replay is not live');
+ const [played]=gameTiles([g('48',{mode:'playback',phase:'in-progress',header:header({})})]);
+ assert.equal(played.live,false,'a game in playback is not live');
  const [up]=gameTiles([g('62',{schedule:sched('2026-10-22T18:05:00Z','TEL','MAD')})]);
  assert.deepEqual([up.title,up.score,up.status,up.live],['TEL – MAD',null,'Scheduled',false]);
  assert.ok(up.start?.includes('22'),'the start time is shown');

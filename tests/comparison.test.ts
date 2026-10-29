@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/replay.ts';
+import {loadRecording} from '../server/recordings.ts';
 import {normalize} from '../server/adapters.ts';
 import {comparisonGroups} from '../src/lib/comparison.ts';
 import type {Comparison,Header,Play,Player,Shot,TeamBox} from '../shared/model.ts';

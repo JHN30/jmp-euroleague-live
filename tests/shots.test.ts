@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/replay.ts';
+import {loadRecording} from '../server/recordings.ts';
 import {GameStore} from '../server/state.ts';
 import {COURT,plotPosition} from '../src/lib/court.ts';
 import {chartShots} from '../src/lib/shots.ts';
@@ -27,7 +27,7 @@ test('a shot past the half-court line is drawn on the line',()=>{
 });
 test('game 48 coordinates: both teams share one frame, inside the court',()=>{
  const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
- const store=new GameStore(recording.season,recording.game,'replay');for(const e of recording.events)store.apply(e);
+ const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const h=store.state.data.header!;
  const fgs=store.state.data.points!.filter(isFieldGoal).filter(hasLocation);
  assert.equal(chartShots(store.state.data.points!,h).length,fgs.length);

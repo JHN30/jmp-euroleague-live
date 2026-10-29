@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePlayback } from "./playback.ts";
 import { useDetail } from "./detail.ts";
 import { useRevealedPlays } from "./reveal.ts";
-import { useGameFeed } from "./socket.ts";
+import { useGameFeed } from "./feed.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
 import { GameFlowTab } from "./components/GameFlowTab.tsx";
 import { OverviewTab } from "./components/OverviewTab.tsx";
@@ -41,7 +41,6 @@ export function App() {
   const playback = usePlayback(feed.listing);
   const game = playback.active ? playback.game : feed.game;
   const error = playback.active ? playback.error || feed.error : feed.error;
-  const control = playback.active ? playback.control : feed.control;
   // The Plays detail view and Play-by-play show the same revealed plays.
   const revealed = useRevealedPlays(game);
   const [tab, setTab] = useState<TabName>("Dashboard");
@@ -79,14 +78,21 @@ export function App() {
   const view: TabName = playback.active && tab === "Source health" ? "Dashboard" : tab;
   // On desktop the dashboard's grid is one full screen; the page header, controls, and tabs sit above it.
   const dashboard = view === "Dashboard" && !detail && !!game;
-  const replay = playback.active ? playback.replay : game?.replay;
-  const reference = game && game.mode !== "live" ? (replay?.position ?? now) : now;
+  const replay = playback.active ? playback.replay : null;
+  const reference = replay?.position ?? now;
   const headerValidAt = game?.sources.header.validAt;
   const stale = !!headerValidAt && reference - Date.parse(headerValidAt) > STALE_MS;
 
   return (
     <div className="app-shell">
-      <Header connected={connected} received={received} now={now} playback={playback.active} dashboard={dashboard} />
+      <Header
+        connected={connected}
+        ended={feed.ended}
+        received={received}
+        now={now}
+        playback={playback.active}
+        dashboard={dashboard}
+      />
       <main
         className="mx-auto flex w-full min-w-0 flex-col gap-6 p-3 sm:p-5 lg:px-6 lg:py-8"
       >
@@ -122,15 +128,7 @@ export function App() {
             {!dashboard && (
               <Scoreboard game={game} plays={game.data.playbyplay?.plays ?? []} reference={reference} stale={stale} />
             )}
-            {replay && (
-              <ReplayLab
-                replay={replay}
-                header={game.data.header}
-                ready={playback.active || connected}
-                shared={!playback.active}
-                control={control}
-              />
-            )}
+            {replay && <ReplayLab replay={replay} header={game.data.header} control={playback.control} />}
             <div className="flex min-w-0 flex-col gap-4">
               <Tabs current={view} onChange={chooseTab} names={playback.active ? playbackTabs : undefined} />
               <TabPanel current={view}>

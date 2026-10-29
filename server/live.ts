@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { endpoints, paths, type Endpoint, type SourceState } from "../shared/model.ts";
+import { endpoints, paths, type Endpoint, type GameSchedule, type SourceState } from "../shared/model.ts";
 import { GameStore, type Outcome } from "./state.ts";
 import { OPEN_BEFORE_MS, SCHEDULE_REFRESH_MS, fetchSchedule, type ScheduleResult } from "./schedule.ts";
 
@@ -173,16 +173,17 @@ export class Poller {
       const [home, away] = result.teams.get(Number(store.state.game)) ?? [];
       const capacity = result.capacities.get(Number(store.state.game));
       const tvCodes = result.tvCodes.get(Number(store.state.game));
-      const schedule = {
+      const facts = result.facts.get(Number(store.state.game));
+      const schedule: GameSchedule = {
         start: new Date(start).toISOString(),
         opensAt: new Date(start - OPEN_BEFORE_MS).toISOString(),
         ...(home && away ? { home, away } : {}),
         ...(tvCodes ? { tvCodes } : {}),
         ...(capacity ? { capacity } : {}),
+        ...facts,
       };
-      const s = store.state.schedule;
-      if (s?.start === schedule.start && s.home === schedule.home && s.away === schedule.away && s.tvCodes?.join() === schedule.tvCodes?.join() && s.capacity === schedule.capacity)
-        continue;
+      // Built in the same field order every time, so equal schedules serialize equally.
+      if (JSON.stringify(store.state.schedule) === JSON.stringify(schedule)) continue;
       store.setSchedule(schedule);
       // Until it opens, the next request for every endpoint is the opening.
       for (const source of Object.values(store.state.sources)) source.nextCheckAt = schedule.opensAt;

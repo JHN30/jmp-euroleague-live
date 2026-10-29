@@ -4,7 +4,7 @@
 import {existsSync,readFileSync,readdirSync,statSync,writeFileSync} from 'node:fs';
 import {basename,join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {loadRecording} from '../server/replay.ts';
+import {loadRecording} from '../server/recordings.ts';
 import {endpoints,type Endpoint,type Recording} from '../shared/model.ts';
 export type Snapshot={endpoint:Endpoint;body:unknown};
 export type Source={key:string;source:string;snapshots:Snapshot[];skipped:number;empty:number;unreadable:string[]};
