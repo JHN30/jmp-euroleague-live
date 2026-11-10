@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { Poller } from "../server/live.ts";
-import { OPEN_BEFORE_MS } from "../server/schedule.ts";
+import { OPEN_BEFORE_MS, scheduleRetryDelay } from "../server/schedule.ts";
 import { GameStore } from "../server/state.ts";
 
 const MINUTE = 60_000;
@@ -157,6 +157,130 @@ test("a failed refresh keeps the known start times", async () => {
     assert.equal(h.stores[0].state.schedule!.start, new Date(start).toISOString());
     assert.equal(h.requests.length, 0);
     assert.match(h.text(), /unavailable: HTTP 503; keeping the known start times/);
+  } finally {
+    await h.finish();
+  }
+});
+
+test("scheduleRetryDelay doubles from 60 s and stops at the refresh interval or one hour", () => {
+  const hour = 60 * MINUTE;
+  assert.deepEqual(
+    [1, 2, 3, 4, 6, 7, 20].map((n) => scheduleRetryDelay(n, hour) / 1000),
+    [60, 120, 240, 480, 1920, 3600, 3600],
+  );
+  assert.equal(scheduleRetryDelay(3, 2 * MINUTE), 2 * MINUTE, "capped at a shorter refresh");
+  assert.equal(scheduleRetryDelay(9, 24 * hour), hour, "never longer than an hour");
+});
+
+// A Poller on a fake clock: `clock.t` moves only when a test moves it, and the loop's real 250 ms ticks apply it.
+function clocked(games: string[], schedule: Responder, game: (path: string) => Response = () => new Response("")) {
+  const clock = { t: Date.now() };
+  const stores = games.map((g) => new GameStore("E2026", g, "live"));
+  const lines: string[] = [];
+  const control = { schedule, scheduleCalls: 0, statusCalls: 0 };
+  const fetcher = (async () => {
+    control.scheduleCalls++;
+    return control.schedule();
+  }) as typeof fetch;
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: URL) => game(input.pathname)) as typeof fetch;
+  const poller = new Poller(
+    stores,
+    3000,
+    () => {},
+    (line) => lines.push(line),
+    undefined,
+    { season: "E2026", fetcher, refreshMs: 60 * MINUTE },
+    { now: () => clock.t, onStatus: () => control.statusCalls++ },
+  );
+  const running = poller.run();
+  const finish = async () => {
+    poller.stop.abort();
+    await running;
+    globalThis.fetch = original;
+  };
+  // Moves the fake clock, then lets the loop run a few real ticks.
+  const advance = async (ms: number) => {
+    clock.t += ms;
+    await delay(600);
+  };
+  return { clock, stores, lines, control, poller, finish, advance, text: () => lines.join("\n") };
+}
+
+test("a failed refresh retries after 60 s, then 120 s, keeps the known start, and reports retrying until it succeeds", async () => {
+  const start = Date.now() + 5 * 60 * MINUTE;
+  const ok = async () => new Response(scheduleBody({ 54: start }));
+  const h = clocked(["54"], ok);
+  try {
+    await delay(600);
+    assert.equal(h.control.scheduleCalls, 1);
+    assert.equal(h.poller.scheduleStatus()!.state, "ok");
+    h.control.schedule = async () => new Response("", { status: 503 });
+    await h.advance(60 * MINUTE);
+    assert.equal(h.control.scheduleCalls, 2, "the hourly refresh ran and failed");
+    const failed = h.poller.scheduleStatus()!;
+    assert.equal(failed.state, "retrying");
+    assert.equal(failed.error, "HTTP 503");
+    assert.equal(failed.nextAttemptAt, new Date(h.clock.t + MINUTE).toISOString());
+    assert.equal(failed.fixtures, 1, "the cached schedule is kept");
+    assert.match(h.text(), /unavailable: HTTP 503; keeping the known start times; retrying in 60s/);
+    await h.advance(59_000);
+    assert.equal(h.control.scheduleCalls, 2, "no read before 60 s");
+    await h.advance(2_000);
+    assert.equal(h.control.scheduleCalls, 3, "the first retry after 60 s");
+    assert.match(h.text(), /retrying in 120s/);
+    await h.advance(118_000);
+    assert.equal(h.control.scheduleCalls, 3, "no read before 120 s more");
+    await h.advance(3_000);
+    assert.equal(h.control.scheduleCalls, 4, "the second retry after 120 s");
+    assert.equal(h.stores[0].state.schedule!.start, new Date(start).toISOString(), "start kept through failures");
+    h.control.schedule = ok;
+    await h.advance(240_000);
+    assert.equal(h.control.scheduleCalls, 5);
+    const back = h.poller.scheduleStatus()!;
+    assert.equal(back.state, "ok");
+    assert.equal(back.error, null);
+    assert.equal(back.fixtures, 1);
+    assert.equal(back.lastSuccessAt, back.lastAttemptAt);
+    assert.equal(back.nextAttemptAt, new Date(h.clock.t + 60 * MINUTE).toISOString(), "back to the hourly refresh");
+    assert.ok(h.control.statusCalls >= 5, "every attempt reports a status change");
+  } finally {
+    await h.finish();
+  }
+});
+
+test("a 429 on the schedule records the halt, and no further schedule read follows an hour later", async () => {
+  const h = clocked(["54"], async () => new Response("", { status: 429 }));
+  try {
+    await delay(600);
+    assert.deepEqual(
+      { ...h.poller.halt, at: undefined },
+      { httpStatus: 429, source: "schedule E2026", at: undefined },
+    );
+    assert.equal(h.poller.halt!.at, new Date(h.clock.t).toISOString());
+    assert.equal(h.poller.scheduleStatus()!.nextAttemptAt, null);
+    await h.advance(60 * MINUTE);
+    assert.equal(h.control.scheduleCalls, 1);
+  } finally {
+    await h.finish();
+  }
+});
+
+test("a 403 on a live endpoint records the halt, and the schedule is not read again", async () => {
+  // The game has started, so it opens at once; the Header answers 403.
+  const h = clocked(
+    ["48"],
+    async () => new Response(scheduleBody({ 48: Date.now() - MINUTE })),
+    (path) => new Response("", { status: path.endsWith("/Header") ? 403 : 200 }),
+  );
+  try {
+    await delay(800);
+    assert.equal(h.poller.blocked, true);
+    assert.equal(h.poller.halt!.httpStatus, 403);
+    assert.equal(h.poller.halt!.source, "E2026:48 header");
+    assert.match(h.text(), /ACCESS RESTRICTED: HTTP 403 from E2026:48 header/);
+    await h.advance(60 * MINUTE);
+    assert.equal(h.control.scheduleCalls, 1);
   } finally {
     await h.finish();
   }

@@ -126,7 +126,8 @@ source still stops all polling until an operator restarts the service.
   - **`Origin: null`, an unparsable value, or a non-http(s) scheme:** 403 `{ "error": "Forbidden origin" }`, logged
     as `stream rejected: malformed origin "<value, JSON-quoted, at most 100 chars>"`.
   - **Any other value:** normalized with `new URL(origin).origin` and compared exactly with the allowed set, including
-    scheme, host and port. A mismatch gets 403 and is logged as today.
+    scheme, host and port. A mismatch gets 403 and is logged with only its normalized origin, cut to 100
+    characters (the F-01 fix).
   - The Host header is never consulted, and no CORS headers are added. Cross-origin consumption belongs to main-app
     integration.
 

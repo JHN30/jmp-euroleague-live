@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { GameListing, GameState, GameUpdate, StreamEnd } from "../shared/model.ts";
+import type { GameListing, GameState, GameUpdate, ServiceStatus, StreamEnd } from "../shared/model.ts";
 import { applyUpdate } from "./lib/changes.ts";
 import { pick } from "./lib/format.ts";
 
@@ -16,6 +16,13 @@ const loadGames = () =>
     return r.json() as Promise<GameListing[]>;
   });
 
+// The service status (schedule read, halt); a failed read keeps the last one, since a list error already shows.
+const loadStatus = () =>
+  fetch("/api/status").then((r) => {
+    if (!r.ok) throw Error("Cannot load status");
+    return r.json() as Promise<ServiceStatus>;
+  });
+
 /** The server's game list, plus the event stream, connection state, and game state for a selected live game. */
 export function useGameFeed() {
   const [game, setGame] = useState<GameState | null>(null);
@@ -24,6 +31,7 @@ export function useGameFeed() {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
   const [received, setReceived] = useState<number | null>(null);
+  const [status, setStatus] = useState<ServiceStatus | null>(null);
   // Set while the server has ended the stream: the game is final, or polling has not opened yet.
   const [ended, setEnded] = useState<StreamEnd | null>(null);
   const listing = games.find((g) => g.key === key);
@@ -41,6 +49,11 @@ export function useGameFeed() {
       .catch((e) => {
         if (active) setError(String(e));
       });
+    loadStatus()
+      .then((s) => {
+        if (active) setStatus(s);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -77,7 +90,7 @@ export function useGameFeed() {
       if (next) show(next);
       else connect();
     };
-    const refresh = () =>
+    const refresh = () => {
       loadGames()
         .then((list) => {
           if (!active) return;
@@ -85,6 +98,12 @@ export function useGameFeed() {
           setKey(pick(list));
         })
         .catch(() => {});
+      loadStatus()
+        .then((s) => {
+          if (active) setStatus(s);
+        })
+        .catch(() => {});
+    };
     // Ended by the server: keep the last state and close, since EventSource would reconnect to a closed stream.
     const onEnd = (e: MessageEvent<string>) => {
       const info = JSON.parse(e.data) as StreamEnd;
@@ -97,6 +116,7 @@ export function useGameFeed() {
       if (info.reason === "not-open")
         retry = setTimeout(connect, Math.min(MAX_WAIT_MS, Math.max(0, Date.parse(info.opensAt) - Date.now()) + 1000));
     };
+    const onStatus = (e: MessageEvent<string>) => setStatus(JSON.parse(e.data) as ServiceStatus);
     const onGames = (e: MessageEvent<string>) => {
       const list = JSON.parse(e.data) as GameListing[];
       setGames(list);
@@ -134,8 +154,9 @@ export function useGameFeed() {
       source.addEventListener("snapshot", onSnapshot);
       source.addEventListener("update", onUpdate);
       source.addEventListener("games", onGames);
+      source.addEventListener("status", onStatus);
       // Any event, the ping included, shows the stream is alive.
-      for (const name of ["snapshot", "update", "games", "ping"]) source.addEventListener(name, () => (heard = Date.now()));
+      for (const name of ["snapshot", "update", "games", "status", "ping"]) source.addEventListener(name, () => (heard = Date.now()));
     };
     // Frozen or background tabs can miss events while the stream still reports open. A new stream on resume returns the
     // authoritative state immediately; the periodic check catches streams that went silent.
@@ -166,5 +187,5 @@ export function useGameFeed() {
     };
   }, [key, pushed]);
 
-  return { game: pushed ? game : null, games, key, setKey, listing, connected, ended, error, received };
+  return { game: pushed ? game : null, games, key, setKey, listing, connected, ended, error, received, status };
 }

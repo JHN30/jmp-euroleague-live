@@ -12,6 +12,8 @@ export type Options = {
   /** The page's public origin as `new URL(x).origin`, accepted for event streams besides the localhost ones. */
   publicOrigin: string | null;
   resourceSeconds: number;
+  /** Minutes between successful season schedule reads (5 to 1440); failed reads retry sooner. */
+  scheduleRefreshMinutes: number;
   log: boolean;
   record: boolean;
   recordDir: string;
@@ -27,7 +29,11 @@ const flags = new Set(["--live", "--production", "--no-log", "--no-record"]),
     "--public-origin",
     "--record-dir",
     "--resource-interval",
+    "--schedule-refresh",
   ]);
+
+/** The most games one server collects at once. */
+export const MAX_GAMES = 12;
 
 const validPort = (value: string) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535;
 
@@ -81,7 +87,7 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     games = arg("--games", "48").split(",");
   const intervalSeconds = Number(arg("--interval", "30")),
     resourceSeconds = Number(arg("--resource-interval", "60"));
-  if (!/^E\d{4}$/.test(season) || !games.length || games.length > 12 || games.some((g) => !/^\d{1,4}$/.test(g)))
+  if (!/^E\d{4}$/.test(season) || !games.length || games.length > MAX_GAMES || games.some((g) => !/^\d{1,4}$/.test(g)))
     throw Error("Use --season E2026 --games 49,50 (up to 12 games)");
   if (!Number.isFinite(intervalSeconds) || intervalSeconds < 3)
     throw Error("--interval must be a number of seconds, at least 3");
@@ -93,6 +99,9 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   if (!isIP(host)) throw Error(`--host must be an IP address such as 127.0.0.1 or 0.0.0.0, not ${host}`);
   if (!Number.isInteger(resourceSeconds) || resourceSeconds < 1 || resourceSeconds > 3600)
     throw Error("--resource-interval must be a whole number of seconds from 1 to 3600");
+  const scheduleRefresh = arg("--schedule-refresh", "60");
+  if (!/^\d+$/.test(scheduleRefresh) || Number(scheduleRefresh) < 5 || Number(scheduleRefresh) > 1440)
+    throw Error("--schedule-refresh must be a whole number of minutes from 5 to 1440");
   const origin = parsed.get("--public-origin");
   return {
     live: parsed.has("--live"),
@@ -104,6 +113,7 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     port: Number(port ?? env.PORT ?? 3001),
     publicOrigin: origin === undefined ? null : parseOrigin(origin),
     resourceSeconds,
+    scheduleRefreshMinutes: Number(scheduleRefresh),
     log: !parsed.has("--no-log"),
     record: !parsed.has("--no-record"),
     recordDir: arg("--record-dir", "recordings"),

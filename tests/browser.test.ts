@@ -309,7 +309,9 @@ test('a finished game downloads once and plays in the browser without an event s
 test('an open page follows a server restart with a different game, without a refresh',{skip:skip||(!existsSync(join(root,'dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
  // Production mode: no Vite client, which would otherwise reload the page on restart and hide this path.
  const port=randomPort(),args=['--live','--no-log','--no-record','--interval','3','--production'];
- let server=await startServer([...args,'--games','48'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same'}});
+ // Both games started 10 minutes ago, so a readable schedule leaves no service alert.
+ const schedule='{"48":-600,"49":-600}';
+ let server=await startServer([...args,'--games','48'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:schedule}});
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Page.navigate',{url:`http://localhost:${port}/`});
@@ -318,7 +320,7 @@ test('an open page follows a server restart with a different game, without a ref
   const loads=browser.state.navigations;
   await server.stop();
   await waitFor<string>(browser,`document.querySelector('[data-testid=connection]').textContent`,v=>v.startsWith('Reconnecting'),10000,'disconnect');
-  server=await startServer([...args,'--games','49'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same'}});
+  server=await startServer([...args,'--games','49'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:schedule}});
   await waitFor<string>(browser,footer,v=>v.includes('E2026 / 49'),20000,'switch to game 49');
   await tab(browser,'Source health');
   await changes(browser,`document.querySelector('[data-testid=sources-table] tbody tr').cells[3].firstChild.textContent`,2,20000,'game 49 Header');
@@ -558,6 +560,30 @@ test('on a desktop a stopped scroll with the dashboard nearly in place settles i
   await waitFor<number>(browser,top,v=>v>300,5000,'scrolled up');
   await new Promise(r=>setTimeout(r,800));
   assert.ok(await browser.evaluate<number>(top)>300,'not pulled back from the strip');
+  assert.deepEqual(browser.state.exceptions,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('an unreadable schedule shows the schedule warning above the game',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'fail',MOCK_UPSTREAM_PATTERN:'change,same'}});
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  const text=await waitFor<string>(browser,`document.querySelector('[data-testid=service-alert]')?.textContent??''`,v=>v.length>0,30000,'the schedule warning');
+  assert.equal(text,'Schedule unavailable (HTTP 503).');
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=service-alert]').className`),/text-warning/);
+  assert.deepEqual(browser.state.exceptions,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('a 429 on the schedule shows the halt with its status and source, with no game data',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'429'}});
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  const text=await waitFor<string>(browser,`document.querySelector('[data-testid=service-alert]')?.textContent??''`,v=>v.length>0,30000,'the halt alert');
+  assert.match(text,/^Upstream access restricted: HTTP 429 from schedule E2026 at \d\d:\d\d\. All polling has stopped until the service is restarted\.$/);
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=service-alert]').className`),/text-error/);
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=service-alert]').getAttribute('role')`),'alert');
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=service-alert]').length`),1,'one alert, no second per-game one');
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });

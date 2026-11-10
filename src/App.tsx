@@ -21,6 +21,7 @@ import { GameStrip } from "./components/GameStrip.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
 import type { DetailView } from "./lib/detail.ts";
 import { alertClass, focusRing } from "./lib/styles.ts";
+import { serviceMessage } from "./lib/status.ts";
 
 const STALE_MS = 90_000;
 // A finished game's timeline carries game data only, so playback has no Source health.
@@ -41,6 +42,8 @@ export function App() {
   const playback = usePlayback(feed.listing);
   const game = playback.active ? playback.game : feed.game;
   const error = playback.active ? playback.error || feed.error : feed.error;
+  // A halt or schedule retry, shown whatever game is selected (or none).
+  const service = serviceMessage(feed.status, games.length);
   // The Plays detail view and Play-by-play show the same revealed plays.
   const revealed = useRevealedPlays(game);
   const [tab, setTab] = useState<TabName>("Dashboard");
@@ -110,21 +113,20 @@ export function App() {
             )}
           </div>
         )}
+        {service.alert && (
+          <p className={alertClass[service.alert.tone]} role="alert" data-testid="service-alert">
+            {service.alert.text}
+          </p>
+        )}
         {games.length > 1 && <GameStrip games={games} selected={key} onSelect={setKey} />}
         {!game ? (
           !(playback.active && playback.error) && (
             <section className="panel p-8 text-center text-sm text-base-content/60">
-              {playback.loading ? "Downloading game timeline…" : "Loading game state…"}
+              {service.panel ?? (playback.loading ? "Downloading game timeline…" : "Loading game state…")}
             </section>
           )
         ) : (
           <>
-            {game.halted && (
-              <p className={alertClass.error} role="alert">
-                Upstream access restriction detected. All live polling has stopped. Restart the server only after
-                reviewing the restriction.
-              </p>
-            )}
             {!dashboard && (
               <Scoreboard game={game} plays={game.data.playbyplay?.plays ?? []} reference={reference} stale={stale} />
             )}

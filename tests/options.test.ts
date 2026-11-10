@@ -77,3 +77,11 @@ test("a flag that npm consumed is reported, including the new ones", () => {
   assert.throws(() => parse([], { npm_config_public_origin: "https://x.dev" }), /npm consumed --public-origin/);
   assert.doesNotThrow(() => parse(["--host", "0.0.0.0"], { npm_config_host: "0.0.0.0" }));
 });
+
+test("--schedule-refresh takes whole minutes from 5 to 1440, default 60", () => {
+  assert.equal(parse([]).scheduleRefreshMinutes, 60);
+  assert.equal(parse(["--schedule-refresh", "5"]).scheduleRefreshMinutes, 5);
+  assert.equal(parse(["--schedule-refresh=1440"]).scheduleRefreshMinutes, 1440);
+  for (const value of ["4", "1441", "30.5", "abc", "-10"])
+    assert.throws(() => parse(["--schedule-refresh", value]), /--schedule-refresh must be/, value);
+});

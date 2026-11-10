@@ -1,5 +1,5 @@
 import { Router, type Response } from "express";
-import type { GameListing, StreamEnd } from "../../shared/model.ts";
+import type { GameListing, ServiceStatus, StreamEnd } from "../../shared/model.ts";
 import { diffState } from "../changes.ts";
 import { timestamp } from "../live.ts";
 import type { GameStore } from "../state.ts";
@@ -49,7 +49,11 @@ export function eventsRouter(
   port: number,
   log: (line: string) => void,
   publicOrigin: string | null = null,
+  status: () => ServiceStatus | null = () => null,
 ) {
+  // The status last pushed to every open stream, serialized; a new stream gets the current one on open. Read lazily:
+  // the getter may depend on things created after the router.
+  let sentStatus: string | null = null;
   const checkOrigin = originCheck(port, publicOrigin);
   // Each open response with its id for the log.
   const viewers = new Map(stores.map((s) => [s.state.key, new Map<Response, number>()]));
@@ -101,6 +105,13 @@ export function eventsRouter(
     res.write(frame("snapshot", JSON.stringify(state)));
     // The list as it is now, so a page whose stream ends here still starts from current tiles.
     res.write(frame("games", JSON.stringify(listings())));
+    // The service status too, so a page shows a schedule retry or a halt from its first frame.
+    const current = status();
+    if (current) {
+      const text = JSON.stringify(current);
+      sentStatus ??= text;
+      res.write(frame("status", text));
+    }
     if (window !== "open") {
       end(res, id, store, window);
       return;
@@ -142,6 +153,14 @@ export function eventsRouter(
   return {
     router,
     broadcast,
+    /** Sends the service status to every open stream when it differs from the last one sent. */
+    pushStatus() {
+      const now = JSON.stringify(status());
+      if (now === sentStatus) return;
+      sentStatus = now;
+      const text = frame("status", now);
+      for (const res of open()) res.write(text);
+    },
     count: () => open().length,
     // An open response keeps the HTTP server from closing.
     close() {

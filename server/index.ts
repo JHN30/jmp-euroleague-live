@@ -8,12 +8,12 @@ import { GameStore } from "./state.ts";
 import { finishedGame } from "./timeline.ts";
 import { gamesRouter } from "./routes/games.ts";
 import { eventsRouter, type StreamWindow } from "./routes/events.ts";
-import type { GameListing } from "../shared/model.ts";
+import type { GameListing, ServiceStatus } from "../shared/model.ts";
 import { Poller, describeSchedule, timestamp } from "./live.ts";
 import { OPEN_BEFORE_MS } from "./schedule.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
-import { parseOptions } from "./options.ts";
+import { MAX_GAMES, parseOptions } from "./options.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const options = parseOptions(process.argv.slice(2), process.env);
 // Two modes: playback (default; finished games downloaded once and played in the browser) and --live.
@@ -77,9 +77,23 @@ const windowOf = (store: GameStore): StreamWindow => {
   const waiting = !poller?.opened.has(key) && !!schedule && Date.parse(schedule.opensAt) > Date.now();
   return waiting ? "before" : "open";
 };
-const events = eventsRouter(stores, listings, windowOf, port, log, publicOrigin);
+// Built from memory on every request and push: never an upstream call.
+const serviceStatus = (): ServiceStatus => ({
+  mode: live ? "manual" : "playback",
+  schedule: poller?.scheduleStatus() ?? null,
+  collection: {
+    state: poller?.halt ? "halted" : "running",
+    halt: poller?.halt ?? null,
+    limit: MAX_GAMES,
+    collecting: poller?.collecting() ?? [],
+  },
+});
+const events = eventsRouter(stores, listings, windowOf, port, log, publicOrigin, serviceStatus);
 // Process health only: it answers while the server serves HTTP, whatever the schedule, the polling, or a 403/429 say, so
 // a platform health check never restarts the service to resume polling. No upstream calls.
+app.get("/api/status", (_req, res) => {
+  res.set("Cache-Control", "no-store").json(serviceStatus());
+});
 app.get("/healthz", (_req, res) => {
   res.set("Cache-Control", "no-store").json({ ok: true });
 });
@@ -104,7 +118,11 @@ const poller = live
   ? new Poller(stores, interval, events.broadcast, log, (store, endpoint, result) => {
       recorders.get(store.state.key)?.record(endpoint, result);
       monitor?.countRequest(result.bytes);
-    }, { season, observe: (result) => monitor?.countRequest(result.bytes) })
+    }, {
+      season,
+      observe: (result) => monitor?.countRequest(result.bytes),
+      refreshMs: options.scheduleRefreshMinutes * 60_000,
+    }, { onStatus: () => events.pushStatus() })
   : null;
 let resourceTimer: NodeJS.Timeout | null = null;
 // The local default keeps its clickable address; any other bind names where it listens and the page's public origin.

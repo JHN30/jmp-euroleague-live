@@ -1,7 +1,15 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { endpoints, paths, type Endpoint, type GameSchedule, type SourceState } from "../shared/model.ts";
+import {
+  endpoints,
+  paths,
+  type Endpoint,
+  type GameSchedule,
+  type Halt,
+  type ScheduleStatus,
+  type SourceState,
+} from "../shared/model.ts";
 import { GameStore, type Outcome } from "./state.ts";
-import { OPEN_BEFORE_MS, SCHEDULE_REFRESH_MS, fetchSchedule, type ScheduleResult } from "./schedule.ts";
+import { OPEN_BEFORE_MS, SCHEDULE_REFRESH_MS, fetchSchedule, scheduleRetryDelay, type ScheduleResult } from "./schedule.ts";
 
 // body is the raw text only when it parsed as JSON; error covers HTTP, network, empty, JSON, and schema failures.
 export type FetchResult = {
@@ -101,7 +109,14 @@ export type ScheduleOptions = {
   season: string;
   fetcher?: typeof fetch;
   observe?: (result: ScheduleResult) => void;
+  /** Wait between successful reads; failed reads retry sooner (scheduleRetryDelay). Default one hour. */
+  refreshMs?: number;
 };
+
+/** `now` is the clock for every scheduling decision (tests pass a fake one); `onStatus` runs when the service status may have changed. */
+export type PollerHooks = { now?: () => number; onStatus?: () => void };
+
+const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
 // One scheduler for every configured game and endpoint: per-game bursts under MAX_IN_FLIGHT and GAME_IN_FLIGHT.
 // Visitors never add upstream requests.
@@ -115,6 +130,14 @@ export class Poller {
   opened = new Set<string>();
   scheduleRead = false;
   scheduleDue = 0;
+  // The last successful read stays in place through failed ones; failures count consecutive failed reads.
+  scheduleCache: Extract<ScheduleResult, { ok: true }> | null = null;
+  scheduleFailures = 0;
+  scheduleError: string | null = null;
+  scheduleAttemptAt: number | null = null;
+  scheduleSuccessAt: number | null = null;
+  halt: Halt | null = null;
+  readonly now: () => number;
   private bursts = new Map<string, Promise<void>>();
   private inFlight = 0;
   private waiting: (() => void)[] = [];
@@ -126,12 +149,42 @@ export class Poller {
     public log: (line: string) => void = console.log,
     public observe?: (store: GameStore, endpoint: Endpoint, result: FetchResult) => void,
     public schedule?: ScheduleOptions,
-  ) {}
+    public hooks: PollerHooks = {},
+  ) {
+    this.now = hooks.now ?? Date.now;
+  }
+
+  /** Whether another schedule read is planned: always until the first, then while some game has not opened. */
+  private get scheduleWanted() {
+    return (
+      !!this.schedule && !this.blocked && (!this.scheduleRead || this.stores.some((s) => !this.opened.has(s.state.key)))
+    );
+  }
+
+  /** The schedule read as the service status reports it; null without schedule options. */
+  scheduleStatus(): ScheduleStatus | null {
+    if (!this.schedule) return null;
+    const attempted = this.scheduleAttemptAt !== null;
+    return {
+      state: !attempted ? "loading" : this.scheduleFailures ? "retrying" : "ok",
+      fixtures: this.scheduleCache?.starts.size ?? null,
+      lastAttemptAt: iso(this.scheduleAttemptAt),
+      lastSuccessAt: iso(this.scheduleSuccessAt),
+      nextAttemptAt: attempted && this.scheduleWanted ? iso(this.scheduleDue) : null,
+      error: this.scheduleFailures ? this.scheduleError : null,
+    };
+  }
+
+  /** Keys of the games being collected: opened and not yet past their final correction window. */
+  collecting() {
+    return this.stores.map((s) => s.state.key).filter((key) => this.opened.has(key) && !this.finished.has(key));
+  }
 
   /** Stops every game after a 403/429 from `from` (a game endpoint or the schedule). */
   private restrict(httpStatus: number, from: string) {
     if (this.blocked) return;
     this.blocked = true;
+    this.halt = { httpStatus: httpStatus as Halt["httpStatus"], source: from, at: new Date(this.now()).toISOString() };
     for (const game of this.stores) {
       game.state.halted = true;
       for (const src of Object.values(game.state.sources)) src.nextCheckAt = null;
@@ -141,27 +194,44 @@ export class Poller {
     );
     // Queued workers must see the stop now; a schedule restriction comes with no release that would wake them.
     this.wake();
+    this.hooks.onStatus?.();
   }
 
-  /** Reads the schedule: the first time, then at most hourly while some game has not opened. */
+  /**
+   * Reads the schedule: the first time, then every refresh while some game has not opened. A failed read keeps the
+   * cached schedule and retries after scheduleRetryDelay; a 403/429 stops everything instead.
+   */
   private async readSchedule(options: ScheduleOptions) {
     const result = await fetchSchedule(options.season, options.fetcher, this.stop.signal);
     if (this.stop.signal.aborted) return;
+    const refreshMs = options.refreshMs ?? SCHEDULE_REFRESH_MS;
     this.scheduleRead = true;
-    this.scheduleDue = Date.now() + SCHEDULE_REFRESH_MS;
+    this.scheduleAttemptAt = this.now();
     options.observe?.(result);
     const head = `${timestamp()} schedule ${options.season} HTTP ${result.ok ? 200 : result.httpStatus || "---"} ${result.durationMs}ms`;
     if (!result.ok) {
+      this.scheduleFailures++;
+      this.scheduleError = result.error;
+      const retryMs = scheduleRetryDelay(this.scheduleFailures, refreshMs);
+      this.scheduleDue = this.scheduleAttemptAt + retryMs;
       const known = this.stores.some((s) => s.state.schedule);
+      const restricted = result.httpStatus === 403 || result.httpStatus === 429;
       this.log(
-        `${head} unavailable: ${result.error}; ${known ? "keeping the known start times" : "games poll immediately"}`,
+        `${head} unavailable: ${result.error}; ${known ? "keeping the known start times" : "games poll immediately"}${restricted ? "" : `; retrying in ${retryMs / 1000}s`}`,
       );
-      if (result.httpStatus === 403 || result.httpStatus === 429) {
+      if (restricted) {
         this.restrict(result.httpStatus, `schedule ${options.season}`);
         for (const store of this.stores) this.changed(store);
       }
+      this.hooks.onStatus?.();
       return;
     }
+    this.scheduleFailures = 0;
+    this.scheduleError = null;
+    this.scheduleCache = result;
+    this.scheduleSuccessAt = this.scheduleAttemptAt;
+    this.scheduleDue = this.scheduleAttemptAt + refreshMs;
+    this.hooks.onStatus?.();
     this.log(`${head} ${result.starts.size} games`);
     for (const store of this.stores) {
       if (this.opened.has(store.state.key)) continue;
@@ -196,9 +266,10 @@ export class Poller {
   private updateOpen() {
     for (const store of this.stores) {
       const { key, schedule } = store.state;
-      if (this.opened.has(key) || (schedule && Date.parse(schedule.opensAt) > Date.now())) continue;
+      if (this.opened.has(key) || (schedule && Date.parse(schedule.opensAt) > this.now())) continue;
       this.opened.add(key);
       if (schedule) this.log(`${timestamp()} ${key} polling opens`);
+      this.hooks.onStatus?.();
     }
   }
 
@@ -232,13 +303,14 @@ export class Poller {
       this.finished.delete(key);
       return false;
     }
-    if (!this.finalSince.has(key)) this.finalSince.set(key, Date.now());
-    if (Date.now() - this.finalSince.get(key)! <= FINAL_WINDOW_MS) return false;
+    if (!this.finalSince.has(key)) this.finalSince.set(key, this.now());
+    if (this.now() - this.finalSince.get(key)! <= FINAL_WINDOW_MS) return false;
     if (!this.finished.has(key)) {
       this.finished.add(key);
       for (const s of Object.values(store.state.sources)) s.nextCheckAt = null;
       this.log(`${timestamp()} ${key} final for ${FINAL_WINDOW_MS / 60_000} min: polling finished for this game`);
       this.changed(store);
+      this.hooks.onStatus?.();
     }
     return true;
   }
@@ -281,9 +353,9 @@ export class Poller {
     this.observe?.(store, endpoint, result);
     const s = store.state.sources[endpoint];
     const backoff = nextPollDelay(s, endpoint, this.interval, store.state.phase === "final");
-    this.next.set(`${store.state.key}:${endpoint}`, Date.now() + backoff);
+    this.next.set(`${store.state.key}:${endpoint}`, this.now() + backoff);
     const halted = store.state.halted;
-    if (!halted) s.nextCheckAt = new Date(Date.now() + backoff).toISOString();
+    if (!halted) s.nextCheckAt = new Date(this.now() + backoff).toISOString();
     this.log(
       `${timestamp()} ${pad(store.state.key, 10)} ${pad(endpoint, 15)} HTTP ${pad(result.httpStatus || "---", 3)} ${String(result.durationMs).padStart(5)}ms ${String(result.bytes).padStart(8)}B ${pad(result.outcome, 9)} ${halted ? "next —" : `next ${(backoff / 1000).toFixed(1)}s`}${s.failures ? ` (failures ${s.failures})` : ""}${s.error && result.outcome !== "empty" ? ` ${s.error}` : ""}`,
     );
@@ -294,19 +366,14 @@ export class Poller {
     const wake = () => this.wake();
     this.stop.signal.addEventListener("abort", wake);
     while (!this.done) {
-      if (
-        this.schedule &&
-        Date.now() >= this.scheduleDue &&
-        (!this.scheduleRead || this.stores.some((s) => !this.opened.has(s.state.key)))
-      )
-        await this.readSchedule(this.schedule);
+      if (this.schedule && this.scheduleWanted && this.now() >= this.scheduleDue) await this.readSchedule(this.schedule);
       if (this.done) break;
       this.updateOpen();
       for (const store of this.stores) {
         const { key } = store.state;
         if (this.done) break;
         if (this.bursts.has(key) || !this.opened.has(key) || this.finalDone(store)) continue;
-        const due = endpoints.filter((e) => (this.next.get(`${key}:${e}`) ?? 0) <= Date.now());
+        const due = endpoints.filter((e) => (this.next.get(`${key}:${e}`) ?? 0) <= this.now());
         if (!due.length) continue;
         const burst = this.burst(store, due)
           .catch((e: unknown) => {

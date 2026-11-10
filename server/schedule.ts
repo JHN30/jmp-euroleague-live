@@ -1,5 +1,10 @@
 export const OPEN_BEFORE_MS = 10 * 60_000,
-  SCHEDULE_REFRESH_MS = 60 * 60_000;
+  SCHEDULE_REFRESH_MS = 60 * 60_000,
+  SCHEDULE_RETRY_MS = 60_000;
+
+/** Wait before the next read after `failures` consecutive failed reads: 60 s, doubling, capped at the refresh and 1 h. */
+export const scheduleRetryDelay = (failures: number, refreshMs: number) =>
+  Math.min(SCHEDULE_RETRY_MS * 2 ** Math.max(0, failures - 1), refreshMs, SCHEDULE_REFRESH_MS);
 
 // starts maps the numeric game code to the scheduled start in epoch ms; teams maps it to the home and away team codes
 // when the entry has both; capacities maps it to the venue's seating capacity when the entry gives one; facts holds the

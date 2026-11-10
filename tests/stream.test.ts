@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { eventsRouter, originCheck, type StreamWindow } from "../server/routes/events.ts";
 import { GameStore } from "../server/state.ts";
-import type { GameListing, GameState, StreamEnd } from "../shared/model.ts";
+import type { GameListing, GameState, ServiceStatus, StreamEnd } from "../shared/model.ts";
 import { openStream } from "./support/events.ts";
 
 const schedule = { start: "2026-10-29T19:00:00.000Z", opensAt: "2026-10-29T18:50:00.000Z" };
@@ -15,10 +15,10 @@ async function serve(window: StreamWindow, publicOrigin: string | null = null) {
   const store = new GameStore("E2026", "48", "live");
   store.setSchedule(schedule);
   const lines: string[] = [];
-  const state = { window };
+  const state: { window: StreamWindow; status: ServiceStatus | null } = { window, status: null };
   // A minimal listing: the router only serializes it.
   const listings = () => [{ key: store.state.key }] as GameListing[];
-  const events = eventsRouter([store], listings, () => state.window, 0, (line) => lines.push(line), publicOrigin);
+  const events = eventsRouter([store], listings, () => state.window, 0, (line) => lines.push(line), publicOrigin, () => state.status);
   const server = express().use("/api", events.router).listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -174,6 +174,67 @@ test("over HTTP, the public origin opens a stream; a foreign or malformed origin
     assert.ok(line, "the malformed origin is logged");
     assert.match(line, /malformed origin "nullx+"$/);
     assert.equal(line.split('"')[1].length, 100, "the logged value is cut to 100 characters");
+  } finally {
+    await s.stop();
+  }
+});
+
+const status = (state: "running" | "halted"): ServiceStatus => ({
+  mode: "manual",
+  schedule: {
+    state: "ok",
+    fixtures: 380,
+    lastAttemptAt: "2026-10-29T18:00:00.000Z",
+    lastSuccessAt: "2026-10-29T18:00:00.000Z",
+    nextAttemptAt: "2026-10-29T19:00:00.000Z",
+    error: null,
+  },
+  collection: {
+    state,
+    halt: state === "halted" ? { httpStatus: 429, source: "schedule E2026", at: "2026-10-29T18:01:00.000Z" } : null,
+    limit: 12,
+    collecting: ["E2026:48"],
+  },
+});
+
+test("a stream gets the service status after the game list, whether it stays open or ends", async () => {
+  const open = await serve("open");
+  const finished = await serve("finished");
+  try {
+    open.state.status = status("running");
+    finished.state.status = status("running");
+    const a = await openStream(open.base, "E2026:48");
+    await within(a.first("status"), "no status on open");
+    assert.deepEqual(a.events.map((e) => e.event), ["snapshot", "games", "status"]);
+    assert.deepEqual(a.events[2].data, status("running"));
+    a.close();
+    const b = await openStream(finished.base, "E2026:48");
+    await within(b.ended, "the finished stream did not close");
+    assert.deepEqual(b.events.map((e) => e.event), ["snapshot", "games", "status", "end"]);
+  } finally {
+    await open.stop();
+    await finished.stop();
+  }
+});
+
+test("pushStatus sends the status once when it changes, and nothing while it stays the same", async () => {
+  const s = await serve("open");
+  try {
+    s.state.status = status("running");
+    const stream = await openStream(s.base, "E2026:48");
+    await within(stream.first("status"), "no status on open");
+    const count = () => stream.events.filter((e) => e.event === "status").length;
+    s.events.pushStatus();
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(count(), 1, "unchanged: nothing sent");
+    s.state.status = status("halted");
+    s.events.pushStatus();
+    const pushed = await within(stream.next<ServiceStatus>("status"), "no status after a change");
+    assert.equal(pushed.collection.state, "halted");
+    s.events.pushStatus();
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(count(), 2, "sent once per change");
+    stream.close();
   } finally {
     await s.stop();
   }

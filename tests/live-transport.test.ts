@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
-import type {GameState} from '../shared/model.ts';
+import type {GameState,ServiceStatus} from '../shared/model.ts';
 import {follow,openStream,type Stream} from './support/events.ts';
 import {startServer} from './support/server.ts';
 // Fetch log line: timestamp, game, endpoint, HTTP status, duration, bytes, outcome, next delay.
@@ -158,8 +158,9 @@ test('a game that starts in 25 minutes is not polled, its stream sends the state
   await delay(4000);
   const stream=await openStream(server.base,'E2026:48');const state=await stream.first<GameState>('snapshot');
   await stream.ended;
-  assert.deepEqual(stream.events.map(e=>e.event),['snapshot','games','end']);
-  assert.deepEqual(stream.events[2].data,{reason:'not-open',opensAt:state.schedule!.opensAt});
+  // The service status follows the game list on every stream, then end.
+  assert.deepEqual(stream.events.map(e=>e.event),['snapshot','games','status','end']);
+  assert.deepEqual(stream.events[3].data,{reason:'not-open',opensAt:state.schedule!.opensAt});
   assert.deepEqual([state.schedule!.names,state.schedule!.round,state.schedule!.venue],[['Crvena Zvezda Meridianbet Belgrade','FC Bayern Munich'],9,'BELGRADE ARENA']);
   const start=Date.parse(state.schedule!.start);
   assert.ok(Math.abs(start-(Date.now()+1500_000))<10_000,'start is about 25 minutes away');
@@ -245,5 +246,58 @@ test('/healthz answers in playback mode too',{timeout:30000},async()=>{
   const res=await fetch(server.base+'/healthz');
   assert.equal(res.status,200);
   assert.deepEqual(await res.json(),{ok:true});
+ }finally{await server.stop();}
+});
+test('/api/status reports the schedule and collection in manual live mode, from memory',{timeout:30000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'{"48":-600}'}});
+ try{
+  let status:ServiceStatus|null=null;
+  for(let i=0;i<50;i++){status=await (await fetch(server.base+'/api/status')).json() as ServiceStatus;if(status.schedule?.state==='ok'&&status.collection.collecting.length)break;await delay(100);}
+  const res=await fetch(server.base+'/api/status');
+  assert.equal(res.headers.get('cache-control'),'no-store');
+  assert.equal(status!.mode,'manual');
+  assert.equal(status!.schedule!.state,'ok');
+  assert.ok(status!.schedule!.fixtures!>0);
+  assert.equal(status!.schedule!.error,null);
+  assert.deepEqual(status!.collection,{state:'running',halt:null,limit:12,collecting:['E2026:48']});
+  // The game has opened, so manual mode plans no further read.
+  assert.equal(status!.schedule!.nextAttemptAt,null);
+ }finally{await server.stop();}
+});
+test('/api/status shows a failed schedule read as retrying, with its error',{timeout:30000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'fail'}});
+ try{
+  let status:ServiceStatus|null=null;
+  for(let i=0;i<50;i++){status=await (await fetch(server.base+'/api/status')).json() as ServiceStatus;if(status.schedule?.state!=='loading')break;await delay(100);}
+  assert.equal(status!.schedule!.state,'retrying');
+  assert.equal(status!.schedule!.error,'HTTP 503');
+  assert.equal(status!.schedule!.fixtures,null);
+  // Every game polls at once without a schedule, so manual mode plans no retry.
+  assert.equal(status!.schedule!.nextAttemptAt,null);
+  assert.equal(status!.collection.state,'running');
+ }finally{await server.stop();}
+});
+test('/api/status shows a schedule 429 as halted, and reading it makes no upstream request',{timeout:30000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'429',MOCK_UPSTREAM_TRACE:'1'}});
+ try{
+  for(let i=0;i<50&&!/ACCESS RESTRICTED/.test(server.output());i++)await delay(100);
+  const upstream=()=>[...server.output().matchAll(/^mock-upstream /gm)].length;
+  const before=upstream();
+  let status:ServiceStatus|null=null;
+  for(let i=0;i<10;i++)status=await (await fetch(server.base+'/api/status')).json() as ServiceStatus;
+  assert.equal(status!.collection.state,'halted');
+  assert.equal(status!.collection.halt!.httpStatus,429);
+  assert.equal(status!.collection.halt!.source,'schedule E2026');
+  assert.ok(Date.parse(status!.collection.halt!.at)>0);
+  assert.equal(status!.schedule!.nextAttemptAt,null);
+  await delay(300);
+  assert.equal(upstream(),before,'/api/status made no upstream request');
+ }finally{await server.stop();}
+});
+test('/api/status in playback reports no schedule and no collection',{timeout:30000},async()=>{
+ const server=await startServer(['--production']);
+ try{
+  const status=await (await fetch(server.base+'/api/status')).json() as ServiceStatus;
+  assert.deepEqual(status,{mode:'playback',schedule:null,collection:{state:'running',halt:null,limit:12,collecting:[]}});
  }finally{await server.stop();}
 });
