@@ -1,0 +1,79 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseOptions } from "../server/options.ts";
+
+const parse = (argv: string[], env: NodeJS.ProcessEnv = {}) => parseOptions(argv, env);
+
+test("no flags keep the local defaults", () => {
+  const o = parse([]);
+  assert.equal(o.host, "127.0.0.1");
+  assert.equal(o.port, 3001);
+  assert.equal(o.publicOrigin, null);
+  assert.equal(o.live, false);
+  assert.deepEqual(o.games, ["48"]);
+  assert.equal(o.intervalSeconds, 30);
+  assert.equal(o.log, true);
+  assert.equal(o.record, true);
+  assert.equal(o.recordDir, "recordings");
+});
+
+test("--port wins over PORT, and PORT wins over the default", () => {
+  assert.equal(parse(["--port", "4000"], { PORT: "10000" }).port, 4000);
+  assert.equal(parse(["--port=4001"]).port, 4001);
+  assert.equal(parse([], { PORT: "10000" }).port, 10000);
+});
+
+test("an invalid PORT or --port stops at startup, naming the source", () => {
+  for (const PORT of ["abc", "0", "70000", "", "3001.5"])
+    assert.throws(() => parse([], { PORT }), /PORT environment variable/, `PORT=${PORT}`);
+  assert.throws(() => parse(["--port", "0"]), /Invalid --port/);
+  // A valid --port makes PORT irrelevant, even when PORT is invalid.
+  assert.equal(parse(["--port", "3002"], { PORT: "abc" }).port, 3002);
+});
+
+test("--host takes IP literals only", () => {
+  assert.equal(parse(["--host", "0.0.0.0"]).host, "0.0.0.0");
+  assert.equal(parse(["--host", "::"]).host, "::");
+  for (const host of ["localhost", "999.1.1.1", "example.com"])
+    assert.throws(() => parse(["--host", host]), /--host must be an IP address/, host);
+});
+
+test("--public-origin is stored as a normalized origin", () => {
+  assert.equal(parse(["--public-origin", "https://Demo.onrender.com"]).publicOrigin, "https://demo.onrender.com");
+  assert.equal(parse(["--public-origin", "https://demo.onrender.com/"]).publicOrigin, "https://demo.onrender.com");
+  assert.equal(parse(["--public-origin", "https://demo.onrender.com:443"]).publicOrigin, "https://demo.onrender.com");
+  assert.equal(parse(["--public-origin", "http://localhost:5173"]).publicOrigin, "http://localhost:5173");
+});
+
+test("--public-origin rejects anything that is not a bare http(s) origin", () => {
+  for (const value of [
+    "https://demo.onrender.com/app",
+    "https://demo.onrender.com/?x=1",
+    "https://demo.onrender.com?",
+    "https://demo.onrender.com/#top",
+    "https://user:secret@demo.onrender.com",
+    "ftp://demo.onrender.com",
+    "demo.onrender.com",
+    "file:///tmp",
+  ])
+    assert.throws(() => parse(["--public-origin", value]), /--public-origin must be/, value);
+});
+
+test("existing CLI rules still apply", () => {
+  assert.throws(() => parse(["--games", "1,2,3,4,5,6,7,8,9,10,11,12,13"]), /up to 12 games/);
+  assert.throws(() => parse(["--interval", "2"]), /at least 3/);
+  assert.throws(() => parse(["--resource-interval", "0"]), /--resource-interval/);
+  assert.throws(() => parse(["--season", "2026"]), /--season E2026/);
+  assert.throws(() => parse(["--bogus"]), /Unknown argument --bogus/);
+  assert.throws(() => parse(["--host"]), /--host needs a value/);
+  assert.throws(() => parse(["--public-origin", "--live"]), /--public-origin needs a value/);
+  const o = parse(["--live", "--no-log", "--no-record", "--record-dir", "tmp/rec", "--games", "84,85", "--interval", "10"]);
+  assert.deepEqual([o.live, o.log, o.record, o.recordDir, o.games, o.intervalSeconds], [true, false, false, "tmp/rec", ["84", "85"], 10]);
+});
+
+test("a flag that npm consumed is reported, including the new ones", () => {
+  assert.throws(() => parse([], { npm_config_interval: "10" }), /npm consumed --interval/);
+  assert.throws(() => parse([], { npm_config_host: "0.0.0.0" }), /npm consumed --host/);
+  assert.throws(() => parse([], { npm_config_public_origin: "https://x.dev" }), /npm consumed --public-origin/);
+  assert.doesNotThrow(() => parse(["--host", "0.0.0.0"], { npm_config_host: "0.0.0.0" }));
+});

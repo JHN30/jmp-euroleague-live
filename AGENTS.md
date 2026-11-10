@@ -329,6 +329,11 @@ checks do not make the Blueprint unusable.
 - Build (typecheck + Vite build to `dist/`): `npm run build`
 - Production server (requires a build): `npm start`, live:
   `npm start -- --live --season E2026 --games 54 --interval 10`
+- Hosting settings (any mode; local defaults unchanged): `--host <ip>` (default `127.0.0.1`),
+  `--port <n>` then the `PORT` env var then 3001, `--public-origin <https://…>` (event streams are
+  also accepted from that origin besides localhost pages); `GET /healthz` answers `{"ok":true}`
+  for process health with no upstream calls, even after a 403/429
+- One game on a host (debug): `npm start -- --live --season E2026 --games <code> --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - Typecheck: `npm run typecheck`
 - Convert live recordings into playback games (writes `data/<season>-<game>.json.gz`; offline):
   `npm run record -- recordings/monitor-E2026-55-live-only [more folders]`

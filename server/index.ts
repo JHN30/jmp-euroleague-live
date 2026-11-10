@@ -13,47 +13,17 @@ import { Poller, describeSchedule, timestamp } from "./live.ts";
 import { OPEN_BEFORE_MS } from "./schedule.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
+import { parseOptions } from "./options.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
-const flags = new Set(["--live", "--production", "--no-log", "--no-record"]),
-  options = new Set(["--season", "--games", "--interval", "--port", "--record-dir", "--resource-interval"]);
-// `npm run dev --interval 10` (no `--`) hands the flag to npm, not the server, which would then run on defaults.
-for (const name of [...flags, ...options]) {
-  const value = process.env[`npm_config_${name.slice(2)}`];
-  if (value !== undefined && !process.argv.slice(2).some((a) => a === name || a.startsWith(name + "=")))
-    throw Error(`npm consumed ${name}. Put server arguments after --, e.g. npm run dev -- --live --games 54 --interval 10`);
-}
-const parsed = new Map<string, string>();
-// Accept `--name value` and `--name=value`. Unknown flags and missing values are errors, never silent defaults.
-for (let i = 0, args = process.argv.slice(2); i < args.length; i++) {
-  const [name, inline] = args[i].split(/=(.*)/s, 2);
-  if (flags.has(name) && inline === undefined) parsed.set(name, "true");
-  else if (options.has(name)) {
-    const value = inline ?? args[++i];
-    if (value === undefined || value === "" || value.startsWith("--")) throw Error(`${name} needs a value`);
-    parsed.set(name, value);
-  } else throw Error(`Unknown argument ${args[i]}. Use --live --season E2026 --games 49,50 --interval 10 --port 3000`);
-}
-const arg = (name: string, fallback: string) => parsed.get(name) ?? fallback;
+const options = parseOptions(process.argv.slice(2), process.env);
 // Two modes: playback (default; finished games downloaded once and played in the browser) and --live.
-const live = parsed.has("--live"),
-  production = parsed.has("--production");
+const { live, production, season, games, intervalSeconds, host, port, publicOrigin, resourceSeconds } = options;
 const mode = live ? "LIVE" : "PLAYBACK";
-const season = arg("--season", "E2026"),
-  games = arg("--games", "48").split(",");
-const intervalSeconds = Number(arg("--interval", "30")),
-  interval = intervalSeconds * 1000,
-  port = Number(arg("--port", "3001")),
-  resourceSeconds = Number(arg("--resource-interval", "60"));
-if (!/^E\d{4}$/.test(season) || !games.length || games.length > 12 || games.some((g) => !/^\d{1,4}$/.test(g)))
-  throw Error("Use --season E2026 --games 49,50 (up to 12 games)");
-if (!Number.isFinite(interval) || interval < 3000) throw Error("--interval must be a number of seconds, at least 3");
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid --port");
-if (!Number.isInteger(resourceSeconds) || resourceSeconds < 1 || resourceSeconds > 3600)
-  throw Error("--resource-interval must be a whole number of seconds from 1 to 3600");
+const interval = intervalSeconds * 1000;
 // Live runs measure their own cost: a RESOURCES line every --resource-interval seconds and a summary on shutdown.
 const monitor = live ? new ResourceMonitor() : null;
 // Live runs write every terminal line to logs/ as it is printed, so the file is complete even if the process is killed.
-const logFile = live && !parsed.has("--no-log")
+const logFile = live && options.log
   ? resolve(root, "logs", `${season}_${games.join("-")}_${new Date().toISOString().replace(/[:.]/g, "-")}.log`)
   : null;
 if (logFile) mkdirSync(resolve(root, "logs"), { recursive: true });
@@ -75,9 +45,9 @@ if (available) {
 const finished = new Map(available ? available.recordings.map(finishedGame).map((g) => [g.listing.key, g] as const) : []);
 const stores = live ? games.map((g) => new GameStore(season, g, "live")) : [];
 // Live runs also record observations.csv and changed raw snapshots per game, in the research-monitor format.
-const recordDir = resolve(root, arg("--record-dir", "recordings"));
+const recordDir = resolve(root, options.recordDir);
 const recorders = new Map(
-  live && !parsed.has("--no-record")
+  live && options.record
     ? stores.map((s) => [
         s.state.key,
         new Recorder(resolve(recordDir, `monitor-${s.state.season}-${s.state.game}-live-only`), (bytes, snapshot) =>
@@ -107,7 +77,12 @@ const windowOf = (store: GameStore): StreamWindow => {
   const waiting = !poller?.opened.has(key) && !!schedule && Date.parse(schedule.opensAt) > Date.now();
   return waiting ? "before" : "open";
 };
-const events = eventsRouter(stores, listings, windowOf, port, log);
+const events = eventsRouter(stores, listings, windowOf, port, log, publicOrigin);
+// Process health only: it answers while the server serves HTTP, whatever the schedule, the polling, or a 403/429 say, so
+// a platform health check never restarts the service to resume polling. No upstream calls.
+app.get("/healthz", (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ ok: true });
+});
 app.use("/api", gamesRouter(listings, finished));
 app.use("/api", events.router);
 // Dev serves the app through Vite; production serves the built files from dist/. Vite is created after the HTTP server
@@ -132,8 +107,13 @@ const poller = live
     }, { season, observe: (result) => monitor?.countRequest(result.bytes) })
   : null;
 let resourceTimer: NodeJS.Timeout | null = null;
-server.listen(port, "127.0.0.1", () => {
-  log(`JMP Live · ${mode} · ${production ? "production" : "dev"} · http://localhost:${port}`);
+// The local default keeps its clickable address; any other bind names where it listens and the page's public origin.
+const address =
+  host === "127.0.0.1" && !publicOrigin
+    ? `http://localhost:${port}`
+    : `listening on ${host.includes(":") ? `[${host}]` : host}:${port}${publicOrigin ? ` · public origin ${publicOrigin}` : ""}`;
+server.listen(port, host, () => {
+  log(`JMP Live · ${mode} · ${production ? "production" : "dev"} · ${address}`);
   for (const g of finished.values())
     log(`Playback ${g.listing.key}: ${g.listing.header?.homeCode ?? "?"}–${g.listing.header?.awayCode ?? "?"}, ${g.listing.phase} (timeline built on first request)`);
   if (poller) {

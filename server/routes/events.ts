@@ -13,6 +13,29 @@ const PING_MS = 20_000;
 const frame = (event: string, json: string) => `event: ${event}\ndata: ${json}\n\n`;
 const ping = frame("ping", "{}");
 
+export type OriginResult = "accept" | "reject" | "malformed";
+
+/**
+ * Which event-stream `Origin` values are allowed: none at all (same-origin EventSource requests and non-browser clients
+ * send none, and the data is public), the localhost pages on the bound port, and the configured public origin. Values
+ * are normalized with `new URL(x).origin` and compared whole, scheme and port included; the Host header is never used.
+ */
+export function originCheck(port: number, publicOrigin: string | null = null) {
+  const allowed = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
+  if (publicOrigin) allowed.add(publicOrigin);
+  return (origin: string | undefined): OriginResult => {
+    if (origin === undefined) return "accept";
+    let url: URL;
+    try {
+      url = new URL(origin);
+    } catch {
+      return "malformed";
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "malformed";
+    return allowed.has(url.origin) ? "accept" : "reject";
+  };
+}
+
 /**
  * `/games/:season/:game/events` streams one pushed game as Server-Sent Events while it is polled: the full state once on
  * open, then only what changed since the last state delivered for that game, the game list when it changes, and a
@@ -25,7 +48,9 @@ export function eventsRouter(
   windowOf: (store: GameStore) => StreamWindow,
   port: number,
   log: (line: string) => void,
+  publicOrigin: string | null = null,
 ) {
+  const checkOrigin = originCheck(port, publicOrigin);
   // Each open response with its id for the log.
   const viewers = new Map(stores.map((s) => [s.state.key, new Map<Response, number>()]));
   const delivered = new Map(stores.map((s) => [s.state.key, structuredClone(s.state)]));
@@ -46,9 +71,15 @@ export function eventsRouter(
       return;
     }
     // Same-origin EventSource requests carry no Origin; a foreign page's request does.
-    const origin = req.headers.origin;
-    if (origin && origin !== `http://127.0.0.1:${port}` && origin !== `http://localhost:${port}`) {
-      log(`${timestamp()} stream rejected: origin ${origin} (open http://localhost:${port})`);
+    const origin = req.headers.origin,
+      allowed = checkOrigin(origin);
+    if (allowed !== "accept") {
+      // A header value is untrusted: quoted and cut short before it reaches the log.
+      log(
+        allowed === "malformed"
+          ? `${timestamp()} stream rejected: malformed origin ${JSON.stringify(origin!.slice(0, 100))}`
+          : `${timestamp()} stream rejected: origin ${origin} (open ${publicOrigin ?? `http://localhost:${port}`})`,
+      );
       res.status(403).json({ error: "Forbidden origin" });
       return;
     }

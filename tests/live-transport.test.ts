@@ -221,3 +221,29 @@ test('a 429 on the schedule stops all polling before any game request and tells 
   assert.equal([...server.output().matchAll(fetchLine)].length,0);
  }finally{await server.stop();}
 });
+test('/healthz answers from the process alone: no upstream request, and still 200 after a 429 halted polling',{timeout:30000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'429',MOCK_UPSTREAM_TRACE:'1'}});
+ try{
+  for(let i=0;i<50&&!/ACCESS RESTRICTED/.test(server.output());i++)await delay(100);
+  assert.match(server.output(),/ACCESS RESTRICTED: HTTP 429 from schedule E2026/);
+  const upstream=()=>[...server.output().matchAll(/^mock-upstream /gm)].length;
+  const before=upstream();
+  assert.equal(before,1,'only the schedule read reached the upstream');
+  for(let i=0;i<10;i++){
+   const res=await fetch(server.base+'/healthz');
+   assert.equal(res.status,200);
+   assert.equal(res.headers.get('cache-control'),'no-store');
+   assert.deepEqual(await res.json(),{ok:true});
+  }
+  await delay(300);
+  assert.equal(upstream(),before,'/healthz made no upstream request');
+ }finally{await server.stop();}
+});
+test('/healthz answers in playback mode too',{timeout:30000},async()=>{
+ const server=await startServer(['--production']);
+ try{
+  const res=await fetch(server.base+'/healthz');
+  assert.equal(res.status,200);
+  assert.deepEqual(await res.json(),{ok:true});
+ }finally{await server.stop();}
+});

@@ -4,21 +4,21 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { eventsRouter, type StreamWindow } from "../server/routes/events.ts";
+import { eventsRouter, originCheck, type StreamWindow } from "../server/routes/events.ts";
 import { GameStore } from "../server/state.ts";
 import type { GameListing, GameState, StreamEnd } from "../shared/model.ts";
 import { openStream } from "./support/events.ts";
 
 const schedule = { start: "2026-10-29T19:00:00.000Z", opensAt: "2026-10-29T18:50:00.000Z" };
 
-async function serve(window: StreamWindow) {
+async function serve(window: StreamWindow, publicOrigin: string | null = null) {
   const store = new GameStore("E2026", "48", "live");
   store.setSchedule(schedule);
   const lines: string[] = [];
   const state = { window };
   // A minimal listing: the router only serializes it.
   const listings = () => [{ key: store.state.key }] as GameListing[];
-  const events = eventsRouter([store], listings, () => state.window, 0, (line) => lines.push(line));
+  const events = eventsRouter([store], listings, () => state.window, 0, (line) => lines.push(line), publicOrigin);
   const server = express().use("/api", events.router).listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -113,6 +113,52 @@ test("a push that puts the opening ahead ends a stream opened before the schedul
     s.events.broadcast(s.store);
     await within(stream.ended, "the stream did not close");
     assert.deepEqual(stream.events.at(-1)?.data, { reason: "not-open", opensAt: schedule.opensAt });
+  } finally {
+    await s.stop();
+  }
+});
+
+test("an Origin is accepted when absent, a localhost page on the bound port, or the public origin, compared whole", () => {
+  const check = originCheck(3001, "https://demo.onrender.com");
+  for (const origin of [
+    undefined,
+    "http://localhost:3001",
+    "http://127.0.0.1:3001",
+    "https://demo.onrender.com",
+    "HTTPS://DEMO.onrender.com",
+    "https://demo.onrender.com:443",
+  ])
+    assert.equal(check(origin), "accept", String(origin));
+  for (const origin of [
+    "http://demo.onrender.com",
+    "https://demo.onrender.com:8443",
+    "https://evil.example",
+    "http://localhost:3002",
+    "https://localhost:3001",
+  ])
+    assert.equal(check(origin), "reject", origin);
+  for (const origin of ["null", "not a url", "file:///x", "", "ws://localhost:3001"])
+    assert.equal(check(origin), "malformed", origin);
+  assert.equal(originCheck(3001)("https://demo.onrender.com"), "reject", "no public origin configured");
+});
+
+test("over HTTP, the public origin opens a stream; a foreign or malformed origin gets 403 and a log line", async () => {
+  const s = await serve("open", "https://demo.onrender.com");
+  try {
+    const ok = await openStream(s.base, "E2026:48", { Origin: "https://demo.onrender.com" });
+    assert.equal(ok.status, 200);
+    await within(ok.first("snapshot"), "no snapshot for the public origin");
+    ok.close();
+    const foreign = await openStream(s.base, "E2026:48", { Origin: "http://evil.example" });
+    assert.equal(foreign.status, 403);
+    const malformed = await openStream(s.base, "E2026:48", { Origin: `null${"x".repeat(200)}` });
+    assert.equal(malformed.status, 403);
+    const log = s.lines.join("\n");
+    assert.match(log, /stream rejected: origin http:\/\/evil\.example \(open https:\/\/demo\.onrender\.com\)/);
+    const line = log.split("\n").find((l) => l.includes("malformed origin"))!;
+    assert.ok(line, "the malformed origin is logged");
+    assert.match(line, /malformed origin "nullx+"$/);
+    assert.equal(line.split('"')[1].length, 100, "the logged value is cut to 100 characters");
   } finally {
     await s.stop();
   }
