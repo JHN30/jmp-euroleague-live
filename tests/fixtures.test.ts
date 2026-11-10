@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planCollection, type PlannedGame } from "../server/fixtures.ts";
+import { LIST_AFTER_MS, LIST_BEFORE_MS, planCollection, planDiscovery, type PlannedGame } from "../server/fixtures.ts";
 import { OPEN_BEFORE_MS } from "../server/schedule.ts";
 
 const HOUR = 3_600_000,
@@ -77,4 +77,58 @@ test("an expiry frees its slot for a due game in the same plan", () => {
   collecting[3] = game(103, -7 * HOUR, "collecting");
   const r = plan([...collecting, game(1, -60_000, "excluded")], { maxTrackingMs: 6 * HOUR });
   assert.deepEqual([r.expire, r.admit], [["E2026:103"], ["E2026:1"]]);
+});
+
+test("an excluded game whose opening moved into the future is released, not admitted", () => {
+  const collecting = Array.from({ length: 11 }, (_, i) => game(100 + i, -HOUR, "collecting"));
+  const r = plan([...collecting, game(1, 2 * HOUR, "excluded")]);
+  assert.deepEqual([r.release, r.admit, r.open, r.exclude], [["E2026:1"], [], [], []]);
+  assert.deepEqual(plan([game(1, 0, "excluded")]).release, [], "a due excluded game is not released");
+});
+
+const listed = (code: number, state: PlannedGame["state"] = "scheduled", busy = false) => ({
+  key: `E2026:${code}`,
+  game: code,
+  state,
+  busy,
+});
+const discover = (starts: Record<number, number>, games: ReturnType<typeof listed>[] = [], now = NOW) =>
+  planDiscovery({ starts: new Map(Object.entries(starts).map(([c, s]) => [Number(c), s])), listed: games, now });
+
+test("the listing window is from 12 h before to 24 h after now, bounds inclusive", () => {
+  const r = discover({
+    1: NOW - LIST_BEFORE_MS,
+    2: NOW - LIST_BEFORE_MS - 1,
+    3: NOW + LIST_AFTER_MS,
+    4: NOW + LIST_AFTER_MS + 1,
+    5: NOW,
+  });
+  assert.deepEqual(r, { add: [1, 3, 5], remove: [] });
+});
+
+test("discovery adds in code order and never lists a game twice", () => {
+  assert.deepEqual(discover({ 9: NOW, 2: NOW, 5: NOW }, [listed(5)]).add, [2, 9]);
+});
+
+test("a collecting game stays listed outside the window; other states leave it", () => {
+  const far = NOW + 3 * 24 * HOUR,
+    old = NOW - 13 * HOUR;
+  const r = discover({ 1: far, 2: far, 3: old, 4: old, 5: old, 6: old }, [
+    listed(1, "collecting"),
+    listed(2, "scheduled"),
+    listed(3, "finished"),
+    listed(4, "expired"),
+    listed(5, "excluded"),
+    listed(6, "collecting"),
+  ]);
+  assert.deepEqual(r.remove, ["E2026:2", "E2026:3", "E2026:4", "E2026:5"]);
+  assert.deepEqual(discover({ 3: NOW - 11 * HOUR }, [listed(3, "finished")]).remove, [], "finished, still in the window");
+});
+
+test("a burst in flight blocks removal", () => {
+  assert.deepEqual(discover({ 1: NOW - 13 * HOUR }, [listed(1, "finished", true)]).remove, []);
+});
+
+test("a listed game that left the schedule is removed unless it is collecting", () => {
+  assert.deepEqual(discover({}, [listed(1, "scheduled"), listed(2, "collecting")]).remove, ["E2026:1"]);
 });

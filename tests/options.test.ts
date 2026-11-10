@@ -93,3 +93,14 @@ test("--max-tracking takes whole hours from 1 to 48; without it there is no maxi
   for (const value of ["0", "49", "2.5", "abc"])
     assert.throws(() => parse(["--max-tracking", value]), /--max-tracking must be/, value);
 });
+
+test("--auto discovers games instead of --games, needs --live, and defaults the maximum tracking to 6 h", () => {
+  const o = parse(["--live", "--auto"]);
+  assert.deepEqual([o.auto, o.games, o.maxTrackingHours], [true, [], 6]);
+  assert.equal(parse(["--live", "--auto", "--max-tracking", "2"]).maxTrackingHours, 2);
+  assert.equal(parse(["--live"]).auto, false);
+  assert.equal(parse(["--live"]).maxTrackingHours, null, "manual mode keeps no maximum");
+  assert.throws(() => parse(["--auto"]), /--auto needs --live/);
+  assert.throws(() => parse(["--live", "--auto", "--games", "48"]), /Use --auto or --games, not both/);
+  assert.throws(() => parse([], { npm_config_auto: "true" }), /npm consumed --auto/);
+});

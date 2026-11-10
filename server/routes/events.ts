@@ -40,10 +40,12 @@ export function originCheck(port: number, publicOrigin: string | null = null) {
  * `/games/:season/:game/events` streams one pushed game as Server-Sent Events while it is polled: the full state once on
  * open, then only what changed since the last state delivered for that game, the game list when it changes, and a
  * periodic ping. Outside the polling window a stream gets the state once and `end`, and a push that leaves the window
- * ends the game's open streams; the page closes its EventSource on `end`, which would otherwise reconnect.
+ * ends the game's open streams; the page closes its EventSource on `end`, which would otherwise reconnect. The games
+ * come from a getter: `sync()` follows a changed list, closing a removed game's streams without `end`, so the page's
+ * EventSource reconnects, gets 404 with the current list, and follows it.
  */
 export function eventsRouter(
-  stores: GameStore[],
+  games: () => GameStore[],
   listings: () => GameListing[],
   windowOf: (store: GameStore) => StreamWindow,
   port: number,
@@ -56,11 +58,24 @@ export function eventsRouter(
   let sentStatus: string | null = null;
   const checkOrigin = originCheck(port, publicOrigin);
   // Each open response with its id for the log.
-  const viewers = new Map(stores.map((s) => [s.state.key, new Map<Response, number>()]));
-  const delivered = new Map(stores.map((s) => [s.state.key, structuredClone(s.state)]));
+  const viewers = new Map<string, Map<Response, number>>();
+  const delivered = new Map<string, GameStore["state"]>();
+  const track = (store: GameStore) => {
+    viewers.set(store.state.key, new Map());
+    delivered.set(store.state.key, structuredClone(store.state));
+  };
+  for (const store of games()) track(store);
   const open = () => [...viewers.values()].flatMap((streams) => [...streams.keys()]);
   let listed = JSON.stringify(listings()),
     next = 0;
+  // The game list goes to every stream only when it differs from the last one sent.
+  const pushGames = () => {
+    const now = JSON.stringify(listings());
+    if (now === listed) return;
+    listed = now;
+    const text = frame("games", now);
+    for (const res of open()) res.write(text);
+  };
   const end = (res: Response, id: number, store: GameStore, window: Exclude<StreamWindow, "open">) => {
     const data: StreamEnd =
       window === "finished"
@@ -94,7 +109,7 @@ export function eventsRouter(
       return;
     }
     const key = `${season}:${game}`,
-      store = stores.find((s) => s.state.key === key),
+      store = games().find((s) => s.state.key === key),
       state = delivered.get(key),
       watching = viewers.get(key);
     if (!store || !state || !watching) {
@@ -122,8 +137,9 @@ export function eventsRouter(
     }
     watching.set(res, id);
     log(`${timestamp()} stream ${id} opened ${key} at revision ${state.revision} (${watching.size} watching)`);
+    // A removed game's streams are dropped (and logged) by sync() before they close.
     res.on("close", () => {
-      watching.delete(res);
+      if (!watching.delete(res)) return;
       log(`${timestamp()} stream ${id} closed ${key} (${watching.size} watching)`);
     });
   });
@@ -133,18 +149,15 @@ export function eventsRouter(
   // Nothing is sent when nothing changed; the game list goes to every stream only when it differs from the last one sent.
   const broadcast = (store: GameStore) => {
     const key = store.state.key,
-      watching = viewers.get(key)!,
-      update = diffState(delivered.get(key)!, store.state);
+      watching = viewers.get(key);
+    // A game removed from the list (or not yet synced) has nothing to send to.
+    if (!watching) return;
+    const update = diffState(delivered.get(key)!, store.state);
     if (update) {
       delivered.set(key, structuredClone(store.state));
       const text = frame("update", JSON.stringify(update));
       for (const res of watching.keys()) res.write(text);
-      const now = JSON.stringify(listings());
-      if (now !== listed) {
-        listed = now;
-        const games = frame("games", now);
-        for (const res of open()) res.write(games);
-      }
+      pushGames();
     }
     // A finished game ends its streams; so does a schedule read after startup that puts the opening ahead.
     const window = windowOf(store);
@@ -157,6 +170,28 @@ export function eventsRouter(
   return {
     router,
     broadcast,
+    /**
+     * Follows the current games: tracks new ones, closes a removed game's streams without `end` and forgets it, then
+     * pushes the list when it changed (a game added, removed, or its collection state changed).
+     */
+    sync() {
+      const current = new Set<string>();
+      for (const store of games()) {
+        current.add(store.state.key);
+        if (!viewers.has(store.state.key)) track(store);
+      }
+      for (const [key, watching] of viewers) {
+        if (current.has(key)) continue;
+        for (const [res, id] of watching) {
+          watching.delete(res);
+          res.end();
+          log(`${timestamp()} stream ${id} closed ${key} (removed)`);
+        }
+        viewers.delete(key);
+        delivered.delete(key);
+      }
+      pushGames();
+    },
     /** Sends the service status to every open stream when it differs from the last one sent. */
     pushStatus() {
       const now = JSON.stringify(status());
@@ -166,6 +201,8 @@ export function eventsRouter(
       for (const res of open()) res.write(text);
     },
     count: () => open().length,
+    /** Tracked games, for tests: both maps return to their size when a game is added and removed again. */
+    size: () => ({ viewers: viewers.size, delivered: delivered.size }),
     // An open response keeps the HTTP server from closing.
     close() {
       clearInterval(timer);

@@ -10,7 +10,7 @@ import {
   type SourceState,
 } from "../shared/model.ts";
 import { GameStore, type Outcome } from "./state.ts";
-import { planCollection } from "./fixtures.ts";
+import { planCollection, planDiscovery } from "./fixtures.ts";
 import { MAX_GAMES } from "./options.ts";
 import { OPEN_BEFORE_MS, SCHEDULE_REFRESH_MS, fetchSchedule, scheduleRetryDelay, type ScheduleResult } from "./schedule.ts";
 
@@ -119,8 +119,16 @@ export type ScheduleOptions = {
 /**
  * `now` is the clock for every scheduling decision (tests pass a fake one); `onStatus` runs when the service status may
  * have changed; `maxTrackingMs` stops a collecting game that has no final that long after its start (null: no maximum).
+ * `auto` lists games from the cached schedule (planDiscovery) instead of a fixed set, mutating `stores` in place;
+ * `onGames` runs once per tick in which a game was added, removed, or changed collection state, with the removed keys.
  */
-export type PollerOptions = { now?: () => number; onStatus?: () => void; maxTrackingMs?: number | null };
+export type PollerOptions = {
+  now?: () => number;
+  onStatus?: () => void;
+  maxTrackingMs?: number | null;
+  auto?: boolean;
+  onGames?: (removed: string[]) => void;
+};
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
@@ -139,6 +147,10 @@ export class Poller {
   excluded = new Set<string>();
   expired = new Set<string>();
   readonly maxTrackingMs: number | null;
+  readonly auto: boolean;
+  // Set during a tick when the game list or a collection state changed; reported once through onGames at its end.
+  private gamesChanged = false;
+  private removedKeys: string[] = [];
   scheduleRead = false;
   scheduleDue = 0;
   // The last successful read stays in place through failed ones; failures count consecutive failed reads.
@@ -164,6 +176,7 @@ export class Poller {
   ) {
     this.now = hooks.now ?? Date.now;
     this.maxTrackingMs = hooks.maxTrackingMs ?? null;
+    this.auto = hooks.auto ?? false;
   }
 
   /** Where a game is in collection: expired and finished are final states; opened games are collecting. */
@@ -183,10 +196,15 @@ export class Poller {
       .map((s) => s.state.key);
   }
 
-  /** Whether another schedule read is planned: always until the first, then while some game has not opened. */
+  /**
+   * Whether another schedule read is planned: in `--auto` for the whole run; otherwise always until the first, then
+   * while some game has not opened.
+   */
   private get scheduleWanted() {
     return (
-      !!this.schedule && !this.blocked && (!this.scheduleRead || this.stores.some((s) => !this.opened.has(s.state.key)))
+      !!this.schedule &&
+      !this.blocked &&
+      (this.auto || !this.scheduleRead || this.stores.some((s) => !this.opened.has(s.state.key)))
     );
   }
 
@@ -245,14 +263,25 @@ export class Poller {
       this.scheduleDue = this.scheduleAttemptAt + retryMs;
       const known = this.stores.some((s) => s.state.schedule);
       const restricted = result.httpStatus === 403 || result.httpStatus === 429;
-      // A retry follows only while some game stays unopened: one with a known start, or one waiting for a slot. Games
-      // without a start open on this tick, after which no read is planned.
+      // In --auto reads go on for the whole run. Otherwise a retry is announced only while some game will still be
+      // unopened after this tick: one waiting for a slot, or one whose opening is still ahead. Games without a start, or
+      // already due, open on this tick, after which no read is planned.
+      const now = this.now();
       const retry =
         !restricted &&
-        this.stores.some((s) => !this.opened.has(s.state.key) && (!!s.state.schedule || this.excluded.has(s.state.key)));
-      this.log(
-        `${head} unavailable: ${result.error}; ${known ? "keeping the known start times" : "games poll immediately"}${retry ? `; retrying in ${retryMs / 1000}s` : ""}`,
-      );
+        (this.auto ||
+          this.stores.some((s) => {
+            const { key, schedule } = s.state;
+            return !this.opened.has(key) && (this.excluded.has(key) || (!!schedule && Date.parse(schedule.opensAt) > now));
+          }));
+      const kept = this.auto
+        ? this.scheduleCache
+          ? "keeping the cached schedule"
+          : "no games until a read succeeds"
+        : known
+          ? "keeping the known start times"
+          : "games poll immediately";
+      this.log(`${head} unavailable: ${result.error}; ${kept}${retry ? `; retrying in ${retryMs / 1000}s` : ""}`);
       if (restricted) {
         this.restrict(result.httpStatus, `schedule ${options.season}`);
         for (const store of this.stores) this.changed(store);
@@ -269,31 +298,74 @@ export class Poller {
     this.log(`${head} ${result.starts.size} games`);
     for (const store of this.stores) {
       if (this.opened.has(store.state.key)) continue;
-      const start = result.starts.get(Number(store.state.game));
-      if (start === undefined) {
+      if (!result.starts.has(Number(store.state.game))) {
         if (!store.state.schedule) this.log(`${timestamp()} ${store.state.key} not in schedule: polling now`);
         continue;
       }
-      const [home, away] = result.teams.get(Number(store.state.game)) ?? [];
-      const capacity = result.capacities.get(Number(store.state.game));
-      const tvCodes = result.tvCodes.get(Number(store.state.game));
-      const facts = result.facts.get(Number(store.state.game));
-      const schedule: GameSchedule = {
-        start: new Date(start).toISOString(),
-        opensAt: new Date(start - OPEN_BEFORE_MS).toISOString(),
-        ...(home && away ? { home, away } : {}),
-        ...(tvCodes ? { tvCodes } : {}),
-        ...(capacity ? { capacity } : {}),
-        ...facts,
-      };
-      // Built in the same field order every time, so equal schedules serialize equally.
-      if (JSON.stringify(store.state.schedule) === JSON.stringify(schedule)) continue;
-      store.setSchedule(schedule);
-      // Until it opens, the next request for every endpoint is the opening.
-      for (const source of Object.values(store.state.sources)) source.nextCheckAt = schedule.opensAt;
-      this.log(`${timestamp()} ${store.state.key} starts ${schedule.start}, polling opens ${schedule.opensAt}`);
-      this.changed(store);
+      this.applySchedule(store, result);
     }
+  }
+
+  /** Gives an unopened game its start and facts from a schedule read, logging and pushing only a real change. */
+  private applySchedule(store: GameStore, cache: Extract<ScheduleResult, { ok: true }>) {
+    const game = Number(store.state.game);
+    const start = cache.starts.get(game);
+    if (start === undefined) return;
+    const [home, away] = cache.teams.get(game) ?? [];
+    const capacity = cache.capacities.get(game);
+    const tvCodes = cache.tvCodes.get(game);
+    const facts = cache.facts.get(game);
+    const schedule: GameSchedule = {
+      start: new Date(start).toISOString(),
+      opensAt: new Date(start - OPEN_BEFORE_MS).toISOString(),
+      ...(home && away ? { home, away } : {}),
+      ...(tvCodes ? { tvCodes } : {}),
+      ...(capacity ? { capacity } : {}),
+      ...facts,
+    };
+    // Built in the same field order every time, so equal schedules serialize equally.
+    if (JSON.stringify(store.state.schedule) === JSON.stringify(schedule)) return;
+    store.setSchedule(schedule);
+    // Until it opens, the next request for every endpoint is the opening.
+    for (const source of Object.values(store.state.sources)) source.nextCheckAt = schedule.opensAt;
+    this.log(`${timestamp()} ${store.state.key} starts ${schedule.start}, polling opens ${schedule.opensAt}`);
+    this.changed(store);
+  }
+
+  /**
+   * `--auto` only: lists the cached schedule's games inside the window and removes listed games that left it, except
+   * collecting ones and those with a burst in flight (removed on a later tick, once it settles).
+   */
+  private discover(now: number, cache: Extract<ScheduleResult, { ok: true }>) {
+    const { add, remove } = planDiscovery({
+      starts: cache.starts,
+      listed: this.stores.map(({ state: { key, game } }) => ({
+        key,
+        game: Number(game),
+        state: this.collectionState(key),
+        busy: this.bursts.has(key),
+      })),
+      now,
+    });
+    for (const key of remove) {
+      this.stores.splice(
+        this.stores.findIndex((s) => s.state.key === key),
+        1,
+      );
+      for (const endpoint of endpoints) this.next.delete(`${key}:${endpoint}`);
+      this.finalSince.delete(key);
+      this.openedAt.delete(key);
+      for (const set of [this.finished, this.opened, this.excluded, this.expired]) set.delete(key);
+      this.removedKeys.push(key);
+      this.log(`${timestamp()} ${key} removed: outside the listing window`);
+    }
+    for (const code of add) {
+      const store = new GameStore(this.schedule!.season, String(code), "live");
+      this.stores.push(store);
+      this.log(`${timestamp()} ${store.state.key} listed`);
+      this.applySchedule(store, cache);
+    }
+    if (add.length || remove.length) this.gamesChanged = true;
   }
 
   /**
@@ -302,6 +374,7 @@ export class Poller {
    */
   private reconcile() {
     const now = this.now();
+    if (this.auto && this.scheduleCache) this.discover(now, this.scheduleCache);
     const plan = planCollection({
       games: this.stores.map((store) => {
         const { key, game, schedule, phase } = store.state;
@@ -341,7 +414,21 @@ export class Poller {
       this.excluded.add(key);
       this.log(`${timestamp()} ${key} excluded: ${MAX_GAMES} games collecting`);
     }
-    if (plan.expire.length || plan.open.length || plan.admit.length || plan.exclude.length) this.hooks.onStatus?.();
+    for (const key of plan.release) {
+      this.excluded.delete(key);
+      this.log(`${timestamp()} ${key} waiting: polling opens ${byKey.get(key)!.state.schedule!.opensAt}`);
+    }
+    // reportGames cleared the flag at the end of the last tick, so here it means this tick's discovery changed the list.
+    const transitions = plan.expire.length + plan.open.length + plan.admit.length + plan.exclude.length + plan.release.length;
+    if (transitions) this.gamesChanged = true;
+    if (this.gamesChanged) this.hooks.onStatus?.();
+  }
+
+  /** Reports this tick's game list changes once, with the keys removed since the last report. */
+  private reportGames() {
+    if (!this.gamesChanged) return;
+    this.gamesChanged = false;
+    this.hooks.onGames?.(this.removedKeys.splice(0));
   }
 
   /** Stopped or restricted; any halted game counts, so no request starts once a 403/429 has been applied. */
@@ -380,6 +467,7 @@ export class Poller {
       this.finished.add(key);
       for (const s of Object.values(store.state.sources)) s.nextCheckAt = null;
       this.log(`${timestamp()} ${key} final for ${FINAL_WINDOW_MS / 60_000} min: polling finished for this game`);
+      this.gamesChanged = true;
       this.changed(store);
       this.hooks.onStatus?.();
     }
@@ -455,6 +543,7 @@ export class Poller {
           .finally(() => this.bursts.delete(key));
         this.bursts.set(key, burst);
       }
+      this.reportGames();
       await delay(LOOP_TICK_MS, undefined, { signal: this.stop.signal }).catch(() => {});
     }
     await Promise.all(this.bursts.values());

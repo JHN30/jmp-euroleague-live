@@ -11,8 +11,8 @@ const schedule = (state: ScheduleStatus["state"], next: string | null = "2026-11
   nextAttemptAt: next,
   error: state === "retrying" ? "HTTP 503" : null,
 });
-const service = (s: ScheduleStatus | null, halted = false): ServiceStatus => ({
-  mode: "manual",
+const service = (s: ScheduleStatus | null, halted = false, mode: ServiceStatus["mode"] = "manual"): ServiceStatus => ({
+  mode,
   schedule: s,
   collection: {
     state: halted ? "halted" : "running",
@@ -21,6 +21,7 @@ const service = (s: ScheduleStatus | null, halted = false): ServiceStatus => ({
     collecting: [],
     excluded: [],
   },
+  window: null,
   maxTrackingHours: null,
 });
 const haltText = `Upstream access restricted: HTTP 429 from schedule E2026 at ${hourMinute("2026-11-10T19:02:00.000Z")}. All polling has stopped until the service is restarted.`;
@@ -67,4 +68,14 @@ test("loading with no games shows the schedule panel; loading with games, ok, pl
 
 test("hourMinute gives local HH:MM", () => {
   assert.match(hourMinute("2026-11-10T19:05:00.000Z"), /^\d\d:\d\d$/);
+});
+
+test("--auto with a read schedule and no games shows the no-games panel; manual and playback do not", () => {
+  const empty = "No games in the last 12 hours or the next 24 hours.";
+  assert.deepEqual(serviceMessage(service(schedule("ok"), false, "auto"), 0), { alert: null, panel: empty });
+  assert.deepEqual(serviceMessage(service(schedule("ok"), false, "auto"), 2), { alert: null, panel: null });
+  assert.deepEqual(serviceMessage(service(schedule("ok")), 0), { alert: null, panel: null });
+  assert.deepEqual(serviceMessage(service(null, false, "playback"), 0), { alert: null, panel: null });
+  assert.equal(serviceMessage(service(schedule("loading"), false, "auto"), 0).panel, "Reading the season schedule…");
+  assert.equal(serviceMessage(service(schedule("retrying", "2026-11-10T19:05:00.000Z"), false, "auto"), 0).panel, "No fixtures known yet.");
 });

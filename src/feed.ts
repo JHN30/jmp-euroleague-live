@@ -36,6 +36,21 @@ export function useGameFeed() {
   const [ended, setEnded] = useState<StreamEnd | null>(null);
   const listing = games.find((g) => g.key === key);
   const pushed = !!listing && listing.mode !== "playback";
+  // Reads the list and the status again while no stream brings them; `active` is false once the asking effect ended.
+  const reload = (active: () => boolean) => {
+    loadGames()
+      .then((list) => {
+        if (!active()) return;
+        setGames(list);
+        setKey(pick(list));
+      })
+      .catch(() => {});
+    loadStatus()
+      .then((s) => {
+        if (active()) setStatus(s);
+      })
+      .catch(() => {});
+  };
 
   useEffect(() => {
     let active = true;
@@ -49,15 +64,28 @@ export function useGameFeed() {
       .catch((e) => {
         if (active) setError(String(e));
       });
+    // A status event that arrived while this read was under way is newer, so it is kept.
     loadStatus()
       .then((s) => {
-        if (active) setStatus(s);
+        if (active) setStatus((current) => current ?? s);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
+
+  // With no game listed there is no stream to bring changes, so the list and the status are read every LIST_MS until a
+  // game appears (--auto lists games as their window opens).
+  useEffect(() => {
+    if (key) return;
+    let active = true;
+    const timer = setInterval(() => reload(() => active), LIST_MS);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [key]);
 
   useEffect(() => {
     if (!key || !pushed) return;
@@ -90,20 +118,7 @@ export function useGameFeed() {
       if (next) show(next);
       else connect();
     };
-    const refresh = () => {
-      loadGames()
-        .then((list) => {
-          if (!active) return;
-          setGames(list);
-          setKey(pick(list));
-        })
-        .catch(() => {});
-      loadStatus()
-        .then((s) => {
-          if (active) setStatus(s);
-        })
-        .catch(() => {});
-    };
+    const refresh = () => reload(() => active);
     // Ended by the server: keep the last state and close, since EventSource would reconnect to a closed stream.
     const onEnd = (e: MessageEvent<string>) => {
       const info = JSON.parse(e.data) as StreamEnd;

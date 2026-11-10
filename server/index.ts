@@ -11,20 +11,21 @@ import { eventsRouter, type StreamWindow } from "./routes/events.ts";
 import type { GameListing, ServiceStatus } from "../shared/model.ts";
 import { Poller, describeSchedule, timestamp } from "./live.ts";
 import { OPEN_BEFORE_MS } from "./schedule.ts";
+import { LIST_AFTER_MS, LIST_BEFORE_MS } from "./fixtures.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
 import { MAX_GAMES, parseOptions } from "./options.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const options = parseOptions(process.argv.slice(2), process.env);
 // Two modes: playback (default; finished games downloaded once and played in the browser) and --live.
-const { live, production, season, games, intervalSeconds, host, port, publicOrigin, resourceSeconds } = options;
+const { live, auto, production, season, games, intervalSeconds, host, port, publicOrigin, resourceSeconds } = options;
 const mode = live ? "LIVE" : "PLAYBACK";
 const interval = intervalSeconds * 1000;
 // Live runs measure their own cost: a RESOURCES line every --resource-interval seconds and a summary on shutdown.
 const monitor = live ? new ResourceMonitor() : null;
 // Live runs write every terminal line to logs/ as it is printed, so the file is complete even if the process is killed.
 const logFile = live && options.log
-  ? resolve(root, "logs", `${season}_${games.join("-")}_${new Date().toISOString().replace(/[:.]/g, "-")}.log`)
+  ? resolve(root, "logs", `${season}_${auto ? "auto" : games.join("-")}_${new Date().toISOString().replace(/[:.]/g, "-")}.log`)
   : null;
 if (logFile) mkdirSync(resolve(root, "logs"), { recursive: true });
 const logFd = logFile ? openSync(logFile, "a") : null;
@@ -43,19 +44,26 @@ if (available) {
   if (!available.recordings.length) throw Error("No recordings found in data/. Add E2026-48.json.gz or run npm run record.");
 }
 const finished = new Map(available ? available.recordings.map(finishedGame).map((g) => [g.listing.key, g] as const) : []);
+// The live games. With --auto the poller lists and removes them in place as the schedule and the clock say, so this
+// array is shared, never replaced.
 const stores = live ? games.map((g) => new GameStore(season, g, "live")) : [];
-// Live runs also record observations.csv and changed raw snapshots per game, in the research-monitor format.
+// Live runs also record observations.csv and changed raw snapshots per game, in the research-monitor format. Manual runs
+// create every recorder at startup; --auto creates one on a game's first request and drops it when the game is removed.
 const recordDir = resolve(root, options.recordDir);
-const recorders = new Map(
-  live && options.record
-    ? stores.map((s) => [
-        s.state.key,
-        new Recorder(resolve(recordDir, `monitor-${s.state.season}-${s.state.game}-live-only`), (bytes, snapshot) =>
-          monitor?.addRecordingBytes(bytes, snapshot),
-        ),
-      ])
-    : [],
-);
+const newRecorder = (s: GameStore) =>
+  new Recorder(resolve(recordDir, `monitor-${s.state.season}-${s.state.game}-live-only`), (bytes, snapshot) =>
+    monitor?.addRecordingBytes(bytes, snapshot),
+  );
+const recorders = new Map(live && options.record && !auto ? stores.map((s) => [s.state.key, newRecorder(s)]) : []);
+const recorderFor = (store: GameStore) => {
+  let recorder = recorders.get(store.state.key);
+  if (!recorder && auto && options.record) {
+    recorder = newRecorder(store);
+    recorders.set(store.state.key, recorder);
+    log(`${timestamp()} ${store.state.key} recording to ${recorder.folder}`);
+  }
+  return recorder;
+};
 // Created after the router and its listings (the poller reports to them), so read through this variable.
 let poller: Poller | null = null;
 const listings = (): GameListing[] => [
@@ -84,7 +92,7 @@ const windowOf = (store: GameStore): StreamWindow => {
 };
 // Built from memory on every request and push: never an upstream call.
 const serviceStatus = (): ServiceStatus => ({
-  mode: live ? "manual" : "playback",
+  mode: auto ? "auto" : live ? "manual" : "playback",
   schedule: poller?.scheduleStatus() ?? null,
   collection: {
     state: poller?.halt ? "halted" : "running",
@@ -93,9 +101,15 @@ const serviceStatus = (): ServiceStatus => ({
     collecting: poller?.collecting() ?? [],
     excluded: poller?.excludedKeys() ?? [],
   },
+  window: auto
+    ? {
+        from: new Date(Date.now() - LIST_BEFORE_MS).toISOString(),
+        to: new Date(Date.now() + LIST_AFTER_MS).toISOString(),
+      }
+    : null,
   maxTrackingHours: options.maxTrackingHours,
 });
-const events = eventsRouter(stores, listings, windowOf, port, log, publicOrigin, serviceStatus);
+const events = eventsRouter(() => stores, listings, windowOf, port, log, publicOrigin, serviceStatus);
 // Process health only: it answers while the server serves HTTP, whatever the schedule, the polling, or a 403/429 say, so
 // a platform health check never restarts the service to resume polling. No upstream calls.
 app.get("/api/status", (_req, res) => {
@@ -123,7 +137,7 @@ const vite = production
   : await (await import("vite")).createServer({ root, server: { middlewareMode: true, hmr: { server } }, appType: "spa" });
 poller = live
   ? new Poller(stores, interval, events.broadcast, log, (store, endpoint, result) => {
-      recorders.get(store.state.key)?.record(endpoint, result);
+      recorderFor(store)?.record(endpoint, result);
       monitor?.countRequest(result.bytes);
     }, {
       season,
@@ -132,6 +146,12 @@ poller = live
     }, {
       onStatus: () => events.pushStatus(),
       maxTrackingMs: options.maxTrackingHours === null ? null : options.maxTrackingHours * 3_600_000,
+      auto,
+      // A removed game's recorder goes with it; then the streams follow the list.
+      onGames: (removed) => {
+        for (const key of removed) recorders.delete(key);
+        events.sync();
+      },
     })
   : null;
 let resourceTimer: NodeJS.Timeout | null = null;
@@ -145,9 +165,15 @@ server.listen(port, host, () => {
   for (const g of finished.values())
     log(`Playback ${g.listing.key}: ${g.listing.header?.homeCode ?? "?"}–${g.listing.header?.awayCode ?? "?"}, ${g.listing.phase} (timeline built on first request)`);
   if (poller) {
-    log(`Games ${stores.map((s) => s.state.key).join(", ")} · --interval ${intervalSeconds}s`);
-    log(`Schedule: ${describeSchedule(interval, stores.length)}`);
+    log(
+      auto
+        ? `Games: discovered from the season schedule (started within ${LIST_BEFORE_MS / 3_600_000} h or starting within ${LIST_AFTER_MS / 3_600_000} h; at most ${MAX_GAMES} collected) · --interval ${intervalSeconds}s`
+        : `Games ${stores.map((s) => s.state.key).join(", ")} · --interval ${intervalSeconds}s`,
+    );
+    log(`Schedule: ${describeSchedule(interval, auto ? MAX_GAMES : stores.length)}`);
     log(`Start times: the season schedule is read at startup; each game is polled from ${OPEN_BEFORE_MS / 60_000} min before its start`);
+    if (options.maxTrackingHours !== null)
+      log(`Max tracking: ${options.maxTrackingHours} h after a game's start without a final`);
     if (logFile) log(`Logging to ${logFile}`);
     for (const r of recorders.values()) log(`Recording to ${r.folder}`);
     if (monitor) {

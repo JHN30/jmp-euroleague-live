@@ -16,9 +16,11 @@ async function serve(window: StreamWindow, publicOrigin: string | null = null) {
   store.setSchedule(schedule);
   const lines: string[] = [];
   const state: { window: StreamWindow; status: ServiceStatus | null } = { window, status: null };
+  // The games the router follows; a test adds or removes some, then calls sync().
+  const stores = [store];
   // A minimal listing: the router only serializes it.
-  const listings = () => [{ key: store.state.key }] as GameListing[];
-  const events = eventsRouter([store], listings, () => state.window, 0, (line) => lines.push(line), publicOrigin, () => state.status);
+  const listings = () => stores.map((s) => ({ key: s.state.key })) as GameListing[];
+  const events = eventsRouter(() => stores, listings, () => state.window, 0, (line) => lines.push(line), publicOrigin, () => state.status);
   const server = express().use("/api", events.router).listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -27,7 +29,7 @@ async function serve(window: StreamWindow, publicOrigin: string | null = null) {
     server.close();
     await once(server, "close");
   };
-  return { store, events, state, lines, base, stop };
+  return { store, stores, events, state, lines, base, stop };
 }
 
 const within = <T>(promise: Promise<T>, what: string) =>
@@ -196,6 +198,7 @@ const status = (state: "running" | "halted"): ServiceStatus => ({
     collecting: ["E2026:48"],
     excluded: [],
   },
+  window: null,
   maxTrackingHours: null,
 });
 
@@ -265,6 +268,56 @@ test("a push that expires the game ends its open streams with reason expired", a
     await within(a.ended, "the stream did not close");
     assert.deepEqual(a.events.at(-1)!.data, { reason: "expired" });
     assert.equal(s.events.count(), 0);
+  } finally {
+    await s.stop();
+  }
+});
+
+test("sync() after a game is added pushes the list, and a stream on the new game opens", async () => {
+  const s = await serve("open");
+  try {
+    const a = await openStream(s.base, "E2026:48");
+    await within(a.first("games"), "no list on open");
+    const before = s.events.size();
+    s.stores.push(new GameStore("E2026", "49", "live"));
+    s.events.sync();
+    const list = await within(a.next<GameListing[]>("games"), "no list after the addition");
+    assert.deepEqual(list.map((g) => g.key), ["E2026:48", "E2026:49"]);
+    assert.deepEqual(s.events.size(), { viewers: before.viewers + 1, delivered: before.delivered + 1 });
+    const b = await openStream(s.base, "E2026:49");
+    assert.equal(b.status, 200);
+    await within(b.first("snapshot"), "no snapshot for the added game");
+    s.events.sync();
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(a.events.filter((e) => e.event === "games").length, 2, "an unchanged list is not sent again");
+    a.close();
+    b.close();
+  } finally {
+    await s.stop();
+  }
+});
+
+test("sync() after a game is removed closes its streams without end; a new request gets 404 with the list", async () => {
+  const s = await serve("open");
+  try {
+    const baseline = s.events.size();
+    const extra = new GameStore("E2026", "49", "live");
+    s.stores.push(extra);
+    s.events.sync();
+    const a = await openStream(s.base, "E2026:49");
+    await within(a.first("snapshot"), "no snapshot");
+    s.stores.splice(s.stores.indexOf(extra), 1);
+    s.events.sync();
+    await within(a.ended, "the removed game's stream did not close");
+    assert.ok(!a.events.some((e) => e.event === "end"), "closed without end, so EventSource reconnects");
+    assert.match(s.lines.join("\n"), /stream \d+ closed E2026:49 \(removed\)/);
+    assert.equal(s.events.count(), 0);
+    assert.deepEqual(s.events.size(), baseline, "both maps back to their size");
+    const response = await fetch(`${s.base}/api/games/E2026/49/events`);
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: "Unknown game", games: [{ key: "E2026:48" }] });
+    s.events.broadcast(extra);
+    assert.deepEqual(s.events.size(), baseline, "broadcast of a removed game is a no-op");
   } finally {
     await s.stop();
   }

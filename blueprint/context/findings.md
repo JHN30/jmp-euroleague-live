@@ -39,4 +39,11 @@ where a refresh failure close to the last opening leaves a misleading line.
 suffix, which removes the first case. For the second, either log the retry when it is about to run, or include
 games whose opening comes before `scheduleDue` as "no retry". Add a fake-clock case to tests/poller-schedule.test.ts.
 No current requirement would be lost.
-**Resolution:**
+**Resolution:** Partially repaired in 27d; left open on re-examination by /audit independent (2026-11-10, scope:
+current, df65723). The first case is gone: in manual mode the suffix now needs an unopened game that is excluded or
+whose `opensAt` is later than `now` (server/live.ts:270-276), and tests/poller-auto.test.ts:247 shows a failed read
+with every waiting game due logging no suffix. The second case still reproduces: a scratch fake-clock run (outside
+the project, no network) with game 1 opening 30 s after a failed manual refresh logged
+`keeping the known start times; retrying in 60s`, then game 1 opened, no third read followed, and `nextAttemptAt` was
+null. The 27d spec chose this narrower condition, so this is not a 27d defect. Remaining fix: count only games whose
+opening is at or after the planned retry (`Date.parse(opensAt) >= this.scheduleDue`), or excluded ones.

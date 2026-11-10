@@ -338,6 +338,11 @@ checks do not make the Blueprint unusable.
   sets the time between successful schedule reads; a failed read retries after 60 s, doubling up to 1 h
 - Collection lifecycle: at most 12 games collected at once (others due wait as `excluded`); `--max-tracking <hours>`
   (1 to 48; default none) stops a game with no final that long after its start (`expired`, last data kept)
+- Automatic discovery: `--auto` (needs `--live`; not with `--games`) lists the games that started within the last 12 h or
+  start within the next 24 h, from the cached schedule (read for the whole run). A game being collected stays listed
+  outside that window; others leave it once their in-flight requests settle. `--max-tracking` defaults to 6 h in
+  `--auto`. Try it locally: `npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record`
+- Unattended (hosted) command: `npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - One game on a host (debug): `npm start -- --live --season E2026 --games <code> --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - Typecheck: `npm run typecheck`
 - Convert live recordings into playback games (writes `data/<season>-<game>.json.gz`; offline):

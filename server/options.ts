@@ -2,6 +2,8 @@ import { isIP } from "node:net";
 
 export type Options = {
   live: boolean;
+  /** Games are discovered from the season schedule instead of `--games` (`games` is then empty). */
+  auto: boolean;
   production: boolean;
   season: string;
   games: string[];
@@ -21,7 +23,7 @@ export type Options = {
   recordDir: string;
 };
 
-const flags = new Set(["--live", "--production", "--no-log", "--no-record"]),
+const flags = new Set(["--live", "--auto", "--production", "--no-log", "--no-record"]),
   valued = new Set([
     "--season",
     "--games",
@@ -86,6 +88,9 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     } else throw Error(`Unknown argument ${argv[i]}. Use --live --season E2026 --games 49,50 --interval 10 --port 3000`);
   }
   const arg = (name: string, fallback: string) => parsed.get(name) ?? fallback;
+  const auto = parsed.has("--auto");
+  if (auto && !parsed.has("--live")) throw Error("--auto needs --live");
+  if (auto && parsed.has("--games")) throw Error("Use --auto or --games, not both");
   const season = arg("--season", "E2026"),
     games = arg("--games", "48").split(",");
   const intervalSeconds = Number(arg("--interval", "30")),
@@ -111,16 +116,18 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   const origin = parsed.get("--public-origin");
   return {
     live: parsed.has("--live"),
+    auto,
     production: parsed.has("--production"),
     season,
-    games,
+    games: auto ? [] : games,
     intervalSeconds,
     host,
     port: Number(port ?? env.PORT ?? 3001),
     publicOrigin: origin === undefined ? null : parseOrigin(origin),
     resourceSeconds,
     scheduleRefreshMinutes: Number(scheduleRefresh),
-    maxTrackingHours: maxTracking === undefined ? null : Number(maxTracking),
+    // Unattended runs stop a game that never reports final; local manual runs keep polling until told otherwise.
+    maxTrackingHours: maxTracking !== undefined ? Number(maxTracking) : auto ? 6 : null,
     log: !parsed.has("--no-log"),
     record: !parsed.has("--no-record"),
     recordDir: arg("--record-dir", "recordings"),

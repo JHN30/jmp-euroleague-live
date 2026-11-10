@@ -299,7 +299,7 @@ test('/api/status in playback reports no schedule and no collection',{timeout:30
  const server=await startServer(['--production']);
  try{
   const status=await (await fetch(server.base+'/api/status')).json() as ServiceStatus;
-  assert.deepEqual(status,{mode:'playback',schedule:null,collection:{state:'running',halt:null,limit:12,collecting:[],excluded:[]},maxTrackingHours:null});
+  assert.deepEqual(status,{mode:'playback',schedule:null,collection:{state:'running',halt:null,limit:12,collecting:[],excluded:[]},window:null,maxTrackingHours:null});
  }finally{await server.stop();}
 });
 test('/api/games gives each live game its collection state, and --max-tracking shows in /api/status',{timeout:30000},async()=>{
