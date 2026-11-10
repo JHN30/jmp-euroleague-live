@@ -7,21 +7,6 @@
 > finding is `open` or `fixed`, then archives resolved findings with the work
 > and resets this file.
 
-### F-01 [P3] open - A rejected stream origin is logged raw and unbounded
-
-**File:** server/routes/events.ts:81
-**Found:** 2026-11-10 by /audit independent (scope: current; lens: security)
-**Why it matters:** A malformed `Origin` is JSON-quoted and capped at 100 characters, but a parsable foreign
-http(s) value goes into the log line in full, path included. When the server binds a public address, any client can
-send one. A probe with `Origin: http://evil.example/` plus an 8,000-character path produced an 8,099-byte log line
-for each request. Node accepts headers up to about 16 KB. Node rejects CR and LF in header values, so this cannot
-inject log lines. It only inflates stdout and the log file. The spec keeps "today's log line", so no contract is
-broken.
-**Suggested fix:** Log the normalized `new URL(origin).origin`, which `originCheck` already computes. For example,
-`originCheck` could return it, or the rejected value could get the same quote and 100-character cap. This still
-matches the `stream rejected: origin <origin> …` form. No current requirement would be lost.
-**Resolution:**
-
 ### F-02 [P3] open - The npm-consumed guard misses `--no-log` and `--no-record`
 
 **File:** server/options.ts:62

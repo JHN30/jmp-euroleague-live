@@ -153,8 +153,23 @@ test("over HTTP, the public origin opens a stream; a foreign or malformed origin
     assert.equal(foreign.status, 403);
     const malformed = await openStream(s.base, "E2026:48", { Origin: `null${"x".repeat(200)}` });
     assert.equal(malformed.status, 403);
+    // A long path is not logged at all, and a long host is cut to 100 characters.
+    const longPath = await openStream(s.base, "E2026:48", { Origin: `http://evil.example/${"a".repeat(8000)}` });
+    assert.equal(longPath.status, 403);
+    const longHost = `https://${Array.from({ length: 5 }, () => "h".repeat(60)).join(".")}.example`;
+    const longHosted = await openStream(s.base, "E2026:48", { Origin: longHost });
+    assert.equal(longHosted.status, 403);
     const log = s.lines.join("\n");
     assert.match(log, /stream rejected: origin http:\/\/evil\.example \(open https:\/\/demo\.onrender\.com\)/);
+    const rejected = s.lines.filter((l) => l.includes("stream rejected: origin "));
+    assert.equal(rejected.length, 3, "foreign, long path, and long host are each logged once");
+    assert.ok(
+      rejected[1].endsWith("stream rejected: origin http://evil.example (open https://demo.onrender.com)"),
+      `the path is dropped: ${rejected[1].slice(0, 200)}`,
+    );
+    const logged = rejected[2].split("stream rejected: origin ")[1].split(" (open ")[0];
+    assert.equal(logged, longHost.slice(0, 100), "the host is cut to 100 characters");
+    assert.ok(rejected.every((l) => l.length < 250), "every rejection line stays short");
     const line = log.split("\n").find((l) => l.includes("malformed origin"))!;
     assert.ok(line, "the malformed origin is logged");
     assert.match(line, /malformed origin "nullx+"$/);

@@ -74,11 +74,13 @@ export function eventsRouter(
     const origin = req.headers.origin,
       allowed = checkOrigin(origin);
     if (allowed !== "accept") {
-      // A header value is untrusted: quoted and cut short before it reaches the log.
+      // A header value is untrusted and can be long: a malformed one is quoted and cut short; a rejected one parses, so
+      // only its normalized origin (scheme, host, port) is logged, also cut short.
+      const expected = publicOrigin ?? `http://localhost:${port}`;
       log(
         allowed === "malformed"
           ? `${timestamp()} stream rejected: malformed origin ${JSON.stringify(origin!.slice(0, 100))}`
-          : `${timestamp()} stream rejected: origin ${origin} (open ${publicOrigin ?? `http://localhost:${port}`})`,
+          : `${timestamp()} stream rejected: origin ${new URL(origin!).origin.slice(0, 100)} (open ${expected})`,
       );
       res.status(403).json({ error: "Forbidden origin" });
       return;
