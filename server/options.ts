@@ -71,8 +71,11 @@ function parseOrigin(value: string) {
 export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   // `npm run dev --interval 10` (no `--`) hands the flag to npm, not the server, which would then run on defaults.
   for (const name of [...flags, ...valued]) {
-    const key = name.slice(2);
-    const value = env[`npm_config_${key}`] ?? env[`npm_config_${key.replaceAll("-", "_")}`];
+    // npm stores a negated flag under its positive name: a swallowed `--no-log` arrives as `npm_config_log=""`.
+    const keys = name.startsWith("--no-") ? [name.slice(2), name.slice(5)] : [name.slice(2)];
+    const value = keys
+      .flatMap((key) => [env[`npm_config_${key}`], env[`npm_config_${key.replaceAll("-", "_")}`]])
+      .find((v) => v !== undefined);
     if (value !== undefined && !argv.some((a) => a === name || a.startsWith(name + "=")))
       throw Error(`npm consumed ${name}. Put server arguments after --, e.g. npm run dev -- --live --games 54 --interval 10`);
   }

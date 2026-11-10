@@ -265,3 +265,27 @@ test("manual mode: a failed read with every waiting game now due announces no re
     await h.finish();
   }
 });
+
+test("manual mode: a failed read whose last waiting game opens before the retry announces no retry, and none follows", async () => {
+  const t0 = Date.now();
+  const clock = { t: t0 };
+  // Game 1 opens at t0 + 10 min; game 2 is already open.
+  const h = harness(clock, { 1: t0 + 20 * MINUTE, 2: t0 - MINUTE }, { auto: false, games: ["1", "2"], refreshMs: 5 * 60_000 });
+  try {
+    await h.until(() => h.poller.collectionState("E2026:2") === "collecting", "game 2 open");
+    h.control.schedule = "fail";
+    // The refresh fails 30 s before game 1 opens; its retry would be due 30 s after that opening.
+    clock.t = t0 + 10 * MINUTE - 30_000;
+    await h.until(() => h.control.reads === 2, "failed refresh");
+    const failed = h.lines.filter((l) => l.includes("unavailable")).at(-1)!;
+    assert.match(failed, /keeping the known start times$/, "no retry is promised");
+    clock.t = t0 + 10 * MINUTE;
+    await h.until(() => h.poller.collectionState("E2026:1") === "collecting", "game 1 open");
+    clock.t = t0 + 12 * MINUTE;
+    await delay(400);
+    assert.equal(h.control.reads, 2, "no read after the last game opened");
+    assert.equal(h.poller.scheduleStatus()!.nextAttemptAt, null);
+  } finally {
+    await h.finish();
+  }
+});

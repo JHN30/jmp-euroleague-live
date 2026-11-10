@@ -264,15 +264,17 @@ export class Poller {
       const known = this.stores.some((s) => s.state.schedule);
       const restricted = result.httpStatus === 403 || result.httpStatus === 429;
       // In --auto reads go on for the whole run. Otherwise a retry is announced only while some game will still be
-      // unopened after this tick: one waiting for a slot, or one whose opening is still ahead. Games without a start, or
-      // already due, open on this tick, after which no read is planned.
-      const now = this.now();
+      // unopened when it is due: one waiting for a slot, or one whose opening is not before the retry (the read runs
+      // before that tick's openings). A game opening sooner leaves no reason to read again, so no retry follows.
       const retry =
         !restricted &&
         (this.auto ||
           this.stores.some((s) => {
             const { key, schedule } = s.state;
-            return !this.opened.has(key) && (this.excluded.has(key) || (!!schedule && Date.parse(schedule.opensAt) > now));
+            return (
+              !this.opened.has(key) &&
+              (this.excluded.has(key) || (!!schedule && Date.parse(schedule.opensAt) >= this.scheduleDue))
+            );
           }));
       const kept = this.auto
         ? this.scheduleCache

@@ -78,6 +78,12 @@ test("a flag that npm consumed is reported, including the new ones", () => {
   assert.doesNotThrow(() => parse(["--host", "0.0.0.0"], { npm_config_host: "0.0.0.0" }));
 });
 
+test("a negated flag npm consumed is reported: npm stores --no-log as npm_config_log", () => {
+  assert.throws(() => parse([], { npm_config_log: "" }), /npm consumed --no-log/);
+  assert.throws(() => parse([], { npm_config_record: "" }), /npm consumed --no-record/);
+  assert.doesNotThrow(() => parse(["--no-log"], { npm_config_log: "" }));
+});
+
 test("--schedule-refresh takes whole minutes from 5 to 1440, default 60", () => {
   assert.equal(parse([]).scheduleRefreshMinutes, 60);
   assert.equal(parse(["--schedule-refresh", "5"]).scheduleRefreshMinutes, 5);
