@@ -23,6 +23,9 @@ const group = (phase: GameListing["phase"]) =>
 
 function status(g: GameListing) {
   const h = g.header;
+  // Collection states the feed phase cannot show: due without a slot, or stopped at the maximum tracking time.
+  if (g.collection === "excluded") return "Not collected · limit 12";
+  if (g.collection === "expired") return "Stopped · no final";
   switch (g.phase) {
     case "final":
       return "Final";
@@ -66,7 +69,7 @@ export function gameTiles(games: GameListing[]): GameTile[] {
         score: !upcoming && h ? h.score : null,
         start: upcoming && g.schedule ? startText(g.schedule) : null,
         status: status(g),
-        live: g.mode === "live" && group(g.phase) === 0,
+        live: g.mode === "live" && group(g.phase) === 0 && g.collection !== "expired",
       };
     });
 }

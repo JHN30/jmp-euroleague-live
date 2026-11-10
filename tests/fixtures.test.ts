@@ -1,0 +1,80 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { planCollection, type PlannedGame } from "../server/fixtures.ts";
+import { OPEN_BEFORE_MS } from "../server/schedule.ts";
+
+const HOUR = 3_600_000,
+  NOW = Date.parse("2026-11-12T19:00:00.000Z");
+// A game starting `inMs` from NOW (null: unknown start), in the given state.
+const game = (code: number, inMs: number | null, state: PlannedGame["state"] = "scheduled", extra: Partial<PlannedGame> = {}) => ({
+  key: `E2026:${code}`,
+  game: code,
+  state,
+  start: inMs === null ? null : NOW + inMs,
+  opensAt: inMs === null ? null : NOW + inMs - OPEN_BEFORE_MS,
+  openedAt: null,
+  final: false,
+  ...extra,
+});
+const plan = (games: PlannedGame[], { now = NOW, limit = 12, maxTrackingMs = null as number | null } = {}) =>
+  planCollection({ games, now, limit, maxTrackingMs });
+
+test("a game opens exactly at start minus 10 minutes, not a millisecond before", () => {
+  const g = game(1, OPEN_BEFORE_MS);
+  assert.deepEqual(plan([g]).open, ["E2026:1"]);
+  assert.deepEqual(plan([g], { now: NOW - 1 }).open, []);
+});
+
+test("a game with no known start opens at once", () => {
+  assert.deepEqual(plan([game(1, null)]).open, ["E2026:1"]);
+});
+
+test("finished and expired games hold no slot, so a due game opens beside 12 of them", () => {
+  const done = Array.from({ length: 12 }, (_, i) => game(100 + i, -3 * HOUR, i % 2 ? "finished" : "expired"));
+  assert.deepEqual(plan([...done, game(1, -HOUR)]).open, ["E2026:1"]);
+});
+
+test("with 12 collecting, due games are excluded in start order, and a freed slot admits the earliest", () => {
+  const collecting = Array.from({ length: 12 }, (_, i) => game(100 + i, -HOUR, "collecting"));
+  const later = game(5, -5 * 60_000),
+    earlier = game(9, -20 * 60_000);
+  const full = plan([...collecting, later, earlier]);
+  assert.deepEqual(full.exclude, ["E2026:9", "E2026:5"], "start order, not code order");
+  assert.deepEqual([full.open, full.admit], [[], []]);
+  // One collecting game finishes: the earlier excluded game gets the slot.
+  collecting[0] = { ...collecting[0], state: "finished" };
+  const freed = plan([...collecting, { ...later, state: "excluded" }, { ...earlier, state: "excluded" }]);
+  assert.deepEqual(freed.admit, ["E2026:9"]);
+  assert.deepEqual([freed.open, freed.exclude], [[], []], "a game already excluded is not excluded again");
+});
+
+test("ties in start time go by game code, and unknown starts come first", () => {
+  const collecting = Array.from({ length: 11 }, (_, i) => game(100 + i, -HOUR, "collecting"));
+  const r = plan([...collecting, game(30, -HOUR), game(20, -HOUR), game(40, null)]);
+  assert.deepEqual(r.open, ["E2026:40"]);
+  assert.deepEqual(r.exclude, ["E2026:20", "E2026:30"]);
+});
+
+test("a collecting game expires exactly at start plus the maximum, not a millisecond before", () => {
+  const g = game(1, -6 * HOUR, "collecting");
+  assert.deepEqual(plan([g], { maxTrackingMs: 6 * HOUR }).expire, ["E2026:1"]);
+  assert.deepEqual(plan([g], { maxTrackingMs: 6 * HOUR, now: NOW - 1 }).expire, []);
+});
+
+test("no expiry for a final game in its correction window, or without a maximum", () => {
+  assert.deepEqual(plan([game(1, -9 * HOUR, "collecting", { final: true })], { maxTrackingMs: 6 * HOUR }).expire, []);
+  assert.deepEqual(plan([game(1, -9 * HOUR, "collecting")]).expire, []);
+});
+
+test("without a start, the deadline counts from the opening", () => {
+  const g = game(1, null, "collecting", { openedAt: NOW - 2 * HOUR });
+  assert.deepEqual(plan([g], { maxTrackingMs: 2 * HOUR }).expire, ["E2026:1"]);
+  assert.deepEqual(plan([g], { maxTrackingMs: 2 * HOUR + 1 }).expire, []);
+});
+
+test("an expiry frees its slot for a due game in the same plan", () => {
+  const collecting = Array.from({ length: 12 }, (_, i) => game(100 + i, -HOUR, "collecting"));
+  collecting[3] = game(103, -7 * HOUR, "collecting");
+  const r = plan([...collecting, game(1, -60_000, "excluded")], { maxTrackingMs: 6 * HOUR });
+  assert.deepEqual([r.expire, r.admit], [["E2026:103"], ["E2026:1"]]);
+});

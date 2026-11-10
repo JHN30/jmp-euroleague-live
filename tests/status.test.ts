@@ -19,7 +19,9 @@ const service = (s: ScheduleStatus | null, halted = false): ServiceStatus => ({
     halt: halted ? { httpStatus: 429, source: "schedule E2026", at: "2026-11-10T19:02:00.000Z" } : null,
     limit: 12,
     collecting: [],
+    excluded: [],
   },
+  maxTrackingHours: null,
 });
 const haltText = `Upstream access restricted: HTTP 429 from schedule E2026 at ${hourMinute("2026-11-10T19:02:00.000Z")}. All polling has stopped until the service is restarted.`;
 

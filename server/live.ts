@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   endpoints,
   paths,
+  type CollectionState,
   type Endpoint,
   type GameSchedule,
   type Halt,
@@ -9,6 +10,8 @@ import {
   type SourceState,
 } from "../shared/model.ts";
 import { GameStore, type Outcome } from "./state.ts";
+import { planCollection } from "./fixtures.ts";
+import { MAX_GAMES } from "./options.ts";
 import { OPEN_BEFORE_MS, SCHEDULE_REFRESH_MS, fetchSchedule, scheduleRetryDelay, type ScheduleResult } from "./schedule.ts";
 
 // body is the raw text only when it parsed as JSON; error covers HTTP, network, empty, JSON, and schema failures.
@@ -113,8 +116,11 @@ export type ScheduleOptions = {
   refreshMs?: number;
 };
 
-/** `now` is the clock for every scheduling decision (tests pass a fake one); `onStatus` runs when the service status may have changed. */
-export type PollerHooks = { now?: () => number; onStatus?: () => void };
+/**
+ * `now` is the clock for every scheduling decision (tests pass a fake one); `onStatus` runs when the service status may
+ * have changed; `maxTrackingMs` stops a collecting game that has no final that long after its start (null: no maximum).
+ */
+export type PollerOptions = { now?: () => number; onStatus?: () => void; maxTrackingMs?: number | null };
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
@@ -128,6 +134,11 @@ export class Poller {
   finished = new Set<string>();
   // A game that has begun polling stays open, whatever a later schedule refresh says.
   opened = new Set<string>();
+  openedAt = new Map<string, number>();
+  // Due without a free slot (MAX_GAMES collecting), and stopped at the maximum tracking time without a final.
+  excluded = new Set<string>();
+  expired = new Set<string>();
+  readonly maxTrackingMs: number | null;
   scheduleRead = false;
   scheduleDue = 0;
   // The last successful read stays in place through failed ones; failures count consecutive failed reads.
@@ -149,9 +160,27 @@ export class Poller {
     public log: (line: string) => void = console.log,
     public observe?: (store: GameStore, endpoint: Endpoint, result: FetchResult) => void,
     public schedule?: ScheduleOptions,
-    public hooks: PollerHooks = {},
+    public hooks: PollerOptions = {},
   ) {
     this.now = hooks.now ?? Date.now;
+    this.maxTrackingMs = hooks.maxTrackingMs ?? null;
+  }
+
+  /** Where a game is in collection: expired and finished are final states; opened games are collecting. */
+  collectionState(key: string): CollectionState {
+    if (this.expired.has(key)) return "expired";
+    if (this.finished.has(key)) return "finished";
+    if (this.opened.has(key)) return "collecting";
+    return this.excluded.has(key) ? "excluded" : "scheduled";
+  }
+
+  /** Keys of the games due without a slot, in the order they would get one. */
+  excludedKeys() {
+    const start = (s: GameStore) => (s.state.schedule ? Date.parse(s.state.schedule.start) : -Infinity);
+    return this.stores
+      .filter((s) => this.excluded.has(s.state.key))
+      .sort((a, b) => start(a) - start(b) || Number(a.state.game) - Number(b.state.game))
+      .map((s) => s.state.key);
   }
 
   /** Whether another schedule read is planned: always until the first, then while some game has not opened. */
@@ -175,9 +204,9 @@ export class Poller {
     };
   }
 
-  /** Keys of the games being collected: opened and not yet past their final correction window. */
+  /** Keys of the games being collected: opened, not past their final correction window, and not expired. */
   collecting() {
-    return this.stores.map((s) => s.state.key).filter((key) => this.opened.has(key) && !this.finished.has(key));
+    return this.stores.map((s) => s.state.key).filter((key) => this.collectionState(key) === "collecting");
   }
 
   /** Stops every game after a 403/429 from `from` (a game endpoint or the schedule). */
@@ -216,8 +245,13 @@ export class Poller {
       this.scheduleDue = this.scheduleAttemptAt + retryMs;
       const known = this.stores.some((s) => s.state.schedule);
       const restricted = result.httpStatus === 403 || result.httpStatus === 429;
+      // A retry follows only while some game stays unopened: one with a known start, or one waiting for a slot. Games
+      // without a start open on this tick, after which no read is planned.
+      const retry =
+        !restricted &&
+        this.stores.some((s) => !this.opened.has(s.state.key) && (!!s.state.schedule || this.excluded.has(s.state.key)));
       this.log(
-        `${head} unavailable: ${result.error}; ${known ? "keeping the known start times" : "games poll immediately"}${restricted ? "" : `; retrying in ${retryMs / 1000}s`}`,
+        `${head} unavailable: ${result.error}; ${known ? "keeping the known start times" : "games poll immediately"}${retry ? `; retrying in ${retryMs / 1000}s` : ""}`,
       );
       if (restricted) {
         this.restrict(result.httpStatus, `schedule ${options.season}`);
@@ -262,15 +296,52 @@ export class Poller {
     }
   }
 
-  /** Opens every game whose time has come: no known start, or `opensAt` passed. */
-  private updateOpen() {
-    for (const store of this.stores) {
-      const { key, schedule } = store.state;
-      if (this.opened.has(key) || (schedule && Date.parse(schedule.opensAt) > this.now())) continue;
-      this.opened.add(key);
-      if (schedule) this.log(`${timestamp()} ${key} polling opens`);
-      this.hooks.onStatus?.();
+  /**
+   * Applies this moment's collection plan: expires games past their maximum tracking time, then opens due games into
+   * free slots (MAX_GAMES collecting at most) and excludes the rest until a slot frees.
+   */
+  private reconcile() {
+    const now = this.now();
+    const plan = planCollection({
+      games: this.stores.map((store) => {
+        const { key, game, schedule, phase } = store.state;
+        return {
+          key,
+          game: Number(game),
+          state: this.collectionState(key),
+          start: schedule ? Date.parse(schedule.start) : null,
+          opensAt: schedule ? Date.parse(schedule.opensAt) : null,
+          openedAt: this.openedAt.get(key) ?? null,
+          final: phase === "final",
+        };
+      }),
+      now,
+      limit: MAX_GAMES,
+      maxTrackingMs: this.maxTrackingMs,
+    });
+    const byKey = new Map(this.stores.map((s) => [s.state.key, s]));
+    for (const key of plan.expire) {
+      const store = byKey.get(key)!;
+      this.expired.add(key);
+      for (const s of Object.values(store.state.sources)) s.nextCheckAt = null;
+      const hours = this.maxTrackingMs! / 3_600_000;
+      this.log(
+        `${timestamp()} ${key} tracking expired: no final ${hours} h after its ${store.state.schedule ? "start" : "opening"}; polling stopped`,
+      );
+      this.changed(store);
     }
+    for (const key of [...plan.open, ...plan.admit]) {
+      this.opened.add(key);
+      this.openedAt.set(key, now);
+      const admitted = this.excluded.delete(key);
+      if (admitted) this.log(`${timestamp()} ${key} collecting: a slot freed`);
+      else if (byKey.get(key)!.state.schedule) this.log(`${timestamp()} ${key} polling opens`);
+    }
+    for (const key of plan.exclude) {
+      this.excluded.add(key);
+      this.log(`${timestamp()} ${key} excluded: ${MAX_GAMES} games collecting`);
+    }
+    if (plan.expire.length || plan.open.length || plan.admit.length || plan.exclude.length) this.hooks.onStatus?.();
   }
 
   /** Stopped or restricted; any halted game counts, so no request starts once a 403/429 has been applied. */
@@ -355,7 +426,8 @@ export class Poller {
     const backoff = nextPollDelay(s, endpoint, this.interval, store.state.phase === "final");
     this.next.set(`${store.state.key}:${endpoint}`, this.now() + backoff);
     const halted = store.state.halted;
-    if (!halted) s.nextCheckAt = new Date(this.now() + backoff).toISOString();
+    // An expiry during the burst already cleared the next check; a late result must not bring it back.
+    if (!halted && !this.expired.has(store.state.key)) s.nextCheckAt = new Date(this.now() + backoff).toISOString();
     this.log(
       `${timestamp()} ${pad(store.state.key, 10)} ${pad(endpoint, 15)} HTTP ${pad(result.httpStatus || "---", 3)} ${String(result.durationMs).padStart(5)}ms ${String(result.bytes).padStart(8)}B ${pad(result.outcome, 9)} ${halted ? "next —" : `next ${(backoff / 1000).toFixed(1)}s`}${s.failures ? ` (failures ${s.failures})` : ""}${s.error && result.outcome !== "empty" ? ` ${s.error}` : ""}`,
     );
@@ -368,11 +440,11 @@ export class Poller {
     while (!this.done) {
       if (this.schedule && this.scheduleWanted && this.now() >= this.scheduleDue) await this.readSchedule(this.schedule);
       if (this.done) break;
-      this.updateOpen();
+      this.reconcile();
       for (const store of this.stores) {
         const { key } = store.state;
         if (this.done) break;
-        if (this.bursts.has(key) || !this.opened.has(key) || this.finalDone(store)) continue;
+        if (this.bursts.has(key) || !this.opened.has(key) || this.expired.has(key) || this.finalDone(store)) continue;
         const due = endpoints.filter((e) => (this.next.get(`${key}:${e}`) ?? 0) <= this.now());
         if (!due.length) continue;
         const burst = this.burst(store, due)

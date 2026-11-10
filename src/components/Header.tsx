@@ -53,7 +53,11 @@ export function Header({
           ) : ended ? (
             <>
               <Dot tone="idle" />
-              {ended.reason === "final" ? "Final · feed closed" : `Opens ${stamp(ended.opensAt)}`}
+              {ended.reason === "final"
+                ? "Final · feed closed"
+                : ended.reason === "expired"
+                  ? "Stopped · no final"
+                  : `Opens ${stamp(ended.opensAt)}`}
             </>
           ) : (
             <>

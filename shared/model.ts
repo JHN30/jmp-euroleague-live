@@ -15,13 +15,15 @@ export type GameSchedule = {start:string;opensAt:string;home?:string;away?:strin
 export type GameState = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;revision:number;sourceTime:string;phase:'waiting'|'pregame'|'in-progress'|'finalizing'|'final';sources:Record<Endpoint,SourceState>;data:Partial<EndpointData>;halted:boolean};
 export type GameMode = 'live'|'playback';
 /** Why the server ended an event stream: the game finished polling, or polling has not opened yet. */
-export type StreamEnd = {reason:'final'}|{reason:'not-open';opensAt:string};
-export type GameListing = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;phase:GameState['phase'];header?:Header};
+export type StreamEnd = {reason:'final'}|{reason:'expired'}|{reason:'not-open';opensAt:string};
+/** Where a live game is in collection, separate from its feed phase: not open yet, polled, due without a slot, done after its correction window, or stopped at its maximum tracking time. */
+export type CollectionState = 'scheduled'|'collecting'|'excluded'|'finished'|'expired';
+export type GameListing = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;phase:GameState['phase'];header?:Header;collection?:CollectionState};
 /** The season schedule read: loading until the first attempt finishes, retrying after a failed one. Times are ISO. */
 export type ScheduleStatus = {state:'loading'|'ok'|'retrying';fixtures:number|null;lastAttemptAt:string|null;lastSuccessAt:string|null;nextAttemptAt:string|null;error:string|null};
 export type Halt = {httpStatus:403|429;source:string;at:string};
 /** Service state built from memory, no upstream call: the schedule read, and whether collection runs or a 403/429 halted it. */
-export type ServiceStatus = {mode:'manual'|'playback';schedule:ScheduleStatus|null;collection:{state:'running'|'halted';halt:Halt|null;limit:number;collecting:string[]}};
+export type ServiceStatus = {mode:'manual'|'playback';schedule:ScheduleStatus|null;collection:{state:'running'|'halted';halt:Halt|null;limit:number;collecting:string[];excluded:string[]};maxTrackingHours:number|null};
 /** The next list is previous.slice(0, keep).concat(add); keep is the common prefix, so upstream corrections are covered. */
 export type ListPatch<T> = {keep:number;add:T[]};
 export type TimelineChange = {header?:Header;boxscore?:TeamBox[];evolution?:EndpointData['evolution'];comparison?:Comparison;shootinggraphic?:Comparison;playbyplay?:{plays:ListPatch<Play>;actualPeriod:number;ended:boolean};points?:ListPatch<Shot>};

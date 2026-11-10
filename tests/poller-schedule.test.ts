@@ -285,3 +285,15 @@ test("a 403 on a live endpoint records the halt, and the schedule is not read ag
     await h.finish();
   }
 });
+
+test("a failed first read with no known starts says no retry, since every game opens and none is planned", async () => {
+  const h = harness(["54"], async () => new Response("", { status: 503 }));
+  try {
+    await delay(600);
+    assert.match(h.text(), /unavailable: HTTP 503; games poll immediately$/m);
+    assert.doesNotMatch(h.text(), /retrying in/);
+    assert.equal(h.poller.scheduleStatus()!.nextAttemptAt, null);
+  } finally {
+    await h.finish();
+  }
+});

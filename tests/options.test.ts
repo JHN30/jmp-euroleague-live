@@ -85,3 +85,11 @@ test("--schedule-refresh takes whole minutes from 5 to 1440, default 60", () => 
   for (const value of ["4", "1441", "30.5", "abc", "-10"])
     assert.throws(() => parse(["--schedule-refresh", value]), /--schedule-refresh must be/, value);
 });
+
+test("--max-tracking takes whole hours from 1 to 48; without it there is no maximum", () => {
+  assert.equal(parse([]).maxTrackingHours, null);
+  assert.equal(parse(["--max-tracking", "1"]).maxTrackingHours, 1);
+  assert.equal(parse(["--max-tracking=48"]).maxTrackingHours, 48);
+  for (const value of ["0", "49", "2.5", "abc"])
+    assert.throws(() => parse(["--max-tracking", value]), /--max-tracking must be/, value);
+});

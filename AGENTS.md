@@ -336,6 +336,8 @@ checks do not make the Blueprint unusable.
 - Service status: `GET /api/status` (schedule read, collection, any 403/429 halt; from memory, no upstream
   calls; also pushed as a `status` stream event). `--schedule-refresh <minutes>` (5 to 1440, default 60)
   sets the time between successful schedule reads; a failed read retries after 60 s, doubling up to 1 h
+- Collection lifecycle: at most 12 games collected at once (others due wait as `excluded`); `--max-tracking <hours>`
+  (1 to 48; default none) stops a game with no final that long after its start (`expired`, last data kept)
 - One game on a host (debug): `npm start -- --live --season E2026 --games <code> --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - Typecheck: `npm run typecheck`
 - Convert live recordings into playback games (writes `data/<season>-<game>.json.gz`; offline):

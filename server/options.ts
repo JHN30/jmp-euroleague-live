@@ -14,6 +14,8 @@ export type Options = {
   resourceSeconds: number;
   /** Minutes between successful season schedule reads (5 to 1440); failed reads retry sooner. */
   scheduleRefreshMinutes: number;
+  /** Hours after its start that a collecting game without a final is stopped (1 to 48); null: no maximum. */
+  maxTrackingHours: number | null;
   log: boolean;
   record: boolean;
   recordDir: string;
@@ -30,6 +32,7 @@ const flags = new Set(["--live", "--production", "--no-log", "--no-record"]),
     "--record-dir",
     "--resource-interval",
     "--schedule-refresh",
+    "--max-tracking",
   ]);
 
 /** The most games one server collects at once. */
@@ -102,6 +105,9 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   const scheduleRefresh = arg("--schedule-refresh", "60");
   if (!/^\d+$/.test(scheduleRefresh) || Number(scheduleRefresh) < 5 || Number(scheduleRefresh) > 1440)
     throw Error("--schedule-refresh must be a whole number of minutes from 5 to 1440");
+  const maxTracking = parsed.get("--max-tracking");
+  if (maxTracking !== undefined && (!/^\d+$/.test(maxTracking) || Number(maxTracking) < 1 || Number(maxTracking) > 48))
+    throw Error("--max-tracking must be a whole number of hours from 1 to 48");
   const origin = parsed.get("--public-origin");
   return {
     live: parsed.has("--live"),
@@ -114,6 +120,7 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     publicOrigin: origin === undefined ? null : parseOrigin(origin),
     resourceSeconds,
     scheduleRefreshMinutes: Number(scheduleRefresh),
+    maxTrackingHours: maxTracking === undefined ? null : Number(maxTracking),
     log: !parsed.has("--no-log"),
     record: !parsed.has("--no-record"),
     recordDir: arg("--record-dir", "recordings"),

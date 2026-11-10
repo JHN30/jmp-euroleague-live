@@ -4,8 +4,8 @@ import { diffState } from "../changes.ts";
 import { timestamp } from "../live.ts";
 import type { GameStore } from "../state.ts";
 
-/** Where a game is in its polling window: not opened yet, polled, or done after its final correction window. */
-export type StreamWindow = "before" | "open" | "finished";
+/** Where a game is in its polling window: not opened yet, polled, done after its correction window, or expired. */
+export type StreamWindow = "before" | "open" | "finished" | "expired";
 
 // EventSource hides SSE comments from the page, so the keep-alive is a named event the page can use to detect silence.
 const PING_MS = 20_000;
@@ -63,7 +63,11 @@ export function eventsRouter(
     next = 0;
   const end = (res: Response, id: number, store: GameStore, window: Exclude<StreamWindow, "open">) => {
     const data: StreamEnd =
-      window === "finished" ? { reason: "final" } : { reason: "not-open", opensAt: store.state.schedule!.opensAt };
+      window === "finished"
+        ? { reason: "final" }
+        : window === "expired"
+          ? { reason: "expired" }
+          : { reason: "not-open", opensAt: store.state.schedule!.opensAt };
     res.end(frame("end", JSON.stringify(data)));
     log(`${timestamp()} stream ${id} ended ${store.state.key} (${data.reason})`);
   };

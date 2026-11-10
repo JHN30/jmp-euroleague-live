@@ -56,6 +56,8 @@ const recorders = new Map(
       ])
     : [],
 );
+// Created after the router and its listings (the poller reports to them), so read through this variable.
+let poller: Poller | null = null;
 const listings = (): GameListing[] => [
   ...stores.map(({ state: s }) => ({
     key: s.key,
@@ -65,14 +67,17 @@ const listings = (): GameListing[] => [
     phase: s.phase,
     header: s.data.header,
     schedule: s.schedule,
+    collection: poller?.collectionState(s.key) ?? "scheduled",
   })),
   ...[...finished.values()].map((g) => g.listing),
 ];
 const app = express();
 app.disable("x-powered-by");
-// A game streams while it is polled: from its opening until its final correction window is over.
+// A game streams while it is polled: from its opening until its final correction window is over or it expires. A game
+// waiting for a collection slot keeps its stream open and gets updates once it collects.
 const windowOf = (store: GameStore): StreamWindow => {
   const { key, schedule } = store.state;
+  if (poller?.expired.has(key)) return "expired";
   if (poller?.finished.has(key)) return "finished";
   const waiting = !poller?.opened.has(key) && !!schedule && Date.parse(schedule.opensAt) > Date.now();
   return waiting ? "before" : "open";
@@ -86,7 +91,9 @@ const serviceStatus = (): ServiceStatus => ({
     halt: poller?.halt ?? null,
     limit: MAX_GAMES,
     collecting: poller?.collecting() ?? [],
+    excluded: poller?.excludedKeys() ?? [],
   },
+  maxTrackingHours: options.maxTrackingHours,
 });
 const events = eventsRouter(stores, listings, windowOf, port, log, publicOrigin, serviceStatus);
 // Process health only: it answers while the server serves HTTP, whatever the schedule, the polling, or a 403/429 say, so
@@ -114,7 +121,7 @@ const server = createServer(app);
 const vite = production
   ? null
   : await (await import("vite")).createServer({ root, server: { middlewareMode: true, hmr: { server } }, appType: "spa" });
-const poller = live
+poller = live
   ? new Poller(stores, interval, events.broadcast, log, (store, endpoint, result) => {
       recorders.get(store.state.key)?.record(endpoint, result);
       monitor?.countRequest(result.bytes);
@@ -122,7 +129,10 @@ const poller = live
       season,
       observe: (result) => monitor?.countRequest(result.bytes),
       refreshMs: options.scheduleRefreshMinutes * 60_000,
-    }, { onStatus: () => events.pushStatus() })
+    }, {
+      onStatus: () => events.pushStatus(),
+      maxTrackingMs: options.maxTrackingHours === null ? null : options.maxTrackingHours * 3_600_000,
+    })
   : null;
 let resourceTimer: NodeJS.Timeout | null = null;
 // The local default keeps its clickable address; any other bind names where it listens and the page's public origin.

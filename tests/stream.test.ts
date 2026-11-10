@@ -194,7 +194,9 @@ const status = (state: "running" | "halted"): ServiceStatus => ({
     halt: state === "halted" ? { httpStatus: 429, source: "schedule E2026", at: "2026-10-29T18:01:00.000Z" } : null,
     limit: 12,
     collecting: ["E2026:48"],
+    excluded: [],
   },
+  maxTrackingHours: null,
 });
 
 test("a stream gets the service status after the game list, whether it stays open or ends", async () => {
@@ -235,6 +237,34 @@ test("pushStatus sends the status once when it changes, and nothing while it sta
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(count(), 2, "sent once per change");
     stream.close();
+  } finally {
+    await s.stop();
+  }
+});
+
+test("an expired game's stream gets the state once, then end with reason expired, and closes", async () => {
+  const s = await serve("expired");
+  try {
+    const stream = await openStream(s.base, "E2026:48");
+    await within(stream.ended, "the stream did not close");
+    assert.deepEqual(stream.events.map((e) => e.event), ["snapshot", "games", "end"]);
+    assert.deepEqual(stream.events[2].data as StreamEnd, { reason: "expired" });
+    assert.match(s.lines.join("\n"), /stream 1 ended E2026:48 \(expired\)/);
+  } finally {
+    await s.stop();
+  }
+});
+
+test("a push that expires the game ends its open streams with reason expired", async () => {
+  const s = await serve("open");
+  try {
+    const a = await openStream(s.base, "E2026:48");
+    await within(a.first("snapshot"), "no snapshot");
+    s.state.window = "expired";
+    s.events.broadcast(s.store);
+    await within(a.ended, "the stream did not close");
+    assert.deepEqual(a.events.at(-1)!.data, { reason: "expired" });
+    assert.equal(s.events.count(), 0);
   } finally {
     await s.stop();
   }

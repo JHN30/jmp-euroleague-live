@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
-import type {GameState,ServiceStatus} from '../shared/model.ts';
+import type {GameListing,GameState,ServiceStatus} from '../shared/model.ts';
 import {follow,openStream,type Stream} from './support/events.ts';
 import {startServer} from './support/server.ts';
 // Fetch log line: timestamp, game, endpoint, HTTP status, duration, bytes, outcome, next delay.
@@ -259,7 +259,8 @@ test('/api/status reports the schedule and collection in manual live mode, from 
   assert.equal(status!.schedule!.state,'ok');
   assert.ok(status!.schedule!.fixtures!>0);
   assert.equal(status!.schedule!.error,null);
-  assert.deepEqual(status!.collection,{state:'running',halt:null,limit:12,collecting:['E2026:48']});
+  assert.deepEqual(status!.collection,{state:'running',halt:null,limit:12,collecting:['E2026:48'],excluded:[]});
+  assert.equal(status!.maxTrackingHours,null);
   // The game has opened, so manual mode plans no further read.
   assert.equal(status!.schedule!.nextAttemptAt,null);
  }finally{await server.stop();}
@@ -298,6 +299,19 @@ test('/api/status in playback reports no schedule and no collection',{timeout:30
  const server=await startServer(['--production']);
  try{
   const status=await (await fetch(server.base+'/api/status')).json() as ServiceStatus;
-  assert.deepEqual(status,{mode:'playback',schedule:null,collection:{state:'running',halt:null,limit:12,collecting:[]}});
+  assert.deepEqual(status,{mode:'playback',schedule:null,collection:{state:'running',halt:null,limit:12,collecting:[],excluded:[]},maxTrackingHours:null});
+ }finally{await server.stop();}
+});
+test('/api/games gives each live game its collection state, and --max-tracking shows in /api/status',{timeout:30000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48,49','--interval','3','--production','--max-tracking','2'],{env:{MOCK_SCHEDULE:'{"48":-600,"49":1500}'}});
+ try{
+  let games:GameListing[]=[];
+  for(let i=0;i<50;i++){games=await (await fetch(server.base+'/api/games')).json() as GameListing[];if(games.find(g=>g.key==='E2026:48')?.collection==='collecting')break;await delay(100);}
+  assert.equal(games.find(g=>g.key==='E2026:48')!.collection,'collecting');
+  assert.equal(games.find(g=>g.key==='E2026:49')!.collection,'scheduled');
+  const status=await (await fetch(server.base+'/api/status')).json() as ServiceStatus;
+  assert.equal(status.maxTrackingHours,2);
+  assert.deepEqual(status.collection.excluded,[]);
+  assert.deepEqual(status.collection.collecting,['E2026:48']);
  }finally{await server.stop();}
 });
