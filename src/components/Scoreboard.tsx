@@ -82,15 +82,16 @@ function PeriodScores({
 }
 
 /**
- * `compact` keeps the dashboard header within its grid slot on desktop: there the name is title case (narrower than the
- * feed's capitals), small, and at most three lines, so the longest club names stay inside their slot.
+ * `compact` keeps the dashboard header within its grid slot on desktop: there the badge sits above the name at every
+ * width (beside it, it would narrow the name's column), and the name is title case (narrower than the feed's capitals),
+ * small, at most three lines, and broken only between words, so the longest club names stay whole inside their slot.
  */
 function Team({ side, code, name, compact }: { side: "home" | "away"; code?: string; name?: string; compact: boolean }) {
   const home = side === "home";
   const shown = name || (home ? "Home team" : "Away team");
   return (
     <div
-      className={`flex min-w-0 flex-col items-center gap-2 text-center sm:gap-4 ${home ? "sm:flex-row sm:text-left" : "sm:flex-row-reverse sm:text-right"} ${compact ? `lg:flex-col lg:gap-1 lg:text-center ${home ? "2xl:flex-row 2xl:gap-4 2xl:text-left" : "2xl:flex-row-reverse 2xl:gap-4 2xl:text-right"}` : ""}`}
+      className={`flex min-w-0 flex-col items-center gap-2 text-center sm:gap-4 ${home ? "sm:flex-row sm:text-left" : "sm:flex-row-reverse sm:text-right"} ${compact ? "lg:flex-col lg:gap-1 lg:text-center" : ""}`}
     >
       <div
         className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-black tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-10 lg:text-sm 2xl:size-14 2xl:text-base" : ""} ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
@@ -100,7 +101,7 @@ function Team({ side, code, name, compact }: { side: "home" | "away"; code?: str
       <div className="min-w-0">
         <span className="micro-label">{home ? "Home" : "Away"}</span>
         <h2
-          className={`mt-1 text-sm font-bold leading-tight sm:text-lg ${compact ? "uppercase lg:line-clamp-3 lg:text-xs lg:normal-case xl:text-sm lg:text-balance lg:wrap-anywhere" : ""}`}
+          className={`mt-1 text-sm font-bold leading-tight sm:text-lg ${compact ? "uppercase lg:line-clamp-3 lg:text-xs lg:normal-case xl:text-sm lg:text-balance lg:break-words" : ""}`}
           title={compact ? shown : undefined}
           data-testid={compact ? "team-name" : undefined}
         >

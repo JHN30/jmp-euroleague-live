@@ -617,18 +617,21 @@ test('on a desktop a stopped scroll with the dashboard nearly in place settles i
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('on the narrowest desktop the longest team names stay inside the dashboard scoreboard, clear of the period table',{skip,timeout:90000},async()=>{
+test('on the narrowest and a wide desktop the longest team names stay whole inside the dashboard scoreboard, clear of the period table',{skip,timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record','--games','66']);
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Emulation.setDeviceMetricsOverride',{width:1024,height:672,deviceScaleFactor:1,mobile:false});
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
-  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard-header] [data-testid=period-scores]')`,v=>v,30000,'the dashboard scoreboard');
-  // Game 66 has two of the longest names in the league; each is whole (not clipped), inside the panel, and above the table.
-  const names=await browser.evaluate<{text:string;title:string;inside:boolean;clear:boolean;whole:boolean}[]>(`(()=>{const sb=document.querySelector('[data-testid=dashboard-header] section').getBoundingClientRect(),table=document.querySelector('[data-testid=period-scores]').parentElement.getBoundingClientRect();return [...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-name]')].map(n=>{const r=n.getBoundingClientRect();return {text:n.textContent,title:n.title,inside:r.left>=sb.left&&r.right<=sb.right,clear:r.bottom<=table.top,whole:n.scrollHeight<=n.clientHeight&&n.scrollWidth<=n.clientWidth}})})()`);
-  assert.deepEqual(names.map(n=>n.text),['Partizan Mozzart Bet Belgrade','Crvena Zvezda Meridianbet Belgrade']);
-  assert.deepEqual(names.map(n=>n.title),['PARTIZAN MOZZART BET BELGRADE','CRVENA ZVEZDA MERIDIANBET BELGRADE']);
-  for(const n of names)assert.ok(n.inside&&n.clear&&n.whole,JSON.stringify(n));
+  for(const [width,height] of [[1024,672],[1880,900]]){
+   await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard-header] [data-testid=period-scores]')&&innerWidth===${width}`,v=>v,30000,`the dashboard scoreboard at ${width}px`);
+   // Game 66 has two of the longest names in the league; each is whole (not clipped), inside the panel, above the table,
+   // and broken only between words (each word's text lies on one line).
+   const names=await browser.evaluate<{text:string;title:string;inside:boolean;clear:boolean;whole:boolean;split:string[]}[]>(`(()=>{const sb=document.querySelector('[data-testid=dashboard-header] section').getBoundingClientRect(),table=document.querySelector('[data-testid=period-scores]').parentElement.getBoundingClientRect();return [...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-name]')].map(n=>{const r=n.getBoundingClientRect(),node=n.firstChild,split=[];for(const m of node.textContent.matchAll(/\\S+/g)){const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);if(new Set([...range.getClientRects()].map(c=>Math.round(c.top))).size>1)split.push(m[0])}return {text:n.textContent,title:n.title,inside:r.left>=sb.left&&r.right<=sb.right,clear:r.bottom<=table.top,whole:n.scrollHeight<=n.clientHeight&&n.scrollWidth<=n.clientWidth,split}})})()`);
+   assert.deepEqual(names.map(n=>n.text),['Partizan Mozzart Bet Belgrade','Crvena Zvezda Meridianbet Belgrade']);
+   assert.deepEqual(names.map(n=>n.title),['PARTIZAN MOZZART BET BELGRADE','CRVENA ZVEZDA MERIDIANBET BELGRADE']);
+   for(const n of names)assert.ok(n.inside&&n.clear&&n.whole&&n.split.length===0,`${width}px: ${JSON.stringify(n)}`);
+  }
   // The column headings are for screen readers only, the team line holds seven totals on one line, and timeouts are not headed TO.
   assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=team-column-heading]')].every(h=>h.textContent.length>0&&h.getBoundingClientRect().height<=1)`));
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelector('[data-testid=team-line]').querySelectorAll('dt')].map(d=>d.textContent)`),['FG','3P','REB','AST','STL','BLK','TO']);
