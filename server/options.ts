@@ -21,9 +21,11 @@ export type Options = {
   log: boolean;
   record: boolean;
   recordDir: string;
+  /** `--help` or `-h`: print `usage` and exit; every other field then holds its default. */
+  help: boolean;
 };
 
-const flags = new Set(["--live", "--auto", "--production", "--no-log", "--no-record"]),
+const flags = new Set(["--help", "--live", "--auto", "--production", "--no-log", "--no-record"]),
   valued = new Set([
     "--season",
     "--games",
@@ -37,8 +39,54 @@ const flags = new Set(["--live", "--auto", "--production", "--no-log", "--no-rec
     "--max-tracking",
   ]);
 
+/** Every flag the parser accepts (besides `-h`), so tests can hold `usage` to it. */
+export const knownFlags: readonly string[] = [...flags, ...valued];
+
 /** The most games one server collects at once. */
 export const MAX_GAMES = 12;
+
+/** What `--help` prints: every option with its value, default, and range. Keep it in step with parseOptions. */
+export const usage = `JMP Live EuroLeague demo server
+
+Usage: npm run dev -- [options]     (Vite dev server)
+       npm start -- [options]       (built frontend from dist/; run npm run build first)
+Server options go after --; npm keeps the ones before it and the server then refuses to start.
+
+Mode
+  (no flag)                  Playback of every finished game in data/, no upstream requests
+  --live                     Poll live.euroleague.net for the games below
+  --auto                     With --live: discover games from the season schedule (started within the
+                             last 12 h or starting within the next 24 h) instead of --games
+  --production               Serve the built frontend from dist/ (npm start sets it)
+
+Games
+  --season <code>            Season, E followed by 4 digits (default E2026)
+  --games <a,b,...>          Live game codes, 1 to 4 digits, at most ${MAX_GAMES} (default 48); not with --auto
+  --interval <seconds>       Core endpoint poll interval, at least 3 (default 30); others every 2x
+
+Schedule and collection
+  --schedule-refresh <min>   Minutes between successful schedule reads, 5 to 1440 (default 60); a failed
+                             read retries after 60 s, doubling up to 1 h
+  --max-tracking <hours>     Stop a game with no final this long after its start, 1 to 48
+                             (default 6 with --auto, otherwise none)
+
+Hosting
+  --host <ip>                Bind address, an IP literal such as 0.0.0.0 or :: (default 127.0.0.1)
+  --port <n>                 Port 1 to 65535; precedence --port, then the PORT env var, then 3001
+  --public-origin <origin>   https://host[:port] whose pages may open event streams, besides localhost
+
+Output (live modes)
+  --no-log                   Do not write logs/<season>_<games or auto>_<time>.log (stdout is kept)
+  --no-record                Do not write per-game recordings
+  --record-dir <path>        Parent folder for recordings (default recordings)
+  --resource-interval <s>    Seconds between RESOURCES lines, 1 to 3600 (default 60)
+
+  --help, -h                 Show this help and exit
+
+Endpoints: GET /healthz (process health), GET /api/status (schedule, collection, halt), GET /api/games.
+Examples:
+  npm run dev -- --live --season E2026 --games 54 --interval 10
+  npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record`;
 
 const validPort = (value: string) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535;
 
@@ -79,6 +127,8 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     if (value !== undefined && !argv.some((a) => a === name || a.startsWith(name + "=")))
       throw Error(`npm consumed ${name}. Put server arguments after --, e.g. npm run dev -- --live --games 54 --interval 10`);
   }
+  // Help wins over everything else on the line, valid or not.
+  if (argv.includes("--help") || argv.includes("-h")) return { ...parseOptions([], {}), help: true };
   const parsed = new Map<string, string>();
   // Accept `--name value` and `--name=value`. Unknown flags and missing values are errors, never silent defaults.
   for (let i = 0; i < argv.length; i++) {
@@ -88,7 +138,7 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
       const value = inline ?? argv[++i];
       if (value === undefined || value === "" || value.startsWith("--")) throw Error(`${name} needs a value`);
       parsed.set(name, value);
-    } else throw Error(`Unknown argument ${argv[i]}. Use --live --season E2026 --games 49,50 --interval 10 --port 3000`);
+    } else throw Error(`Unknown argument ${argv[i]}. Use --live --season E2026 --games 49,50 --interval 10 --port 3000. Run with --help for every option.`);
   }
   const arg = (name: string, fallback: string) => parsed.get(name) ?? fallback;
   const auto = parsed.has("--auto");
@@ -134,5 +184,6 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     log: !parsed.has("--no-log"),
     record: !parsed.has("--no-record"),
     recordDir: arg("--record-dir", "recordings"),
+    help: false,
   };
 }

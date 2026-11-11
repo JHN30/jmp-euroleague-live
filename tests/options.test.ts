@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseOptions } from "../server/options.ts";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { knownFlags, parseOptions, usage } from "../server/options.ts";
 
 const parse = (argv: string[], env: NodeJS.ProcessEnv = {}) => parseOptions(argv, env);
 
@@ -109,4 +113,33 @@ test("--auto discovers games instead of --games, needs --live, and defaults the 
   assert.throws(() => parse(["--auto"]), /--auto needs --live/);
   assert.throws(() => parse(["--live", "--auto", "--games", "48"]), /Use --auto or --games, not both/);
   assert.throws(() => parse([], { npm_config_auto: "true" }), /npm consumed --auto/);
+});
+
+test("--help and -h ask for help, even next to an invalid argument, and keep every default", () => {
+  assert.equal(parse([]).help, false);
+  for (const argv of [["--help"], ["-h"], ["--live", "--bogus", "--help"], ["--interval", "1", "-h"]]) {
+    const o = parse(argv);
+    assert.equal(o.help, true, argv.join(" "));
+    assert.deepEqual({ ...o, help: false }, parse([]), "defaults otherwise");
+  }
+  assert.throws(() => parse(["--bogus"]), /Run with --help for every option/);
+});
+
+test("the help text names every option the parser accepts, PORT, and -h", () => {
+  for (const flag of knownFlags) assert.match(usage, new RegExp(`^  ${flag}\\b`, "m"), flag);
+  assert.match(usage, /PORT env var/);
+  assert.match(usage, /--help, -h/);
+});
+
+test("server --help prints the options and exits 0 without starting or writing a log", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const logs = () => (existsSync(join(root, "logs")) ? readdirSync(join(root, "logs")).length : 0);
+  const before = logs();
+  const out = execFileSync(process.execPath, ["--import", "tsx", "server/index.ts", "--live", "--help"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  assert.equal(out, `${usage}\n`);
+  assert.equal(logs(), before);
 });

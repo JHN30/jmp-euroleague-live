@@ -326,6 +326,9 @@ checks do not make the Blueprint unusable.
 - Dev server, live games: `npm run dev -- --live --season E2026 --games 54 --interval 10`
   (server arguments go after `--`; writes `logs/` and `recordings/` unless `--no-log` /
   `--no-record`)
+- Every server option with its default and range: `npm run dev -- --help` (README "Command-line options" has the same
+  table). Output options for live runs: `--record-dir <path>` (default `recordings`), `--resource-interval <seconds>`
+  (1 to 3600, default 60)
 - Build (typecheck + Vite build to `dist/`): `npm run build`
 - Production server (requires a build): `npm start`, live:
   `npm start -- --live --season E2026 --games 54 --interval 10`

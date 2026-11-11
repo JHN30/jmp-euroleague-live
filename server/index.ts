@@ -14,9 +14,14 @@ import { OPEN_BEFORE_MS } from "./schedule.ts";
 import { LIST_AFTER_MS, LIST_BEFORE_MS } from "./fixtures.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
-import { MAX_GAMES, parseOptions } from "./options.ts";
+import { MAX_GAMES, parseOptions, usage } from "./options.ts";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const options = parseOptions(process.argv.slice(2), process.env);
+// --help prints the options and exits before any file, server, or upstream request is opened.
+if (options.help) {
+  process.stdout.write(`${usage}\n`);
+  process.exit(0);
+}
 // Two modes: playback (default; finished games downloaded once and played in the browser) and --live.
 const { live, auto, production, season, games, intervalSeconds, host, port, publicOrigin, resourceSeconds } = options;
 const mode = live ? "LIVE" : "PLAYBACK";

@@ -13,6 +13,8 @@ npm run dev
 
 Open **http://localhost:3001**. The default is **finished game playback** of every recording in `data/`: game 48 opens first, and the `Game` selector switches to any other game (for example the live recordings of games 55 to 60 after `npm run record`, below). The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no event stream, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so playback has no Source health tab. The Dashboard is the main screen; each of its panels has a `Details` button that opens a full view (Game summary, Score evolution, Players, Plays, or Shooting) at `#/dashboard/<view>`, so the browser's Back button and a reload keep working.
 
+Every server option is listed by `npm run dev -- --help` and in [Command-line options](#command-line-options).
+
 For a build intended for a local game test:
 
 ```powershell
@@ -43,9 +45,68 @@ Multiple manually configured games are supported by the same scheduler:
 npm run dev -- --live --season E2026 --games 55,56,57,58,59,60 --interval 30
 ```
 
-Server arguments must follow `--`; `npm run dev --interval 10` would hand the flag to npm, so the server refuses to start in that case. `--interval 10` and `--interval=10` are equivalent; unknown arguments and missing values are errors rather than silent defaults. Startup prints the games, the interval actually in use, and the resulting schedule.
+Server arguments must follow `--`; `npm run dev --interval 10` would hand the flag to npm, so the server refuses to start in that case. `--interval 10` and `--interval=10` are equivalent; unknown arguments and missing values are errors rather than silent defaults. Startup prints the games, the interval actually in use, and the resulting schedule. `npm run dev -- --help` lists every option; the full table is in [Command-line options](#command-line-options).
 
-Live mode reads the season schedule once at startup and starts polling each game 10 minutes before its scheduled start (the page shows "Starts …" and a "Polling opens" time until then, and Source health shows the opening as Next check). A game that is not in the schedule, or any game when the schedule cannot be read, is polled immediately. While some game has not opened the schedule is re-read at most hourly, so a moved start is followed; once every game is open there are no further schedule requests. A 403 or 429 on the schedule stops all polling like any other restriction.
+Live mode reads the season schedule at startup and starts polling each game 10 minutes before its scheduled start (the page shows "Starts …" and a "Polling opens" time until then, and Source health shows the opening as Next check). With `--games`, a game that is not in the schedule, or any game when the schedule has never been read, is polled immediately; while some game has not opened, the schedule is re-read every `--schedule-refresh` minutes (default 60), so a moved start is followed, and once every game is open there are no further schedule requests. A failed read keeps the last schedule that was read and retries after 60 s, doubling up to the refresh interval or 1 h. A 403 or 429 on the schedule stops all polling like any other restriction.
+
+At most 12 games are collected at once (`--games` accepts at most 12). `--max-tracking <hours>` stops a game that never reports a final that long after its start; its tile reads "Stopped · no final" and its last data stays on the page. Without the flag, `--games` runs have no maximum.
+
+## Command-line options
+
+Every option also works as `--name=value`. Server options go after `--` (`npm run dev -- …`, `npm start -- …`).
+
+| Option | Value | Default | Rules | Applies to |
+|---|---|---|---|---|
+| *(none)* | | playback | Every finished game in `data/`, no upstream requests | — |
+| `--live` | | off | Poll `live.euroleague.net` | live |
+| `--auto` | | off | Discover games from the schedule; needs `--live`; not with `--games` | live |
+| `--production` | | off | Serve the built frontend from `dist/`; `npm start` sets it | all |
+| `--season` | code | `E2026` | `E` plus 4 digits | live |
+| `--games` | `a,b,…` | `48` | 1 to 4 digits each, at most 12 games | live without `--auto` |
+| `--interval` | seconds | `30` | at least 3; supplementary endpoints every 2× | live |
+| `--schedule-refresh` | minutes | `60` | whole minutes, 5 to 1440; a failed read retries from 60 s | live |
+| `--max-tracking` | hours | `6` with `--auto`, otherwise none | whole hours, 1 to 48 | live |
+| `--host` | IP | `127.0.0.1` | an IP literal such as `0.0.0.0` or `::`; no hostnames | all |
+| `--port` | number | `PORT`, then `3001` | 1 to 65535; `--port` wins over the `PORT` env var | all |
+| `PORT` (env var) | number | `3001` | 1 to 65535; an invalid value stops startup | all |
+| `--public-origin` | origin | none | `http(s)://host[:port]` with no path, query, or credentials | all |
+| `--no-log` | | log on | No file under `logs/`; the terminal output is unchanged | live |
+| `--no-record` | | record on | No per-game recording folders | live |
+| `--record-dir` | path | `recordings` | Parent folder for recordings | live |
+| `--resource-interval` | seconds | `60` | whole seconds, 1 to 3600 | live |
+| `--help`, `-h` | | | Print the options and exit without starting | all |
+
+## Unattended mode (`--auto`)
+
+```powershell
+npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record
+```
+
+With `--auto` the server finds its own games in the season schedule instead of `--games`:
+
+- **Listed:** every game whose scheduled start is from 12 hours ago to 24 hours ahead. The list follows the clock and each schedule read, and the page's game strip follows the list without a reload.
+- **Kept:** a game being collected stays listed even after it leaves that window (for example when its start is moved). Any other game that leaves the window is removed once its in-flight requests finish; a page watching it moves to the first listed game.
+- **Polled:** each game from 10 minutes before its start, at most 12 at once. A due game without a free slot shows "Not collected · limit 12" and gets the next free slot, earliest start first.
+- **Stopped:** a final game after its 10-minute correction window, and a game with no final 6 hours after its start (`--max-tracking` changes this), shown as "Stopped · no final". Finished and stopped games leave the list 12 hours after their start.
+- **Schedule:** read at startup, then every `--schedule-refresh` minutes for the whole run. A failed read keeps the last good schedule and retries after 60 s, doubling up to 1 h.
+- **Page states:** "Reading the season schedule…" until the first read finishes; "No games in the last 12 hours or the next 24 hours." when none are listed (the page checks again every 30 s); a warning "Schedule unavailable (…); retrying at …" after a failed read; and an error "Upstream access restricted: HTTP 429 from <source> at <time>. All polling has stopped until the service is restarted." after a 403/429.
+- **Log file:** `logs/<season>_auto_<UTC start time>.log` unless `--no-log`; recording folders appear only for games that are actually polled.
+
+## Running on a host
+
+```powershell
+npm run build
+npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record
+```
+
+- `--host 0.0.0.0` listens on every interface; the port comes from `--port`, then the `PORT` env var (which hosts such as Render set), then 3001.
+- Event streams accept requests with no `Origin` header (same-origin pages and non-browser clients), pages on `http://localhost:<port>` and `http://127.0.0.1:<port>`, and the `--public-origin`. Any other origin gets 403, and the log names only its normalized origin. No CORS headers are sent.
+- `GET /healthz` answers `{"ok":true}` while the process serves HTTP, without contacting EuroLeague, even after a 403/429, so a platform health check never restarts the service to get around a restriction.
+- `GET /api/status` reports the schedule read, which games are collected or waiting, any 403/429 halt, the listing window, and the maximum tracking time, from memory. The page receives the same status over its event stream.
+- A 403 or 429 stops all polling until the process is restarted; nothing resumes on its own.
+- To debug one game on a host, use `--games <code>` instead of `--auto`.
+
+Deployment to Render (configuration, build, health check wiring) is build-plan feature 28 and has not been done yet.
 
 ### Terminal log
 
@@ -79,7 +140,7 @@ Live runs measure their own cost. Every 60 seconds (`--resource-interval <second
 
 Stopping the server with Ctrl+C prints a whole-run summary: duration, total requests and bytes, average CPU, peak memory, worst event loop delay, and total log and recording size. Both lines go to the terminal and the log file. Playback prints neither.
 
-A game selector appears when multiple games are configured. Each page holds one event stream, for the selected game; changing games and reconnecting start from a full authoritative state. Over plain HTTP/1.1 a browser keeps about 6 connections per site, so more than about 5 live tabs in one browser stall; one tab follows every game through the game strip. The command supports up to 12 games. The server listens on `127.0.0.1` and is intended for local use. Port is configurable with `--port 3001`.
+A game selector appears when multiple games are configured. Each page holds one event stream, for the selected game; changing games and reconnecting start from a full authoritative state. Over plain HTTP/1.1 a browser keeps about 6 connections per site, so more than about 5 live tabs in one browser stall; one tab follows every game through the game strip. The command supports up to 12 games. By default the server listens on `127.0.0.1:3001`; see [Running on a host](#running-on-a-host) for `--host`, `--port`/`PORT`, and `--public-origin`.
 
 ## What is included
 
@@ -93,7 +154,7 @@ A game selector appears when multiple games are configured. Each page holds one 
 
 ## Runtime behavior
 
-1. A single backend scheduler serves all visitors. Core endpoints (Header, BoxScore, PlaybyPlay) are requested every `--interval` seconds (default 30, minimum 3); supplementary endpoints every 2 × interval. A 400 ms gap separates requests and requests never overlap, so the scheduler makes at most about one request per (response time + 0.4 s). Measured with 200 ms responses: one game at `--interval 5` gives core 5.3 s / supplementary 10.7 s; one game at 10 gives 10.4 s / 20.7 s; three games at 10 give 10.9 s / 21.1 s; three games at 5 saturate at about 13 s for every endpoint. Each game needs roughly 5 requests per interval, so budget about 3 s of interval per game.
+1. A single backend scheduler serves all visitors; visitors never add upstream requests. Core endpoints (Header, BoxScore, PlaybyPlay) are requested every `--interval` seconds (default 30, minimum 3); supplementary endpoints every 2 × interval. Each game's due endpoints are fetched together as one burst and pushed as one update, at most 2 requests at once per game and 4 in total, so one game whose requests hang until the 10 s timeout cannot hold up the others. Games never wait for each other's bursts. Startup prints the resulting cadence and the approximate request rate for the configured games (for `--auto`, for 12 games). Seven games at `--interval 10` ran cleanly on 2026-10-30.
 2. Empty, invalid JSON, malformed schema, HTTP errors, timeouts, and network errors keep the last valid endpoint data. Each failed endpoint backs off exponentially (interval × 2^failures, at most ×16 and five minutes); a valid response resets its failure count. Pregame empty bodies use the same backoff, so detection can lag initialization: at `--interval 10`, a pregame core endpoint is checked every 160 s and a supplementary one every 300 s after four empty responses. Source health shows each endpoint's next scheduled check.
 3. A 403 or 429 immediately stops the scheduler for all games. There is no automatic retry after access restrictions. Review the reason before restarting.
 4. Source freshness is separate from stream connectivity. The UI uses the last valid response, not the last meaningful change, to detect a delayed Header (90 seconds). Other feeds may legitimately be unchanged.
@@ -111,16 +172,20 @@ Intervals are experimental configuration, **not a statement of upstream permitte
 ```text
 server/adapters.ts   Raw live JSON → normalized models
 server/state.ts      Endpoint retention, health, phase derivation
-server/live.ts       Fetching, timeout, centralized scheduler, backoff, start-time gating
-server/schedule.ts   Season schedule read (game code to UTC start)
+server/live.ts       Fetching, timeout, centralized scheduler, backoff, start-time gating, --auto discovery
+server/schedule.ts   Season schedule read (game code to UTC start), retry delay
+server/fixtures.ts   Pure planners: collection lifecycle (limit, expiry) and --auto listing window
+server/options.ts    Command line and PORT parsing, validation, --help text
+server/recorder.ts   Per-game observations.csv and raw snapshots for live runs
+server/resources.ts  RESOURCES lines and the shutdown summary
 server/recordings.ts Loading data/ recordings and their tip-off and opening moments
 server/changes.ts    Diffs between game states (live updates and playback frames)
 server/timeline.ts   Recording → compact playback timeline (data changes, list patches for plays and shots)
 server/routes/games.ts  /api/games listing and /api/games/:season/:game/timeline
 server/routes/events.ts /api/games/:season/:game/events (Server-Sent Events for a live game)
-server/index.ts      Express app (Vite in dev, dist/ in production), CLI, logging
+server/index.ts      Express app (Vite in dev, dist/ in production), /healthz and /api/status, logging
 shared/model.ts      Typed state, listing, and timeline contracts
-src/                 React interface (src/playback.ts plays a downloaded timeline; src/feed.ts follows live games over EventSource)
+src/                 React interface (src/playback.ts plays a downloaded timeline; src/feed.ts follows live games over EventSource; src/lib/status.ts turns the service status into alerts and empty-state panels)
 data/E2026-<game>.json.gz  Recordings (gzip JSON): game 48 is the bundled fixture; others come from `npm run record`
 scripts/record.ts      Live recording folder → data/ playback recording
 scripts/inventory.ts Endpoint data inventory generator (docs/data-inventory.md)
@@ -159,6 +224,6 @@ Start the server as usual; every game in `data/` is listed, ordered by game numb
 
 ## Boundaries and next validation
 
-The recording tests one real game. Overtime behavior is covered by synthetic tests because the supplied archive has no overtime. Live polling logic is tested with mocked responses; REST and event stream delivery, refusals, and shutdown are tested against a running local server, and the React app is checked in headless Chrome against a live-mode server with mocked upstream responses. A real external API session during a live game has not been tested. The next meaningful test is your actual single-game run, followed by multiple simultaneous games.
+Overtime behavior is covered by synthetic tests because the bundled recording has no overtime. Live polling logic, the collection lifecycle, and `--auto` discovery are tested with mocked responses on a fake clock; REST and event stream delivery, refusals, `/healthz`, `/api/status`, and shutdown are tested against a running local server, and the React app is checked in headless Chrome against a live-mode server with mocked upstream responses. No test contacts EuroLeague.
 
-Check feed initialization, delays, overtime labels, late corrections, source errors, and reconnection during that run. Friday's multi-game use needs confirmed game codes and observation of the scheduler's actual cadence. Automatic game-code discovery, durable live-state storage, verified court coordinates, multiple-overtime real captures, production authentication/hosting, and main-project integration remain later work.
+Real runs so far: single games, and seven simultaneous games (84 to 90) at `--interval 10` on 2026-10-30 with `--games`. Not yet tested on real games: `--auto` through a whole game night, `--interval 5`, and any hosted run. Next: a local `--auto` game night, then the hosted staging release on Render (build-plan feature 28). Durable live-state storage, verified court coordinates, multiple-overtime real captures, and main-project integration remain later work.
