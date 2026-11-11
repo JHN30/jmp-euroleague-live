@@ -2,7 +2,8 @@
 // Every assertion is about rendered DOM and is made without reloading the page. Skips when no Chrome is installed.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
+import {existsSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {findChrome,launchBrowser,waitFor,type Browser} from './support/browser.ts';
 import {startServer,root,randomPort} from './support/server.ts';
@@ -44,6 +45,8 @@ test('dev React app updates every tab and Source health from live polling withou
   // Plays view: scoreboard (Header) and latest possessions (PlaybyPlay).
   await changes(browser,`document.querySelector('[data-testid=score]').textContent+'|'+[...document.querySelectorAll('[data-testid=panel-note]')].map(p=>p.textContent).join('|')`,2,20000,'Plays view');
   await tab(browser,'Source health');
+  assert.match(await browser.evaluate<string>(`document.querySelector('[role=tabpanel]').textContent`),/Clock as reported/);
+  assert.doesNotMatch(await browser.evaluate<string>(`document.querySelector('[data-testid=score]').closest('section').textContent`),/Clock as reported/);
   // Source health: checkedAt advances on every response; changedAt only when normalized data differs.
   const rows:Row[]=[];
   await waitFor<Record<string,Row>>(browser,sources,v=>{
@@ -125,7 +128,14 @@ test('a finished game downloads once and plays in the browser without an event s
   const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
   assert.match(await browser.evaluate<string>(text('[data-testid=footer]')),/E2026 \/ 66/);
   assert.equal(await browser.evaluate<string>(text('[data-testid=connection]')),'Playback · downloaded');
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Dashboard','Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Dashboard','Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play','Source health']);
+  assert.doesNotMatch(await browser.evaluate<string>(`document.querySelector('[data-testid=score]').closest('section').textContent`),/Recorded clock|Recorded at/);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=team-column-heading]').length`),2);
+  await tab(browser,'Source health');
+  assert.match(await browser.evaluate<string>(`document.querySelector('[role=tabpanel]').textContent`),/Recorded clock.*Recorded at/s);
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=sources-table]')`),false);
+  assert.equal(await browser.evaluate<string>(`document.querySelector('#tab-source-health').textContent`),'Source health');
+  await tab(browser,'Dashboard');
   // Dashboard: the score header, then six team panels and the score evolution panel.
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=dashboard] [data-testid=dashboard-header] [data-testid=score]')`),true);
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-panel]')].map(p=>p.dataset.panel).sort()`),
@@ -554,12 +564,13 @@ test('on a desktop a stopped scroll with the dashboard nearly in place settles i
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
-  await waitFor<number>(browser,`document.querySelector('[data-testid=dashboard]')?${top}:-1`,v=>v===12,30000,'the dashboard at rest');
+  await waitFor<number>(browser,`document.querySelector('[data-testid=dashboard]')?${top}:-1`,v=>Math.abs(v-12)<=1,30000,'the dashboard at rest');
+  // snapDelta accepts a 1px rest tolerance, including browser scroll rounding.
   // A wheel nudge of 8% either way settles back to rest.
   await wheel(72);
-  await waitFor<number>(browser,top,v=>v===12,5000,'the dashboard back after a nudge down');
+  await waitFor<number>(browser,top,v=>Math.abs(v-12)<=1,5000,'the dashboard back after a nudge down');
   await wheel(-72);
-  await waitFor<number>(browser,top,v=>v===12,5000,'the dashboard back after a nudge up');
+  await waitFor<number>(browser,top,v=>Math.abs(v-12)<=1,5000,'the dashboard back after a nudge up');
   // Scrolled well up to the games strip: it stays there.
   await wheel(-500);
   await waitFor<number>(browser,top,v=>v>300,5000,'scrolled up');
@@ -600,6 +611,37 @@ test('--auto with no game in the window shows the no-games panel and no strip',{
   const text=await waitFor<string>(browser,`document.querySelector('main section.panel')?.textContent??''`,v=>v.startsWith('No games'),30000,'the no-games panel');
   assert.equal(text,'No games in the last 12 hours or the next 24 hours.');
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=game-strip],[data-testid=service-alert]').length`),0);
+  assert.deepEqual(browser.state.exceptions,[]);
+ }finally{await browser.close();await server.stop();}
+});
+
+
+test('team column headings keep all detail actions and recording metadata follows seeks',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--production','--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
+  for(const side of ['home','away'])for(const name of ['key-players','key-plays','shooting']){
+   const from=side+'-'+name;
+   await browser.evaluate(`document.querySelector('[data-from=${from}]').click(),true`);
+   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=detail-page]')`,v=>v,5000,'detail');
+   await backToDashboard(browser);
+   assert.equal(await browser.evaluate<string>(`document.activeElement.dataset.from`),from);
+  }
+  for(const width of [1440,390]){
+   await browser.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   assert.ok(await browser.evaluate<boolean>(`document.documentElement.scrollWidth<=document.documentElement.clientWidth`),'no horizontal page overflow');
+   await browser.evaluate(`document.querySelector('[data-testid=dashboard]').scrollIntoView(),true`);
+   const shot=await browser.send('Page.captureScreenshot',{format:'png'});
+   writeFileSync(join(tmpdir(),`jmp-header-cleanup-${width}.png`),Buffer.from(shot.data,'base64'));
+  }
+  await tab(browser,'Source health');
+  const recorded=`document.querySelector('[data-testid=recorded-at]').textContent`;
+  const before=await browser.evaluate<string>(recorded);
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Final state').click(),true`);
+  await waitFor<string>(browser,recorded,v=>v!==before,5000,'recording timestamp after seek');
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });

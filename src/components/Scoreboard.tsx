@@ -160,11 +160,8 @@ export function Scoreboard({
   const onAir = live && game.mode === "live";
   const latestRun = live ? currentRun(plays) : null;
   const run = latestRun && latestRun.points >= RUN_POINTS ? latestRun : null;
-  const clockNote = (
-    <small className={`block text-[0.65rem] text-base-content/60 sm:text-xs ${fill ? "" : "mt-1"}`}>
-      {game.mode === "live" ? "Clock as reported" : "Recorded clock"}
-      {stale && <span className="text-warning"> · Feed delayed</span>}
-    </small>
+  const clockNote = stale && (
+    <small className="block text-xs text-warning">Feed delayed</small>
   );
   const statusChip = status && (
     <span
@@ -256,14 +253,10 @@ export function Scoreboard({
       >
         <span>{h?.venue || start?.opens || "Waiting for the live feed to initialize"}</span>
         {fill && clockNote}
-        {game.mode === "playback" ? (
-          <span>
-            Recorded at <b className="font-semibold text-base-content">{stamp(game.sourceTime)}</b>
-          </span>
-        ) : (
+        {game.mode === "live" && (
           <span>
             Last valid response <b className="font-semibold text-base-content">{stamp(latestValid)}</b>
-            {game.mode === "live" ? ` · ${clockAge(latestValid, reference)}` : ""}
+            {` \u00b7 ${clockAge(latestValid, reference)}`}
           </span>
         )}
       </div>

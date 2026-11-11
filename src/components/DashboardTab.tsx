@@ -30,7 +30,7 @@ function DashPanel({ name, className = "", children }: { name: string; className
 }
 
 /**
- * A team panel: its title and the team it belongs to, then its content. `behind` names the feed that has not caught up
+ * A team panel: its title and detail action, then its content. `behind` names the feed that has not caught up
  * with a fresher one yet; the panel then shows an "Updating" chip with that explanation.
  */
 function TeamPanel({
@@ -72,11 +72,6 @@ function TeamPanel({
             </span>
           )}
           <DetailsButton view={view} from={name} onOpen={onOpen} team={code || (home ? "Home" : "Away")} />
-          <span
-            className={`rounded-field border px-2 py-0.5 text-[0.65rem] font-extrabold tracking-wide ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
-          >
-            {code || (home ? "Home" : "Away")}
-          </span>
         </span>
       </div>
       {children}
@@ -114,6 +109,12 @@ function TeamColumn({
     : undefined;
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2 lg:h-full">
+      <h2
+        className={`shrink-0 px-3 text-sm font-extrabold tracking-wide ${side === "home" ? "text-primary" : "text-secondary"}`}
+        data-testid="team-column-heading"
+      >
+        {label || game.schedule?.tvCodes?.[i] || (side === "home" ? "Home" : "Away")}
+      </h2>
       <TeamPanel side={side} title="Key players" view="players" onOpen={onOpen} code={label} className="lg:flex-none">
         <KeyPlayers boxscore={game.data.boxscore} side={side} />
       </TeamPanel>

@@ -18,10 +18,12 @@ export function Tabs({
   current,
   onChange,
   names = tabNames,
+  showSourceCount = true,
 }: {
   current: TabName;
   onChange: (name: TabName) => void;
   names?: readonly TabName[];
+  showSourceCount?: boolean;
 }) {
   return (
     <nav className="tab-strip tab-level-1" role="tablist" aria-label="Game views" data-testid="tabs">
@@ -36,7 +38,7 @@ export function Tabs({
           onClick={() => onChange(t)}
         >
           {t}
-          {t === "Source health" && (
+          {t === "Source health" && showSourceCount && (
             <span className="ml-2 rounded bg-base-300 px-1.5 py-px text-[0.65rem] font-bold text-base-content/70">
               7
             </span>

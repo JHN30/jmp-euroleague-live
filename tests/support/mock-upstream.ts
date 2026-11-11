@@ -14,6 +14,10 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {loadRecording} from '../../server/recordings.ts';
 import {endpoints,paths,type Endpoint,type RecordingEvent} from '../../shared/model.ts';
+// IPC lets recording tests finish synchronous writes before shutdown, including on Windows.
+if(process.send)process.on('message',message=>{
+ if(message==='shutdown'){process.disconnect();process.emit('SIGTERM');}
+});
 const recording=loadRecording(fileURLToPath(new URL('../../data/E2026-66.json.gz',import.meta.url)));
 const start=Date.parse(process.env.MOCK_UPSTREAM_START??'2026-10-22T19:06:00Z');
 const pattern=process.env.MOCK_UPSTREAM_PATTERN?.split(',').map(s=>s.trim()).filter(Boolean);

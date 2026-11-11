@@ -24,18 +24,6 @@ import { alertClass, focusRing } from "./lib/styles.ts";
 import { serviceMessage } from "./lib/status.ts";
 
 const STALE_MS = 90_000;
-// A finished game's timeline carries game data only, so playback has no Source health.
-const playbackTabs: TabName[] = [
-  "Dashboard",
-  "Overview",
-  "Box score",
-  "Game flow",
-  "Rotations",
-  "Team comparison",
-  "Shooting",
-  "Play-by-play",
-];
-
 export function App() {
   const feed = useGameFeed();
   const { games, key, setKey, connected, received } = feed;
@@ -78,7 +66,7 @@ export function App() {
     setMoments(false);
   }, [key]);
 
-  const view: TabName = playback.active && tab === "Source health" ? "Dashboard" : tab;
+  const view = tab;
   // On desktop the dashboard's grid is one full screen; the page header, controls, and tabs sit above it.
   const dashboard = view === "Dashboard" && !detail && !!game;
   const replay = playback.active ? playback.replay : null;
@@ -132,7 +120,7 @@ export function App() {
             )}
             {replay && <ReplayLab replay={replay} header={game.data.header} control={playback.control} />}
             <div className="flex min-w-0 flex-col gap-4">
-              <Tabs current={view} onChange={chooseTab} names={playback.active ? playbackTabs : undefined} />
+              <Tabs current={view} onChange={chooseTab} showSourceCount={!playback.active} />
               <TabPanel current={view}>
                 {view === "Dashboard" && detail && (
                   <DetailPage

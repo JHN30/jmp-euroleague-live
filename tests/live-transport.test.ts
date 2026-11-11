@@ -102,7 +102,7 @@ test('live mode records observations.csv and changed raw snapshots in the resear
  const {tmpdir}=await import('node:os');const {join}=await import('node:path');
  const dir=mkdtempSync(join(tmpdir(),'jmp-record-'));
  // change, same, empty: a new raw body, an identical one, then an empty body (a CSV row, no snapshot).
- const server=await startServer(['--live','--no-log','--record-dir',dir,'--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,same,empty'}});
+ const server=await startServer(['--live','--no-log','--record-dir',dir,'--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,same,empty'},gracefulStop:true});
  try{
   for(let i=0;i<120&&[...server.output().matchAll(fetchLine)].filter(l=>l[1]==='header').length<4;i++)await delay(100);
  }finally{await server.stop();}

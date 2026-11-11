@@ -18,10 +18,22 @@ function Age({ time, now }: { time: string; now: number }) {
 }
 
 export function SourceHealthTab({ game, reference, now }: { game: GameState; reference: number; now: number }) {
+  if (game.mode === "playback") {
+    return (
+      <Panel>
+        <PanelTitle title="Recording metadata" note="Endpoint health history is unavailable in playback." />
+        <p className="text-sm text-base-content/70">Recorded clock</p>
+        <p className="mt-2 text-sm text-base-content/70">
+          Recorded at <b className="font-semibold text-base-content" data-testid="recorded-at">{stamp(game.sourceTime)}</b>
+        </p>
+      </Panel>
+    );
+  }
   const headings = ["Endpoint", "Status", "HTTP", "Last checked", "Last valid", "Data changed", "Next check", "Details"];
   return (
     <div className="grid gap-2">
       <Panel>
+        <p className="mb-2 text-xs text-base-content/65">Clock as reported</p>
         <PanelTitle
           title="Live source health"
           note="Checked: last request, any result · Valid: last usable response, changed or not · Changed: last time the normalized data differed"
