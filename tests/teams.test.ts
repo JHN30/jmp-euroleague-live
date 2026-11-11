@@ -6,7 +6,7 @@ import {normalize} from '../server/adapters.ts';
 import {fetchSchedule} from '../server/schedule.ts';
 import {gameStatus,keyMoments,teamKeyPlays} from '../src/lib/moments.ts';
 import {gameTiles} from '../src/lib/strip.ts';
-import {sideCodes,tvCode} from '../src/lib/teams.ts';
+import {sideCodes,teamName,tvCode} from '../src/lib/teams.ts';
 import type {GameListing,Header,Play} from '../shared/model.ts';
 const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
 const last=(ep:string)=>normalize(ep as never,recording.events.filter(e=>e.endpoint===ep&&e.data).at(-1)!.data);
@@ -53,4 +53,12 @@ test('the schedule keeps TV codes when it lists both, and the strip prefers them
  assert.equal(gameTiles([listing({schedule:{...sched,tvCodes:['FBT','PBB']}})])[0].title,'FBT – PBB','before Header, from the schedule');
  assert.equal(gameTiles([listing({schedule:sched})])[0].title,'ULK – PRS','no TV codes: the club codes');
  assert.equal(gameTiles([listing({phase:'final',header})])[0].title,'PAR – CZV','from Header');
+});
+test('a team name in capitals reads in title case with club initials kept; a mixed-case name is unchanged',()=>{
+ assert.equal(teamName('PARTIZAN MOZZART BET BELGRADE'),'Partizan Mozzart Bet Belgrade');
+ assert.equal(teamName('FC BAYERN MUNICH'),'FC Bayern Munich');
+ assert.equal(teamName('EA7 EMPORIO ARMANI MILAN'),'EA7 Emporio Armani Milan');
+ assert.equal(teamName('LDLC ASVEL VILLEURBANNE'),'LDLC ASVEL Villeurbanne');
+ assert.equal(teamName('FC Bayern Munich'),'FC Bayern Munich');
+ assert.equal(teamName('Home team'),'Home team');
 });

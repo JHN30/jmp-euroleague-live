@@ -577,6 +577,27 @@ test('on a desktop a stopped scroll with the dashboard nearly in place settles i
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });
+test('on the narrowest desktop the longest team names stay inside the dashboard scoreboard, clear of the period table',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record','--games','66']);
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1024,height:672,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard-header] [data-testid=period-scores]')`,v=>v,30000,'the dashboard scoreboard');
+  // Game 66 has two of the longest names in the league; each is whole (not clipped), inside the panel, and above the table.
+  const names=await browser.evaluate<{text:string;title:string;inside:boolean;clear:boolean;whole:boolean}[]>(`(()=>{const sb=document.querySelector('[data-testid=dashboard-header] section').getBoundingClientRect(),table=document.querySelector('[data-testid=period-scores]').parentElement.getBoundingClientRect();return [...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-name]')].map(n=>{const r=n.getBoundingClientRect();return {text:n.textContent,title:n.title,inside:r.left>=sb.left&&r.right<=sb.right,clear:r.bottom<=table.top,whole:n.scrollHeight<=n.clientHeight&&n.scrollWidth<=n.clientWidth}})})()`);
+  assert.deepEqual(names.map(n=>n.text),['Partizan Mozzart Bet Belgrade','Crvena Zvezda Meridianbet Belgrade']);
+  assert.deepEqual(names.map(n=>n.title),['PARTIZAN MOZZART BET BELGRADE','CRVENA ZVEZDA MERIDIANBET BELGRADE']);
+  for(const n of names)assert.ok(n.inside&&n.clear&&n.whole,JSON.stringify(n));
+  // The column headings are for screen readers only, the team line holds seven totals on one line, and timeouts are not headed TO.
+  assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=team-column-heading]')].every(h=>h.textContent.length>0&&h.getBoundingClientRect().height<=1)`));
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelector('[data-testid=team-line]').querySelectorAll('dt')].map(d=>d.textContent)`),['FG','3P','REB','AST','STL','BLK','TO']);
+  assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=team-line]')].every(l=>l.scrollWidth<=l.parentElement.clientWidth)`),'the team line fits its panel');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=period-scores] thead th')].slice(-2).map(t=>t.textContent)`),['FLS','TOUT']);
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
 test('an unreadable schedule shows the schedule warning above the game',{skip,timeout:90000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'fail',MOCK_UPSTREAM_PATTERN:'change,same'}});
  const browser=await launchBrowser(chrome!);

@@ -59,12 +59,12 @@ export function KeyPlayers({ boxscore, side }: { boxscore: TeamBox[] | undefined
         ))}
       </div>
       <dl
-        className="mt-1 flex justify-center gap-x-3 whitespace-nowrap text-[0.65rem]"
+        className="mt-1 flex justify-center gap-x-1.5 whitespace-nowrap text-[0.6rem] xl:gap-x-3 xl:text-[0.65rem]"
         aria-label="Team totals"
         data-testid="team-line"
       >
         {teamLine(boxscore?.[i]?.totals).map(({ label, value }) => (
-          <div key={label} className="flex gap-1">
+          <div key={label} className="flex gap-0.5 xl:gap-1">
             <dt className="font-bold text-base-content/60">{label}</dt>
             <dd className="font-bold tabular-nums">{value}</dd>
           </div>

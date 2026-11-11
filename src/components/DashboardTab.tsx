@@ -87,10 +87,8 @@ function TeamColumn({
   const i = side === "home" ? 0 : 1;
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2 lg:h-full">
-      <h2
-        className={`shrink-0 px-3 text-sm font-extrabold tracking-wide ${side === "home" ? "text-primary" : "text-secondary"}`}
-        data-testid="team-column-heading"
-      >
+      {/* The scoreboard between the columns shows which team is which; the heading labels the column for screen readers. */}
+      <h2 className="sr-only" data-testid="team-column-heading">
         {label || game.schedule?.tvCodes?.[i] || (side === "home" ? "Home" : "Away")}
       </h2>
       <TeamPanel side={side} title="Key players" view="players" onOpen={onOpen} code={label} className="lg:flex-none">

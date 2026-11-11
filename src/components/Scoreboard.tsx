@@ -5,7 +5,7 @@ import { displayPeriod, gameStatus } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
 import { currentPeriod, currentRun, currentScore, reconcileBox, RUN_POINTS } from "../lib/scoring.ts";
-import { sideCodes } from "../lib/teams.ts";
+import { sideCodes, teamName } from "../lib/teams.ts";
 import { statusTone } from "../lib/styles.ts";
 import { Dot } from "./ui.tsx";
 
@@ -50,7 +50,7 @@ function PeriodScores({
             FLS
           </th>
           <th scope="col" className={cell} title="Timeouts taken">
-            TO
+            TOUT
           </th>
         </tr>
       </thead>
@@ -81,22 +81,30 @@ function PeriodScores({
   );
 }
 
-/** `compact` keeps the dashboard header within its grid slot on desktop. */
+/**
+ * `compact` keeps the dashboard header within its grid slot on desktop: there the name is title case (narrower than the
+ * feed's capitals), small, and at most three lines, so the longest club names stay inside their slot.
+ */
 function Team({ side, code, name, compact }: { side: "home" | "away"; code?: string; name?: string; compact: boolean }) {
   const home = side === "home";
+  const shown = name || (home ? "Home team" : "Away team");
   return (
     <div
-      className={`flex min-w-0 flex-col items-center gap-2 text-center sm:gap-4 ${home ? "sm:flex-row sm:text-left" : "sm:flex-row-reverse sm:text-right"} ${compact ? `lg:flex-col lg:gap-2 lg:text-center ${home ? "2xl:flex-row 2xl:gap-4 2xl:text-left" : "2xl:flex-row-reverse 2xl:gap-4 2xl:text-right"}` : ""}`}
+      className={`flex min-w-0 flex-col items-center gap-2 text-center sm:gap-4 ${home ? "sm:flex-row sm:text-left" : "sm:flex-row-reverse sm:text-right"} ${compact ? `lg:flex-col lg:gap-1 lg:text-center ${home ? "2xl:flex-row 2xl:gap-4 2xl:text-left" : "2xl:flex-row-reverse 2xl:gap-4 2xl:text-right"}` : ""}`}
     >
       <div
-        className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-black tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-14 lg:text-base" : ""} ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
+        className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-black tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-10 lg:text-sm 2xl:size-14 2xl:text-base" : ""} ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
       >
         {code || (home ? "A" : "B")}
       </div>
       <div className="min-w-0">
         <span className="micro-label">{home ? "Home" : "Away"}</span>
-        <h2 className={`mt-1 text-sm font-bold leading-tight sm:text-lg ${compact ? "lg:text-base lg:text-balance" : ""}`}>
-          {name || (home ? "Home team" : "Away team")}
+        <h2
+          className={`mt-1 text-sm font-bold leading-tight sm:text-lg ${compact ? "uppercase lg:line-clamp-3 lg:text-xs lg:normal-case xl:text-sm lg:text-balance lg:wrap-anywhere" : ""}`}
+          title={compact ? shown : undefined}
+          data-testid={compact ? "team-name" : undefined}
+        >
+          {compact ? teamName(shown) : shown}
         </h2>
       </div>
     </div>
@@ -165,7 +173,7 @@ export function Scoreboard({
   );
   const statusChip = status && (
     <span
-      className={`inline-block rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wider ${statusTone[status.tone]} ${fill ? "" : "mt-2"}`}
+      className={`inline-block rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wider ${statusTone[status.tone]} ${fill ? "lg:whitespace-nowrap lg:px-2 lg:text-[0.65rem] 2xl:px-2.5 2xl:text-[0.7rem]" : "mt-2"}`}
       title="Derived from the latest play-by-play event. A stoppage shows until the next event arrives, because the feed records no end."
       data-testid="game-status"
     >
@@ -190,7 +198,7 @@ export function Scoreboard({
         </span>
       </div>
       <div
-        className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-6 sm:gap-6 sm:px-6 sm:py-8 ${fill ? "min-h-0 flex-1 lg:gap-4 lg:py-2" : ""}`}
+        className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-6 sm:gap-6 sm:px-6 sm:py-8 ${fill ? "min-h-0 flex-1 lg:grid-cols-[minmax(5.5rem,1fr)_minmax(0,auto)_minmax(5.5rem,1fr)] lg:gap-4 lg:py-1 2xl:py-2" : ""}`}
       >
         <Team side="home" code={codes?.[0]} name={names?.[0]} compact={fill} />
         <div className="text-center" data-testid="score">
@@ -203,7 +211,7 @@ export function Scoreboard({
           </strong>
           {/* On the dashboard the clock and status share one row, so the header fits short screens. */}
           <div
-            className={`text-xs font-bold text-primary sm:text-sm ${fill ? "mt-7 flex flex-wrap items-center justify-center gap-x-2 gap-y-1" : "mt-3"}`}
+            className={`text-xs font-bold text-primary sm:text-sm ${fill ? "mt-7 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 lg:mt-6 2xl:mt-7" : "mt-3"}`}
           >
             {/* At the final whistle the status chip alone says Final. */}
             {game.phase !== "final" && (

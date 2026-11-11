@@ -1,3 +1,4 @@
+import { titleCase } from "./events.ts";
 import type { Header } from "../../shared/model.ts";
 
 type Codes = Pick<Header, "homeCode" | "awayCode" | "tvCodes"> | undefined;
@@ -19,3 +20,17 @@ export const sideCodes = (header: Codes): [string, string] => [
   header?.tvCodes?.[0] || header?.homeCode || "Home",
   header?.tvCodes?.[1] || header?.awayCode || "Away",
 ];
+
+const CLUB_INITIALS = new Set(["FC", "AS", "BC", "KK", "EA7", "LDLC", "ASVEL"]);
+
+/**
+ * A team name in title case for tight spaces: Header's capitals (`"FC BAYERN MUNICH"`) become `"FC Bayern Munich"`,
+ * keeping club initials. A name that already has lower case (the season schedule's) is returned as it is.
+ */
+export function teamName(name: string) {
+  if (/\p{Ll}/u.test(name)) return name;
+  return name
+    .split(" ")
+    .map((word) => (CLUB_INITIALS.has(word) ? word : titleCase(word)))
+    .join(" ");
+}

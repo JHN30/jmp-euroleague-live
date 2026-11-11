@@ -40,8 +40,8 @@ test('the box score adapter keeps offensive and defensive rebounds, blocks again
  assert.ok(box.some(t=>t.totals.foulsCommitted>0&&t.totals.foulsDrawn>0&&t.totals.offRebounds>0));
 });
 test('the dashboard team line reads whole-number shooting, rebounds, and turnovers from the totals row',()=>{
- assert.deepEqual(teamLine(p({two:'20/40',three:'10/30',rebounds:31,turnovers:12})),
-  [{label:'FG',value:'43%'},{label:'3P',value:'33%'},{label:'REB',value:'31'},{label:'TO',value:'12'}]);
- assert.deepEqual(teamLine(p()).map(x=>x.value),['—','—','0','0'],'no attempts yet');
- assert.deepEqual(teamLine(undefined).map(x=>x.value),['—','—','—','—'],'no box score yet');
+ assert.deepEqual(teamLine(p({two:'20/40',three:'10/30',rebounds:31,assists:18,steals:7,blocks:3,turnovers:12})),
+  [{label:'FG',value:'43%'},{label:'3P',value:'33%'},{label:'REB',value:'31'},{label:'AST',value:'18'},{label:'STL',value:'7'},{label:'BLK',value:'3'},{label:'TO',value:'12'}]);
+ assert.deepEqual(teamLine(p()).map(x=>x.value),['—','—','0','0','0','0','0'],'no attempts yet');
+ assert.deepEqual(teamLine(undefined).map(x=>x.value),['—','—','—','—','—','—','—'],'no box score yet');
 });

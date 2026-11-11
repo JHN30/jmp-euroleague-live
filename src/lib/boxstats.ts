@@ -32,7 +32,7 @@ export function totals(p: Player) {
   };
 }
 
-/** A team at a glance for the dashboard, from its totals row: whole-number shooting percentages, rebounds, turnovers. */
+/** A team at a glance for the dashboard, from its totals row: whole-number shooting percentages, then counting totals. */
 export function teamLine(team: Player | undefined): { label: string; value: string }[] {
   const pct = ({ made, attempted }: { made: number; attempted: number }) =>
     attempted > 0 ? `${Math.round((100 * made) / attempted)}%` : "—";
@@ -40,8 +40,15 @@ export function teamLine(team: Player | undefined): { label: string; value: stri
   return [
     { label: "FG", value: own ? pct({ made: own.fgm, attempted: own.fga }) : "—" },
     { label: "3P", value: team ? pct(shots(team.three)) : "—" },
-    { label: "REB", value: team ? String(team.rebounds) : "—" },
-    { label: "TO", value: team ? String(team.turnovers) : "—" },
+    ...(
+      [
+        ["REB", "rebounds"],
+        ["AST", "assists"],
+        ["STL", "steals"],
+        ["BLK", "blocks"],
+        ["TO", "turnovers"],
+      ] as const
+    ).map(([label, key]) => ({ label, value: team ? String(team[key]) : "—" })),
   ];
 }
 
