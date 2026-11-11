@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { request } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -128,4 +129,33 @@ test("dev HTTP contract: Vite serves the page and the API still answers", { time
   } finally {
     await server.stop();
   }
+});
+
+test("loadRecordings with a file list reads only those files", () => {
+  const dir = mkdtempSync(join(tmpdir(), "jmp-data-"));
+  try {
+    copyFileSync(join(root, "data", "E2026-48.json.gz"), join(dir, "E2026-48.json.gz"));
+    // Not gzip: reading it would add a "skipped" warning.
+    writeFileSync(join(dir, "E2026-1.json.gz"), "not a recording");
+    const only = loadRecordings(dir, ["E2026-48.json.gz"]);
+    assert.deepEqual(only.recordings.map((r) => r.game), ["48"]);
+    assert.deepEqual(only.warnings, [], "the unlisted broken file was never opened");
+    assert.equal(loadRecordings(dir).warnings.length, 1, "without a list every file is read");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("playback --games lists only those recordings, and an unknown game stops startup naming the available ones", { timeout: 30000 }, async () => {
+  const server = await startServer(["--no-log", "--no-record", "--production", "--games", "48"]);
+  try {
+    const games = (await fetch(`${server.base}/api/games`).then((r) => r.json())) as { key: string }[];
+    assert.deepEqual(games.map((g) => g.key), ["E2026:48"]);
+  } finally {
+    await server.stop();
+  }
+  await assert.rejects(
+    startServer(["--no-log", "--no-record", "--production", "--games", "999"]),
+    /No playback recording for E2026:999 in data\/\. Available: E2026:48\b.*Use --games all/s,
+  );
 });

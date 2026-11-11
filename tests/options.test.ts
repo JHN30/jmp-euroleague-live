@@ -14,7 +14,7 @@ test("no flags keep the local defaults", () => {
   assert.equal(o.port, 3001);
   assert.equal(o.publicOrigin, null);
   assert.equal(o.live, false);
-  assert.deepEqual(o.games, ["48"]);
+  assert.deepEqual(o.games, ["66"], "playback loads only the default game");
   assert.equal(o.intervalSeconds, 30);
   assert.equal(o.log, true);
   assert.equal(o.record, true);
@@ -113,6 +113,16 @@ test("--auto discovers games instead of --games, needs --live, and defaults the 
   assert.throws(() => parse(["--auto"]), /--auto needs --live/);
   assert.throws(() => parse(["--live", "--auto", "--games", "48"]), /Use --auto or --games, not both/);
   assert.throws(() => parse([], { npm_config_auto: "true" }), /npm consumed --auto/);
+});
+
+test("playback --games picks recordings: default 66, a list as given, all for every one; live keeps 48 and refuses all", () => {
+  assert.deepEqual(parse([]).games, ["66"]);
+  assert.deepEqual(parse(["--games", "85"]).games, ["85"]);
+  assert.deepEqual(parse(["--games", "84,85,86"]).games, ["84", "85", "86"]);
+  assert.deepEqual(parse(["--games", "all"]).games, []);
+  assert.deepEqual(parse(["--live"]).games, ["48"]);
+  assert.throws(() => parse(["--live", "--games", "all"]), /up to 12 games/);
+  assert.throws(() => parse(["--games", "x"]), /up to 12 games/);
 });
 
 test("--help and -h ask for help, even next to an invalid argument, and keep every default", () => {

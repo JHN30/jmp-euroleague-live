@@ -42,6 +42,9 @@ const flags = new Set(["--help", "--live", "--auto", "--production", "--no-log",
 /** Every flag the parser accepts (besides `-h`), so tests can hold `usage` to it. */
 export const knownFlags: readonly string[] = [...flags, ...valued];
 
+/** The playback game when `--games` is not given (`--games all` lists every recording in data/). */
+export const PLAYBACK_DEFAULT_GAME = "66";
+
 /** The most games one server collects at once. */
 export const MAX_GAMES = 12;
 
@@ -53,7 +56,7 @@ Usage: npm run dev -- [options]     (Vite dev server)
 Server options go after --; npm keeps the ones before it and the server then refuses to start.
 
 Mode
-  (no flag)                  Playback of every finished game in data/, no upstream requests
+  (no flag)                  Playback of recorded games from data/ (see --games), no upstream requests
   --live                     Poll live.euroleague.net for the games below
   --auto                     With --live: discover games from the season schedule (started within the
                              last 12 h or starting within the next 24 h) instead of --games
@@ -61,7 +64,8 @@ Mode
 
 Games
   --season <code>            Season, E followed by 4 digits (default E2026)
-  --games <a,b,...>          Live game codes, 1 to 4 digits, at most ${MAX_GAMES} (default 48); not with --auto
+  --games <a,b,...>          Game codes, 1 to 4 digits, at most ${MAX_GAMES}. Live: games to poll (default 48; not
+                             with --auto). Playback: recordings to load (default ${PLAYBACK_DEFAULT_GAME}; all: every one in data/)
   --interval <seconds>       Core endpoint poll interval, at least 3 (default 30); others every 2x
 
 Schedule and collection
@@ -144,11 +148,14 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   const auto = parsed.has("--auto");
   if (auto && !parsed.has("--live")) throw Error("--auto needs --live");
   if (auto && parsed.has("--games")) throw Error("Use --auto or --games, not both");
+  const live = parsed.has("--live");
+  // Live defaults to game 48; playback to PLAYBACK_DEFAULT_GAME, or every recording with `--games all` (an empty list).
+  const allRecordings = !live && parsed.get("--games") === "all";
   const season = arg("--season", "E2026"),
-    games = arg("--games", "48").split(",");
+    games = allRecordings ? [] : arg("--games", live ? "48" : PLAYBACK_DEFAULT_GAME).split(",");
   const intervalSeconds = Number(arg("--interval", "30")),
     resourceSeconds = Number(arg("--resource-interval", "60"));
-  if (!/^E\d{4}$/.test(season) || !games.length || games.length > MAX_GAMES || games.some((g) => !/^\d{1,4}$/.test(g)))
+  if (!/^E\d{4}$/.test(season) || (!games.length && !allRecordings) || games.length > MAX_GAMES || games.some((g) => !/^\d{1,4}$/.test(g)))
     throw Error("Use --season E2026 --games 49,50 (up to 12 games)");
   if (!Number.isFinite(intervalSeconds) || intervalSeconds < 3)
     throw Error("--interval must be a number of seconds, at least 3");
@@ -168,7 +175,7 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     throw Error("--max-tracking must be a whole number of hours from 1 to 48");
   const origin = parsed.get("--public-origin");
   return {
-    live: parsed.has("--live"),
+    live,
     auto,
     production: parsed.has("--production"),
     season,

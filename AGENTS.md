@@ -322,7 +322,9 @@ checks do not make the Blueprint unusable.
 
 ## Commands
 
-- Dev server (finished game playback of every recording in `data/`, no event stream; game 48 first): `npm run dev` (http://localhost:3001)
+- Dev server (finished game playback from `data/`, no event stream): `npm run dev` (http://localhost:3001) plays game
+  66 only; `npm run dev -- --games 85` (or `84,85,86`) picks recordings, `--games all` lists every one (game 48 first);
+  only the chosen files are read, and an unknown code stops startup listing the available games
 - Dev server, live games: `npm run dev -- --live --season E2026 --games 54 --interval 10`
   (server arguments go after `--`; writes `logs/` and `recordings/` unless `--no-log` /
   `--no-record`)

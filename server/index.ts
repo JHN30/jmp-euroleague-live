@@ -3,7 +3,7 @@ import { mkdirSync, openSync, writeSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
-import { loadRecordings } from "./recordings.ts";
+import { loadRecordings, recordingFiles } from "./recordings.ts";
 import { GameStore } from "./state.ts";
 import { finishedGame } from "./timeline.ts";
 import { gamesRouter } from "./routes/games.ts";
@@ -42,8 +42,21 @@ const log = (line: string) => {
     monitor?.addLogBytes(Buffer.byteLength(text));
   }
 };
-// Playback serves every game in data/.
-const available = live ? null : loadRecordings(resolve(root, "data"));
+// Playback serves the --games recordings from data/ (every one with --games all); the others are never read.
+const dataDir = resolve(root, "data");
+const wanted = !live && games.length ? games.map((g) => `${season}-${g}.json.gz`) : undefined;
+if (wanted) {
+  const files = recordingFiles(dataDir);
+  const missing = wanted.filter((f) => !files.includes(f));
+  if (missing.length) {
+    const key = (f: string) => f.replace(".json.gz", "").replace("-", ":");
+    const names = files.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(key);
+    throw Error(
+      `No playback recording for ${missing.map(key).join(", ")} in data/. Available: ${names.join(", ")}. Use --games all to list every recording.`,
+    );
+  }
+}
+const available = live ? null : loadRecordings(dataDir, wanted);
 if (available) {
   for (const warning of available.warnings) console.warn(`data/${warning}`);
   if (!available.recordings.length) throw Error("No recordings found in data/. Add E2026-48.json.gz or run npm run record.");

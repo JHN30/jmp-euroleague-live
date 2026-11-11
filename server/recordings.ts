@@ -17,10 +17,15 @@ export function gameMoments(r:Recording){
  for(const e of r.events){store.apply(e);if(store.state.data.playbyplay?.plays.length){tipOff=e.at;break;}}
  return {tipOff,open:Math.max(start,Math.min(end,tipOff+OPEN_AFTER_TIP_OFF_MS))};
 }
-/** Every `<season>-<game>.json.gz` in a folder, ordered by season then numeric game; a file that cannot be loaded is reported, not fatal. */
-export function loadRecordings(dir:string){
+/** The `<season>-<game>.json.gz` file names in a folder, without reading them. */
+export const recordingFiles=(dir:string)=>readdirSync(dir).filter(f=>/^E\d{4}-\d{1,4}\.json\.gz$/.test(f));
+/**
+ * Every `<season>-<game>.json.gz` in a folder, or only the file names in `only` (others are never opened), ordered by
+ * season then numeric game; a file that cannot be loaded is reported, not fatal.
+ */
+export function loadRecordings(dir:string,only?:string[]){
  const loaded:Recording[]=[],warnings:string[]=[];
- const names=readdirSync(dir).filter(f=>/^E\d{4}-\d{1,4}\.json\.gz$/.test(f));
+ const names=recordingFiles(dir).filter(f=>!only||only.includes(f));
  for(const name of names){
   try{
    const r=loadRecording(join(dir,name));

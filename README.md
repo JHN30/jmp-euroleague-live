@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:3001**. The default is **finished game playback** of every recording in `data/`: game 48 opens first, and the `Game` selector switches to any other game (for example the live recordings of games 55 to 60 after `npm run record`, below). The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no event stream, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so playback has no Source health tab. The Dashboard is the main screen; each of its panels has a `Details` button that opens a full view (Game summary, Score evolution, Players, Plays, or Shooting) at `#/dashboard/<view>`, so the browser's Back button and a reload keep working.
+Open **http://localhost:3001**. The default is **finished game playback** of one recording from `data/`, game 66; only that file is read at startup. `npm run dev -- --games 85` plays game 85 instead, `--games 84,85,86` offers those three in the `Game` selector, and `--games all` lists every recording in `data/` (game 48 first). Add more games with `npm run record`, below. A game code with no recording stops startup with the list of available ones. The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no event stream, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so playback has no Source health tab. The Dashboard is the main screen; each of its panels has a `Details` button that opens a full view (Game summary, Score evolution, Players, Plays, or Shooting) at `#/dashboard/<view>`, so the browser's Back button and a reload keep working.
 
 Every server option is listed by `npm run dev -- --help` and in [Command-line options](#command-line-options).
 
@@ -57,12 +57,12 @@ Every option also works as `--name=value`. Server options go after `--` (`npm ru
 
 | Option | Value | Default | Rules | Applies to |
 |---|---|---|---|---|
-| *(none)* | | playback | Every finished game in `data/`, no upstream requests | — |
+| *(none)* | | playback | Recorded games from `data/` (see `--games`), no upstream requests | — |
 | `--live` | | off | Poll `live.euroleague.net` | live |
 | `--auto` | | off | Discover games from the schedule; needs `--live`; not with `--games` | live |
 | `--production` | | off | Serve the built frontend from `dist/`; `npm start` sets it | all |
-| `--season` | code | `E2026` | `E` plus 4 digits | live |
-| `--games` | `a,b,…` | `48` | 1 to 4 digits each, at most 12 games | live without `--auto` |
+| `--season` | code | `E2026` | `E` plus 4 digits | all |
+| `--games` | `a,b,…` | live: `48`; playback: `66` | 1 to 4 digits each, at most 12 games; playback also takes `all` (every recording) | live without `--auto`, playback |
 | `--interval` | seconds | `30` | at least 3; supplementary endpoints every 2× | live |
 | `--schedule-refresh` | minutes | `60` | whole minutes, 5 to 1440; a failed read retries from 60 s | live |
 | `--max-tracking` | hours | `6` with `--auto`, otherwise none | whole hours, 1 to 48 | live |
@@ -220,7 +220,7 @@ npm run record -- recordings/monitor-E2026-55-live-only recordings/monitor-E2026
 
 Each folder is written to `data/<season>-<game>.json.gz` (one event per `observations.csv` row, with the next saved snapshot attached to every changed or first-observation row). It is offline and reads only the folders you give it. A folder that does not pair up (name, missing files, snapshot counts, invalid JSON) is reported by name and skipped; the others still convert, and the command exits with status 1. Game 48's bundled file is never overwritten. `data/` and `recordings/` are git-ignored, so converted games stay on your machine.
 
-Start the server as usual; every game in `data/` is listed, ordered by game number. Each game's timeline is built the first time it is requested (about two seconds), then cached. A game opens paused 20 minutes after its first play-by-play play; `Tip-off` jumps to that first play.
+Start the server with `--games <code>` for that game, or `--games all` to list every game in `data/`, ordered by game number. Each game's timeline is built the first time it is requested (about two seconds), then cached. A game opens paused 20 minutes after its first play-by-play play; `Tip-off` jumps to that first play.
 
 ## Boundaries and next validation
 
