@@ -98,6 +98,32 @@ test('a game that has not opened shows its start and opening time, and Source he
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
+test('in pregame the dashboard start time sits under the period line, clear of the period table',{skip,timeout:90000},async()=>{
+ // Game 66 a few minutes before tip-off: Header and an all-zero box score, the start a couple of minutes ahead.
+ const server=await startServer(['--live','--no-log','--no-record','--games','66','--interval','3'],{env:{MOCK_SCHEDULE:'{"66":150}',MOCK_UPSTREAM_START:'2026-10-22T18:43:00Z',MOCK_UPSTREAM_PATTERN:'same'}});
+ const browser=await launchBrowser(chrome!);
+ const box=(id:string)=>`document.querySelector('[data-testid=dashboard-header] [data-testid=${id}]')?.getBoundingClientRect()`;
+ const gap=`(()=>{const s=${box('starts-at')},t=${box('period-scores')};return s&&t?Math.round(t.top-s.bottom):null;})()`;
+ try{
+  // 1536x700 is a 1920x1080 screen at 125% scaling, under the browser bars; at 1024 the start line used to wrap.
+  for(const [width,height] of [[1536,700],[1024,700],[1366,768],[1600,900]]){
+   await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+   if(width===1536){
+    await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+    await waitFor<number|null>(browser,gap,v=>v!==null,30000,'the start time and period table in pregame');
+    assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=dashboard-header]').textContent`),/Pregame/);
+    assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=starts-at]').textContent`),/^Starts \w{3},? \d{1,2} \w{3},? \d\d:\d\d/);
+    // Before tip-off the start time takes the run line's row.
+    assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=run-line]')`),true);
+   }
+   await new Promise(r=>setTimeout(r,300));
+   const clear=await browser.evaluate<number>(gap);
+   assert.ok(clear>=0,`${width}x${height}: the start time overlaps the period table by ${-clear}px`);
+  }
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
 test('a page on a game that has not opened holds no stream, yet the strip keeps following a game that is live',{skip,timeout:120000},async()=>{
  // Game 48 opens in 25 minutes; game 49 is not in the mocked schedule, so it is polled at once.
  const server=await startServer(['--live','--no-log','--no-record','--games','48,49','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":1500}',MOCK_UPSTREAM_PATTERN:'change'}});

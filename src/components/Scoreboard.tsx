@@ -224,16 +224,27 @@ export function Scoreboard({
             {fill && statusChip}
           </div>
           {/* Below the clock line, since the gap under the score is where the +2 badge rises. Its line is kept without a
-              run, so nothing moves when one starts or ends. */}
-          {fill && (
-            <p
-              className={`mt-1 h-4 text-[0.7rem] font-extrabold uppercase leading-4 tracking-wider ${run?.side ? "text-secondary" : "text-primary"}`}
-              data-testid="run-line"
-            >
-              {run && `${codes?.[run.side] ?? (run.side ? "Away" : "Home")} ${run.points}–0 run`}
-            </p>
-          )}
-          {start && (
+              run, so nothing moves when one starts or ends. Before tip-off, when no run can show, the start time takes
+              this line: the dashboard's score area has a fixed height, and in pregame the period table sits right below. */}
+          {fill &&
+            (start ? (
+              <p
+                className="mt-1 h-4 truncate text-xs font-semibold leading-4 text-base-content/80"
+                title={start.starts}
+                data-testid="starts-at"
+              >
+                {start.starts}
+                {!h && planned?.venue ? ` · ${planned.venue}` : ""}
+              </p>
+            ) : (
+              <p
+                className={`mt-1 h-4 text-[0.7rem] font-extrabold uppercase leading-4 tracking-wider ${run?.side ? "text-secondary" : "text-primary"}`}
+                data-testid="run-line"
+              >
+                {run && `${codes?.[run.side] ?? (run.side ? "Away" : "Home")} ${run.points}–0 run`}
+              </p>
+            ))}
+          {start && !fill && (
             <div className="mt-2 text-xs font-semibold text-base-content/80 sm:text-sm" data-testid="starts-at">
               {start.starts}
               {!h && planned?.venue ? ` · ${planned.venue}` : ""}
