@@ -32,6 +32,26 @@ export function totals(p: Player) {
   };
 }
 
+/** A player the feed lists as not having played: the minutes column reads "DNP". */
+export const didNotPlay = (p: Player) => p.minutes === "DNP";
+
+/** A team's players for the box score: the feed's order, with those who did not play moved to the end. */
+export const boxOrder = (players: Player[]) => [...players.filter((p) => !didNotPlay(p)), ...players.filter(didNotPlay)];
+
+/** The counting columns whose team leader the box score marks. */
+export const leaderStats = ["points", "rebounds", "assists", "steals", "blocks", "pir"] as const;
+export type LeaderStat = (typeof leaderStats)[number];
+
+/** Each counting column's highest value among a team's players, when it is above zero; tied players all hold it. */
+export function columnLeaders(players: Player[]): Partial<Record<LeaderStat, number>> {
+  const leaders: Partial<Record<LeaderStat, number>> = {};
+  for (const stat of leaderStats) {
+    const best = Math.max(0, ...players.map((p) => p[stat]));
+    if (best > 0) leaders[stat] = best;
+  }
+  return leaders;
+}
+
 /** A team at a glance for the dashboard, from its totals row: whole-number shooting percentages, then counting totals. */
 export function teamLine(team: Player | undefined): { label: string; value: string }[] {
   const pct = ({ made, attempted }: { made: number; attempted: number }) =>

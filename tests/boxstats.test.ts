@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../server/recordings.ts';
 import {normalize} from '../server/adapters.ts';
-import {advancedStats,minutesPlayed,teamLine} from '../src/lib/boxstats.ts';
+import {advancedStats,boxOrder,columnLeaders,minutesPlayed,teamLine} from '../src/lib/boxstats.ts';
 import type {Player,TeamBox} from '../shared/model.ts';
 const p=(o:Partial<Player>={}):Player=>({id:'1',name:'A',number:'1',minutes:'25:00',starter:false,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
 
@@ -44,4 +44,14 @@ test('the dashboard team line reads whole-number shooting, rebounds, and turnove
   [{label:'FG',value:'43%'},{label:'3P',value:'33%'},{label:'REB',value:'31'},{label:'AST',value:'18'},{label:'STL',value:'7'},{label:'BLK',value:'3'},{label:'TO',value:'12'}]);
  assert.deepEqual(teamLine(p()).map(x=>x.value),['—','—','0','0','0','0','0'],'no attempts yet');
  assert.deepEqual(teamLine(undefined).map(x=>x.value),['—','—','—','—','—','—','—'],'no box score yet');
+});
+test('column leaders: the highest value above zero, ties shared, none when everyone is at zero',()=>{
+ const players=[p({id:'1',points:26,rebounds:4,pir:28}),p({id:'2',points:16,rebounds:8,pir:14}),p({id:'3',points:8,rebounds:8,pir:-2})];
+ assert.deepEqual(columnLeaders(players),{points:26,rebounds:8,pir:28});
+ assert.deepEqual(columnLeaders([p({pir:-1})]),{},'a negative PIR leads nothing');
+ assert.deepEqual(columnLeaders([]),{});
+});
+test('players who did not play come last; the others keep the feed order',()=>{
+ const order=boxOrder([p({id:'a'}),p({id:'b',minutes:'DNP'}),p({id:'c',minutes:'00:00'}),p({id:'d',minutes:'DNP'}),p({id:'e'})]);
+ assert.deepEqual(order.map(x=>x.id),['a','c','e','b','d']);
 });

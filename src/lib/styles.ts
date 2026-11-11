@@ -10,9 +10,10 @@ const thBase =
 const tdBase = "border-b border-base-300/60 text-right tabular-nums first:text-left";
 export const thClass = `${thBase} px-2 py-2.5`;
 export const tdClass = `${tdBase} px-2 py-2.5`;
-/** Tighter cells for the box score, so a full roster and totals fit on one screen. */
-export const compactThClass = `${thBase} px-1.5 py-1.5`;
-export const compactTdClass = `${tdBase} px-1.5 py-1`;
+/** The box score's small text and tight cells (rows about 22 px), so both teams' rosters and totals fit on one screen. */
+export const boxTableClass = "w-full border-collapse whitespace-nowrap text-xs";
+export const compactThClass = `${thBase} px-1 py-1`;
+export const compactTdClass = `${tdBase} px-1 py-0.5`;
 
 export const alertClass = {
   warning: "rounded-box border border-warning/40 bg-warning/10 px-4 py-3 text-sm leading-relaxed text-warning",

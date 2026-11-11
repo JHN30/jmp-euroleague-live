@@ -560,36 +560,70 @@ test('team codes show as TV codes on every tab while plays and shots still attac
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('the box score fits a 1440x900 window in both views and keeps the chosen view across tabs',{skip,timeout:90000},async()=>{
+test('the box score shows both teams on one desktop screen in both views, one team with a switch on a phone, and keeps the chosen view across tabs',{skip,timeout:120000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
- const headers=`[...document.querySelectorAll('[data-testid=box-table] thead th')].map(th=>th.textContent)`;
- const fit=`(()=>{const t=document.querySelector('[data-testid=box-table]');return {height:t.closest('section').getBoundingClientRect().height,overflow:t.parentElement.scrollWidth-t.parentElement.clientWidth};})()`;
- const press=(group:string,name:string)=>browser.evaluate(`[...document.querySelectorAll('[role=group][aria-label=${group}] button')][${name}].click(),true`);
+ const visible=`[...document.querySelectorAll('[data-testid=box-table]')].filter(t=>t.offsetParent)`;
+ const headers=`${visible}.map(t=>[...t.querySelectorAll('thead th')].map(th=>th.textContent))`;
+ // Each visible table's position and sideways scroll, the panel's height, and the page's sideways scroll.
+ const fit=`(()=>{const tables=${visible};return {tables:tables.map(t=>({top:Math.round(t.getBoundingClientRect().top),overflow:t.parentElement.scrollWidth-t.parentElement.clientWidth})),height:tables[0].closest('section').getBoundingClientRect().height,page:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`;
+ const press=(group:string,index:number)=>browser.evaluate(`[...document.querySelectorAll('[role=group][aria-label=${group}] button')][${index}].click(),true`);
+ const size=(width:number,height:number,mobile=false)=>browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+ type Fit={tables:{top:number;overflow:number}[];height:number;page:number};
+ const traditional=['MIN','PTS','2PT','3PT','FT','OREB','DREB','REB','AST','STL','BLK','TO','PF','PIR','+/−'];
+ const advanced=['MIN','FG','FG%','eFG%','TS%','USG%','AST/TO','BLKA','FD','PIR'];
  try{
-  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await size(1600,900);
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
   await tab(browser,'Box score');
-  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=box-table] tbody tr').length`,v=>v>0,10000,'box score rows');
-  assert.deepEqual(await browser.evaluate<string[]>(headers),['Player','MIN','PTS','2PT','3PT','FT','OREB','DREB','REB','AST','STL','BLK','BLKA','TO','PF','FD','PIR','+/−']);
-  for(const view of [0,1]){
-   await press('Statistics',String(view));
-   for(const team of [0,1]){
-    await press('Team',String(team));
-    const {height,overflow}=await browser.evaluate<{height:number;overflow:number}>(fit);
-    assert.ok(height<=900,`view ${view}, team ${team}: panel ${height}px tall`);
-    assert.equal(overflow,0,`view ${view}, team ${team}: no horizontal scroll`);
+  await waitFor<number>(browser,`${visible}.length`,v=>v===2,10000,'both teams');
+  assert.deepEqual(await browser.evaluate<string[][]>(headers),[['PAR',...traditional],['CZV',...traditional]]);
+  assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[role=group][aria-label=Team]').offsetParent`),true,'no team switch on a desktop');
+  // Game 66, PAR: short names, C. Jones's 26 the only marked points cell, Allman and Vildoza tied on steals, DNP rows last.
+  const rows=`[...document.querySelector('[data-testid=box-table]').tBodies[0].rows]`;
+  const marked=(column:number)=>browser.evaluate<string[]>(`${rows}.filter(r=>r.cells[${column}].classList.contains('font-bold')).map(r=>r.cells[0].querySelector('[title]').textContent)`);
+  assert.deepEqual(await marked(2),['C. Jones']);
+  assert.deepEqual(await marked(10),['K. Allman','L. Vildoza']);
+  assert.deepEqual(await browser.evaluate<string[][]>(`${rows}.slice(-2).map(r=>[...r.cells].slice(1).map(c=>c.textContent).filter(Boolean))`),[['DNP'],['DNP']]);
+  assert.match(await browser.evaluate<string>(`${rows}.at(-1).cells[0].textContent`),/B\. Sy/);
+  assert.equal(await browser.evaluate<string>(`${rows}.at(-1).cells[0].querySelector('[title]').title`),'Bandja Sy');
+  // Zeros are muted; the totals row leaves its minutes cell empty.
+  assert.ok(await browser.evaluate<boolean>(`${rows}.flatMap(r=>[...r.cells]).filter(c=>c.textContent==='0'||c.textContent==='0/0').every(c=>c.classList.contains('text-base-content/45'))`));
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=box-table] tfoot td:nth-child(2)').textContent`),'');
+  // The legend sits behind the info mark by the title.
+  assert.match(await browser.evaluate<string>(`document.querySelector('[role=tabpanel] [data-testid=panel-note]').textContent`),/On court/);
+  for(const [width,height,side] of [[1600,900,true],[1366,768,false]] as const){
+   await size(width,height);
+   for(const view of [0,1]){
+    await press('Statistics',view);
+    const {tables,height:panel,page}=await browser.evaluate<Fit>(fit);
+    assert.equal(tables.length,2);
+    assert.equal(tables[0].top===tables[1].top,side,`${width}: ${side?'side by side':'stacked'}`);
+    assert.ok(panel<=height,`${width}x${height}, view ${view}: panel ${panel}px tall`);
+    assert.deepEqual(tables.map(t=>t.overflow),[0,0],`${width}, view ${view}: no sideways table scroll`);
+    assert.equal(page,0);
    }
   }
-  assert.deepEqual(await browser.evaluate<string[]>(headers),['Player','MIN','FG','FG%','eFG%','TS%','USG%','AST/TO','PIR']);
-  // The totals row leaves its minutes cell empty.
-  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=box-table] tfoot td:nth-child(2)').textContent`),'');
+  assert.deepEqual(await browser.evaluate<string[][]>(headers),[['PAR',...advanced],['CZV',...advanced]]);
+  // Both views at 1024 px: the tables may scroll inside the panel, the page may not.
+  await size(1024,672);
+  for(const view of [0,1]){
+   await press('Statistics',view);
+   assert.equal((await browser.evaluate<Fit>(fit)).page,0,`1024, view ${view}: no page scroll`);
+  }
+  // A phone shows one team, chosen with the switch.
+  await size(390,844,true);
+  await waitFor<number>(browser,`${visible}.length`,v=>v===1,5000,'one table on a phone');
+  assert.equal((await browser.evaluate<Fit>(fit)).page,0,'no page scroll at 390 px');
+  await press('Team',1);
+  assert.deepEqual((await browser.evaluate<string[][]>(headers)).map(h=>h[0]),['CZV']);
   // A final game: switching view and team changed nothing, so nothing is highlighted.
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=box-table] td[data-changed]').length`),0);
   await tab(browser,'Dashboard');
   await tab(browser,'Box score');
-  await waitFor<string[]>(browser,headers,v=>v.includes('USG%'),5000,'the Advanced view kept');
+  await waitFor<string[][]>(browser,headers,v=>v[0]?.includes('USG%'),5000,'the Advanced view kept');
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
