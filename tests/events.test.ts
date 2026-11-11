@@ -51,7 +51,7 @@ test('substitutions group by team, period, and clock',()=>{
  assert.equal(interrupted.length,3);
 });
 test('every play of the bundled game reads with a known title',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const plays=store.state.data.playbyplay!.plays;
  assert.ok(plays.length>500);
@@ -64,7 +64,7 @@ test('every play of the bundled game reads with a known title',()=>{
 
 test('timeouts and challenges read the team\'s game total, not the feed\'s per-period or game-wide counter',()=>{
  const dir=fileURLToPath(new URL('../data/',import.meta.url));
- for(const game of ['48','55','56','57','58','59','60','61']){
+ for(const game of ['66','86','87','88','89','90']){
   const r=loadRecording(`${dir}E2026-${game}.json.gz`);
   const store=new GameStore(r.season,r.game,'playback');for(const e of r.events)store.apply(e);
   const plays=store.state.data.playbyplay!.plays,h=store.state.data.header!;
@@ -74,11 +74,11 @@ test('timeouts and challenges read the team\'s game total, not the feed\'s per-p
    const last=plays.filter(p=>p.type==='TOUT'&&p.team===code).at(-1);
    if(last)assert.equal(describe(last,counts).detail,ordinal(h.timeouts[side]),`game ${game} ${code}`);
   });
-  if(game==='58'){
+  if(game==='66'){
    const ot=plays.find(p=>p.type==='TOUT'&&p.period==='OT1')!;
-   assert.deepEqual([ot.team,describe(ot).detail,describe(ot,counts).detail],['BAR','1st','5th']);
+   assert.deepEqual([ot.team,describe(ot).detail,describe(ot,counts).detail],['RED','1st','3rd']);
   }
-  if(game==='48'){
+  if(game==='89'){
    const second=plays.filter(p=>p.type==='CCH'&&p.team==='BES')[1]!;
    assert.deepEqual([describe(second).detail,describe(second,counts).detail],['3rd','2nd']);
   }

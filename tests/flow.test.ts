@@ -17,13 +17,13 @@ let n=0;
 const play=(period:string,clock:string,score:[number,number]|null,type='2FGM'):Play=>({id:String(++n),order:n,period,clock,team:'',player:'',playerId:'',description:'',type,score});
 
 test('runs and peak leads from play-by-play match the Comparison feed in every recorded game',()=>{
- assert.ok(finals.length>=8);
+ assert.ok(finals.length>=6);
  for(const g of finals){
   const f=gameFlow(g.plays,true),c=g.comparison;
   assert.deepEqual(f.runs.map(r=>r?.size??0),[c.maxA,c.maxB],`game ${g.game} runs`);
   assert.deepEqual(f.leads.map(l=>l?.size??0),[c.maxLeadA,c.maxLeadB],`game ${g.game} leads`);
   // Comparison counts minutes from 1; playMinute from 0, as the Evolution feed does. A largest lead reached more than
-  // once may be reported at any of those moments (the feed picks the first or the last; game 67), so any one counts.
+  // once may be reported at any of those moments (the feed picks the first or the last), so any one counts.
   f.leads.forEach((l,i)=>{
    if(!l)return;
    const minutes=g.plays.filter(p=>p.score&&(i?p.score[1]-p.score[0]:p.score[0]-p.score[1])===l.size).map(p=>playMinute(p)!+1);
@@ -32,12 +32,12 @@ test('runs and peak leads from play-by-play match the Comparison feed in every r
  }
 });
 
-test('game 61: the production page\x27s lead changes, ties, leads, and longest run',()=>{
- const f=gameFlow(finals.find(g=>g.game==='61')!.plays,true);
- assert.equal(f.changes,8);
- assert.equal(f.ties,9);
- assert.deepEqual(f.leads.map(l=>l&&[l.size,l.period,l.clock,l.score.join('-')]),[[13,'Q4','04:49','79-66'],[13,'Q3','09:45','36-49']]);
- assert.deepEqual(f.longest&&[f.longest.team,f.longest.size,f.longest.period,f.longest.clock,f.longest.score.join('-')],[0,10,'Q3','05:49','48-51']);
+test('game 66: lead changes, ties, leads, and longest run',()=>{
+ const f=gameFlow(finals.find(g=>g.game==='66')!.plays,true);
+ assert.equal(f.changes,2);
+ assert.equal(f.ties,3);
+ assert.deepEqual(f.leads.map(l=>l&&[l.size,l.period,l.clock,l.score.join('-')]),[[18,'Q3','08:55','56-38'],[4,'OT1','02:07','77-81']]);
+ assert.deepEqual(f.longest&&[f.longest.team,f.longest.size,f.longest.period,f.longest.clock,f.longest.score.join('-')],[1,11,'Q4','05:29','68-64']);
 });
 
 test('time leading adds up to the whole game once it is final',()=>{
@@ -83,10 +83,10 @@ test('an overtime game is longer, and a tie at the end of regulation counts',()=
 });
 
 test('Header keeps this season\x27s TV codes beside the club codes',()=>{
- const g=finals.find(x=>x.game==='48')!;
+ const g=finals.find(x=>x.game==='66')!;
  const h=normalize('header',g.header) as Header;
- assert.deepEqual([h.homeCode,h.awayCode],['HTA','BES']);
- assert.deepEqual(h.tvCodes,['HTA','BJK']);
+ assert.deepEqual([h.homeCode,h.awayCode],['PAR','RED']);
+ assert.deepEqual(h.tvCodes,['PAR','CZV']);
  const blank=normalize('header',{...g.header,TVCodeB:''}) as Header;
- assert.equal(blank.tvCodes[1],'BES','falls back to the club code');
+ assert.equal(blank.tvCodes[1],'RED','falls back to the club code');
 });

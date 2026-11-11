@@ -6,29 +6,29 @@ import {normalize} from '../server/adapters.ts';
 import {GameStore} from '../server/state.ts';
 import {fetchEndpoint,MAX_IN_FLIGHT,Poller,nextPollDelay} from '../server/live.ts';
 import {endpoints,type Endpoint} from '../shared/model.ts';
-const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
 const header=recording.events.find(e=>e.endpoint==='header'&&e.data)!.data as Record<string,unknown>;
-const state=()=>new GameStore('E2026','48','live');
+const state=()=>new GameStore('E2026','66','live');
 const at=Date.parse('2026-10-14T15:00:00Z');
 /** The recorded game as it stood at a moment: every observation up to then, applied in order. */
 const stateAt=(when:number)=>{const s=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)if(e.at<=when)s.apply(e);return s.state;};
 const start=recording.events[0].at,end=recording.events.at(-1)!.at;
-test('every one of the 823 captured snapshots passes its adapter',()=>{
+test('every one of the 852 captured snapshots passes its adapter',()=>{
  let count=0;const seen=new Set<Endpoint>();
  for(const e of recording.events)if(e.data!==undefined){normalize(e.endpoint,e.data);seen.add(e.endpoint);count++;}
- assert.equal(count,823);assert.deepEqual([...seen].sort(),[...endpoints].sort());
+ assert.equal(count,852);assert.deepEqual([...seen].sort(),[...endpoints].sort());
 });
-test('all 8617 observations replay to the recorded 100–82 final',()=>{
+test('all 4308 observations replay to the recorded 85–82 final',()=>{
  const s=stateAt(end);
- assert.deepEqual(s.data.header?.score,[100,82]);assert.equal(s.phase,'final');assert.equal(s.data.boxscore?.[0].totals.points,100);assert.equal(s.data.boxscore?.[1].totals.points,82);
+ assert.deepEqual(s.data.header?.score,[85,82]);assert.equal(s.phase,'final');assert.equal(s.data.boxscore?.[0].totals.points,85);assert.equal(s.data.boxscore?.[1].totals.points,82);
  assert.equal(s.data.playbyplay?.ended,true);assert.ok(s.data.points!.length>100);
- assert.equal(s.data.evolution!.home.at(-1),100);
+ assert.equal(s.data.evolution!.home.at(-1),85);
 });
 test('pregame empty responses show waiting without invented scores',()=>{
  const s=stateAt(start+60000);assert.equal(s.phase,'waiting');assert.equal(s.data.header,undefined);assert.equal(s.sources.header.status,'empty');
 });
 test('early in the game only the plays so far are known',()=>{
- const s=stateAt(Date.parse('2026-10-14T16:10:00Z'));assert.ok(s.data.playbyplay!.plays.length<100);assert.equal(s.phase,'in-progress');
+ const s=stateAt(Date.parse('2026-10-22T18:56:00Z'));assert.ok(s.data.playbyplay!.plays.length<100);assert.equal(s.phase,'in-progress');
 });
 test('game end is finalizing until Header confirms not live',()=>{
  const g=state();g.apply({at,endpoint:'header',httpStatus:200,data:{...header,Live:true,ScoreA:'100',ScoreB:'82',GameTime:'40:00',Quarter:'4'}});

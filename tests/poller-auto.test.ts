@@ -11,7 +11,7 @@ import { OPEN_BEFORE_MS } from "../server/schedule.ts";
 
 const MINUTE = 60_000,
   HOUR = 60 * MINUTE;
-const recording = loadRecording(fileURLToPath(new URL("../data/E2026-48.json.gz", import.meta.url)));
+const recording = loadRecording(fileURLToPath(new URL("../data/E2026-66.json.gz", import.meta.url)));
 // The last recorded header: the game is over, so a store holding it is final.
 const finalHeader = JSON.stringify(recording.events.filter((e) => e.endpoint === "header" && e.data !== undefined).at(-1)!.data);
 const scheduleBody = (starts: Record<number, number>) =>

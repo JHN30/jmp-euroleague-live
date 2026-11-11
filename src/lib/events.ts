@@ -122,6 +122,8 @@ export type EventRowData = {
   title: string;
   detail: string;
   score: [number, number] | null;
+  /** Short labels shown under the score (a team's key plays). */
+  tags?: string[];
 };
 
 const isSub = (p: Play) => p.type === "IN" || p.type === "OUT";

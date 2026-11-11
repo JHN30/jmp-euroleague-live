@@ -52,17 +52,17 @@ test('a folder converts, and the result loads and plays through the game store',
   assert.equal(store.state.data.header?.homeCode,'ALP');
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
-test('a bad folder is reported and skipped while the others still convert; game 48 is never overwritten',()=>{
+test('a bad folder is reported and skipped while the others still convert; game 66 is never overwritten',()=>{
  const good=folder('monitor-E2026-78-live-only',[row('2026-10-16T16:50:00Z','header',{error:'Empty response body'})]);
  const bad=folder('monitor-E2026-79-live-only',null);const named=folder('somewhere',[row('2026-10-16T16:50:00Z','header')]);
- const fixture=folder('monitor-E2026-48-live-only',[row('2026-10-16T16:50:00Z','header',{error:'Empty response body'})]);
+ const fixture=folder('monitor-E2026-66-live-only',[row('2026-10-16T16:50:00Z','header',{error:'Empty response body'})]);
  try{
   const out=join(good.dir,'data');
   const r=run([bad.f,named.f,fixture.f,good.f],out);
   assert.equal(r.done.length,1);assert.match(r.done[0],/^E2026-78/);
   assert.equal(r.failed.length,3);
-  assert.match(r.failed[0],/79-live-only: no observations\.csv/);assert.match(r.failed[1],/folder name must look like/);assert.match(r.failed[2],/E2026-48 is the bundled fixture/);
-  assert.equal(existsSync(join(out,'E2026-48.json.gz')),false);
+  assert.match(r.failed[0],/79-live-only: no observations\.csv/);assert.match(r.failed[1],/folder name must look like/);assert.match(r.failed[2],/E2026-66 is the bundled fixture/);
+  assert.equal(existsSync(join(out,'E2026-66.json.gz')),false);
   assert.throws(()=>run([]),/Usage/);
  }finally{for(const x of [good,bad,named,fixture])rmSync(x.dir,{recursive:true,force:true});}
 });
@@ -74,9 +74,9 @@ test('a snapshot that is not JSON, or a missing snapshots folder, is named',()=>
   assert.throws(()=>fromFolder(b.f),/not one of the seven endpoints/);
  }finally{rmSync(a.dir,{recursive:true,force:true});rmSync(b.dir,{recursive:true,force:true});}
 });
-const real=fileURLToPath(new URL('../recordings/monitor-E2026-55-live-only',import.meta.url));
-test('the recorded game 55 converts to a finished game with both teams',{skip:!existsSync(join(real,'observations.csv'))},()=>{
+const real=fileURLToPath(new URL('../recordings/monitor-E2026-66-live-only',import.meta.url));
+test('the recorded game 66 converts to a finished game with both teams',{skip:!existsSync(join(real,'observations.csv'))},()=>{
  const rec=fromFolder(real);const store=new GameStore(rec.season,rec.game,'playback');for(const e of rec.events)store.apply(e);
- assert.equal(rec.game,'55');assert.ok(store.state.data.header?.homeCode&&store.state.data.header?.awayCode);
+ assert.equal(rec.game,'66');assert.ok(store.state.data.header?.homeCode&&store.state.data.header?.awayCode);
  assert.equal(store.state.phase,'final');assert.ok(readFileSync(join(real,'observations.csv'),'utf8').length>0);
 });

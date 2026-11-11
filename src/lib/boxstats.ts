@@ -32,6 +32,19 @@ export function totals(p: Player) {
   };
 }
 
+/** A team at a glance for the dashboard, from its totals row: whole-number shooting percentages, rebounds, turnovers. */
+export function teamLine(team: Player | undefined): { label: string; value: string }[] {
+  const pct = ({ made, attempted }: { made: number; attempted: number }) =>
+    attempted > 0 ? `${Math.round((100 * made) / attempted)}%` : "—";
+  const own = team && totals(team);
+  return [
+    { label: "FG", value: own ? pct({ made: own.fgm, attempted: own.fga }) : "—" },
+    { label: "3P", value: team ? pct(shots(team.three)) : "—" },
+    { label: "REB", value: team ? String(team.rebounds) : "—" },
+    { label: "TO", value: team ? String(team.turnovers) : "—" },
+  ];
+}
+
 /**
  * FG, FG%, eFG%, TS%, USG%, and AST/TO for one line. `team` is the team's totals row; without it (the totals row itself)
  * usage is "—". USG% = 100 · (FGA + 0.44·FTA + TO) · (team minutes / 5) / (minutes · (team FGA + 0.44·team FTA + team TO)).

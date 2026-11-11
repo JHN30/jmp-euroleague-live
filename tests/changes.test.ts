@@ -6,7 +6,7 @@ import {GameStore} from '../server/state.ts';
 import {diffState} from '../server/changes.ts';
 import {applyUpdate} from '../src/lib/changes.ts';
 import type {GameState} from '../shared/model.ts';
-const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
 // A viewer's copy goes through JSON, as it does over the event stream.
 const wire=<T>(x:T):T=>JSON.parse(JSON.stringify(x));
 test('updates rebuild the server state exactly across the whole recording, at a fraction of full snapshots',(t)=>{
@@ -22,7 +22,7 @@ test('updates rebuild the server state exactly across the whole recording, at a 
   assert.ok(viewer,`update ${i} did not apply`);
   if(i%100===0||i===recording.events.length-1)assert.deepEqual(viewer,wire(store.state),`event ${i}`);
  });
- assert.deepEqual(viewer!.data.header!.score,[100,82]);
+ assert.deepEqual(viewer!.data.header!.score,[85,82]);
  t.diagnostic(`${updates} updates ${(updateBytes/1e6).toFixed(2)} MB vs full snapshots ${(snapshotBytes/1e6).toFixed(1)} MB (${(100*updateBytes/snapshotBytes).toFixed(2)}%)`);
  assert.ok(updateBytes<snapshotBytes*0.05);
 });

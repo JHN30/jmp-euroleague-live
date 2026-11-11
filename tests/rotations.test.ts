@@ -15,27 +15,25 @@ const games=readdirSync(dir).filter(f=>f.endsWith('.json.gz')).map(f=>{
  return {game:r.game,box:last('boxscore') as TeamBox[],plays:(last('playbyplay') as {plays:Play[]}).plays,codes:[header.homeCode,header.awayCode] as [string,string]};
 });
 
-test('rebuilt minutes match the box score for every player but one feed glitch, across all recorded games',()=>{
- assert.ok(games.length>=8);
+test('rebuilt minutes match the box score for every player, across all recorded games',()=>{
+ assert.ok(games.length>=6);
  const differ:string[]=[];
  for(const g of games)for(const t of rotations(g.box,g.plays,g.codes,true))for(const p of t.players)if(!p.matches)differ.push(`${g.game} ${p.player.name} ${p.seconds-p.boxSeconds}`);
- // Game 56: an OUT numbered before the IN it closes leaves Faye 2:48 over the box score.
- assert.deepEqual(differ,['56 FAYE, MOUHAMED 168']);
- const paris=rotations(games.find(g=>g.game==='56')!.box,games.find(g=>g.game==='56')!.plays,games.find(g=>g.game==='56')!.codes,true);
- assert.deepEqual(paris.map(t=>t.differ).sort(),[0,1]);
+ assert.deepEqual(differ,[]);
+ for(const g of games)assert.deepEqual(rotations(g.box,g.plays,g.codes,true).map(t=>t.differ),[0,0],`game ${g.game}`);
 });
 
 test('players are matched by ID, so a name spelled differently in play-by-play still matches',()=>{
- const g=games.find(x=>x.game==='61')!;
- const alston=rotations(g.box,g.plays,g.codes,true)[1].players.find(p=>p.player.name.startsWith('ALSTON'))!;
+ const g=games.find(x=>x.game==='89')!;
+ const alston=rotations(g.box,g.plays,g.codes,true)[0].players.find(p=>p.player.name.startsWith('ALSTON'))!;
  assert.ok(g.plays.some(p=>p.player==='ALSTON JR. , DERRICK'),'play-by-play spells it differently');
  assert.equal(alston.player.name,'ALSTON JR., DERRICK');
- assert.equal(alston.seconds,22*60+10);
+ assert.equal(alston.seconds,25*60);
  assert.ok(alston.matches);
 });
 
 test('lineups: every second of a clean game belongs to a five-man unit, and the top five come first',()=>{
- for(const g of games.filter(x=>x.game!=='56')){
+ for(const g of games){
   const end=gameSpan(g.plays,true).end;
   for(const t of rotations(g.box,g.plays,g.codes,true)){
    assert.ok(t.lineups.length>0&&t.lineups.length<=5,`game ${g.game}`);
@@ -48,10 +46,10 @@ test('lineups: every second of a clean game belongs to a five-man unit, and the 
 });
 
 test('players are sorted by minutes with DNP last; stints carry points; baskets and fouls are marked',()=>{
- const g=games.find(x=>x.game==='61')!;
+ const g=games.find(x=>x.game==='66')!;
  const [home]=rotations(g.box,g.plays,g.codes,true);
- assert.equal(home.players[0].player.name,'LEDAY, ZACH');
- assert.equal(home.players[0].seconds,29*60+33);
+ assert.equal(home.players[0].player.name,'JONES, CARLIK');
+ assert.equal(home.players[0].seconds,36*60+42);
  assert.ok(home.players.every((p,i)=>i===0||p.dnp||p.seconds<=home.players[i-1].seconds));
  const scorer=home.players[0];
  const basketPoints=scorer.marks.reduce((s,m)=>s+(m.kind==='basket'?m.points:0),0);

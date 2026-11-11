@@ -1,4 +1,4 @@
-// Turns live recording folders (`recordings/monitor-E2026-55-live-only`) into playback recordings in `data/`.
+// Turns live recording folders (`recordings/monitor-E2026-66-live-only`) into playback recordings in `data/`.
 // Offline: reads only the folders it is given. Usage: npm run record -- <folder> [folder ...]
 import {existsSync,mkdirSync,readFileSync,readdirSync,statSync,writeFileSync} from 'node:fs';
 import {basename,join,resolve} from 'node:path';
@@ -8,7 +8,7 @@ import {endpoints,type Endpoint,type Recording,type RecordingEvent} from '../sha
 const root=fileURLToPath(new URL('../',import.meta.url));
 const isEndpoint=(x:string):x is Endpoint=>(endpoints as readonly string[]).includes(x);
 /** The bundled fixture that the tests read; never overwritten. */
-export const PROTECTED='E2026-48';
+export const PROTECTED='E2026-66';
 /** Splits CSV text into rows of fields: quoted fields may hold commas, line breaks, and doubled quotes. */
 export function parseCsv(text:string){
  const rows:string[][]=[];let row:string[]=[],field='',quoted=false,any=false;
@@ -54,7 +54,7 @@ export function rowsToEvents(csv:string,snapshots:Record<Endpoint,unknown[]>):Re
 /** Reads one live recording folder into a Recording. */
 export function fromFolder(folder:string):Recording{
  const name=basename(resolve(folder)).match(/^monitor-(E\d{4})-(\d{1,4})-live-only$/);
- if(!name)throw Error('folder name must look like monitor-E2026-55-live-only');
+ if(!name)throw Error('folder name must look like monitor-E2026-66-live-only');
  const csv=join(folder,'observations.csv'),dir=join(folder,'snapshots');
  if(!existsSync(csv))throw Error('no observations.csv');
  if(!existsSync(dir)||!statSync(dir).isDirectory())throw Error('no snapshots/ folder');

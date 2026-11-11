@@ -43,7 +43,7 @@ test('summary counts attempts and makes per zone, one row per zone',()=>{
  assert.equal(rows.reduce((n,r)=>n+r.attempts,0),3);
 });
 test('the recorded game: located field goals all land in a zone, threes never in mid-range',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const fgs=store.state.data.points!.filter(isFieldGoal);
  const located=fgs.filter(hasLocation);

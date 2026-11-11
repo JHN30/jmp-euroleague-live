@@ -127,7 +127,7 @@ logic-bearing steps** (the opt-in switch is the `Test` command in `AGENTS.md`).
   (`MOCK_UPSTREAM_PATTERN` gives deterministic change/same/empty/HTTP sequences).
 - Spawned live servers pass `--no-log --no-record` (or a temporary `--record-dir`) so
   tests do not write into `logs/` or `recordings/`.
-- The recording in `data/E2026-48.json.gz` is the main fixture for real payloads.
+- The recording in `data/E2026-66.json.gz` is the main fixture for real payloads; the tests that read every recording expect games 66 and 86 to 90 in `data/`.
 - A step that adds in-scope logic ships a passing test in the same diff; `npm test`
   must be green before the step is approved and before `/complete`.
 - An empty suite should fail, not pass, so "no tests ran" never looks like "passed".

@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../server/recordings.ts';
 import {dedupe,fields,fromFolder,fromRecording,plays,readByApp,render,shots} from '../scripts/inventory.ts';
-const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
 const adapters=readFileSync(fileURLToPath(new URL('../server/adapters.ts',import.meta.url)),'utf8');
 const bundled=fromRecording(recording,'bundled');
 // A research-monitor folder holding real Header and PlaybyPlay bodies from the recording, a v2 file, and a broken file.
@@ -34,7 +34,7 @@ test('every play code of the recorded game is counted once per play',()=>{
 test('fields report types, presence, sentinels, and whether the app reads them',()=>{
  const inv=fields([bundled]);
  assert.deepEqual([...inv.get('header')!.fields.get('ScoreA')!.types],['string']);
- assert.equal(inv.get('header')!.total,153);
+ assert.equal(inv.get('header')!.total,157);
  const x=shots(bundled).filter(r=>r.COORD_X===-1&&r.COORD_Y===-1);
  assert.ok(x.length>0,'free throws carry -1/-1');
  const md=render([bundled],[],adapters,'npm run inventory');
@@ -45,18 +45,18 @@ test('fields report types, presence, sentinels, and whether the app reads them',
  assert.match(md,/\| `ScoreA` \| string \|[^\n]*\| yes \|$/m);
 });
 test('folders: other feeds skipped, unreadable files counted, duplicates skipped, bad names refused',()=>{
- const {dir,game}=folder('monitor-E2026-48-live-only');
+ const {dir,game}=folder('monitor-E2026-66-live-only');
  const other=folder('monitor-E2026-45-live');
  try{
-  const s=fromFolder(game,'g48');
-  assert.equal(s.key,'E2026:48');assert.equal(s.snapshots.length,2);assert.equal(s.skipped,1);assert.equal(s.empty,1);assert.deepEqual(s.unreadable,['live_boxscore-2026-10-14T16-00-00-000Z.json']);
+  const s=fromFolder(game,'g66');
+  assert.equal(s.key,'E2026:66');assert.equal(s.snapshots.length,2);assert.equal(s.skipped,1);assert.equal(s.empty,1);assert.deepEqual(s.unreadable,['live_boxscore-2026-10-14T16-00-00-000Z.json']);
   const {kept,duplicates}=dedupe([bundled,s,fromFolder(other.game,'g45')]);
-  assert.deepEqual(kept.map(k=>k.key),['E2026:48','E2026:45']);assert.deepEqual(duplicates,['g48 (E2026:48 already included)']);
-  const md=render(kept,duplicates,adapters,'npm run inventory -- g48 g45');
+  assert.deepEqual(kept.map(k=>k.key),['E2026:66','E2026:45']);assert.deepEqual(duplicates,['g66 (E2026:66 already included)']);
+  const md=render(kept,duplicates,adapters,'npm run inventory -- g66 g45');
   assert.match(md,/^\| E2026:45 \| g45 \| 2 \| header, playbyplay \| 1 \| 1 \| live_boxscore-2026-10-14T16-00-00-000Z\.json \|$/m);
-  assert.match(md,/Skipped as duplicates: g48 \(E2026:48 already included\)/);
+  assert.match(md,/Skipped as duplicates: g66 \(E2026:66 already included\)/);
   assert.equal(render(kept,duplicates,adapters,'x'),render(kept,duplicates,adapters,'x'),'deterministic');
-  assert.throws(()=>fromFolder(dir,'bad'),/folder name must look like monitor-E2026-48-live/);
+  assert.throws(()=>fromFolder(dir,'bad'),/folder name must look like monitor-E2026-66-live/);
   const empty=join(dir,'monitor-E2026-47-live');mkdirSync(empty);
   assert.throws(()=>fromFolder(empty,'nosnaps'),/no snapshots\/ folder/);
  }finally{rmSync(dir,{recursive:true,force:true});rmSync(other.dir,{recursive:true,force:true});}

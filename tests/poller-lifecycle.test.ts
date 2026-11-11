@@ -8,7 +8,7 @@ import { GameStore } from "../server/state.ts";
 
 const MINUTE = 60_000,
   HOUR = 60 * MINUTE;
-const recording = loadRecording(fileURLToPath(new URL("../data/E2026-48.json.gz", import.meta.url)));
+const recording = loadRecording(fileURLToPath(new URL("../data/E2026-66.json.gz", import.meta.url)));
 const header = recording.events.find((e) => e.endpoint === "header" && e.data !== undefined)!;
 const scheduleBody = (starts: Record<number, number>) =>
   JSON.stringify({

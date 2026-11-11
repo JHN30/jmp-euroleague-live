@@ -18,7 +18,7 @@ export const fromRecording=(r:Recording,source:string):Source=>({key:`${r.season
 /** A research-monitor folder; files are read in name order, which is capture order. Other feeds (v2_*) are skipped. */
 export function fromFolder(folder:string,label=folder):Source{
  const name=basename(resolve(folder)).match(/^monitor-(E\d{4})-(\d{1,4})-/);
- if(!name)throw Error(`${label}: folder name must look like monitor-E2026-48-live`);
+ if(!name)throw Error(`${label}: folder name must look like monitor-E2026-66-live`);
  const dir=join(folder,'snapshots');
  if(!existsSync(dir)||!statSync(dir).isDirectory())throw Error(`${label}: no snapshots/ folder`);
  const out:Source={key:`${name[1]}:${name[2]}`,source:label,snapshots:[],skipped:0,empty:0,unreadable:[]};
@@ -32,7 +32,7 @@ export function fromFolder(folder:string,label=folder):Source{
  }
  return out;
 }
-/** Drops a source whose game is already included (for example the game 48 folder next to the bundled game 48). */
+/** Drops a source whose game is already included (for example the game 66 folder next to the bundled game 66). */
 export function dedupe(sources:Source[]){
  const kept:Source[]=[],duplicates:string[]=[];
  for(const s of sources)if(kept.some(k=>k.key===s.key))duplicates.push(`${s.source} (${s.key} already included)`);else kept.push(s);
@@ -146,7 +146,7 @@ export function run(args:string[]){
   else if(args[i].startsWith('--'))throw Error(`Unknown option ${args[i]}`);
   else folders.push(args[i]);
  }
- const sources=[fromRecording(loadRecording(join(root,'data/E2026-48.json.gz')),'data/E2026-48.json.gz (bundled)'),...folders.map(f=>{if(!existsSync(f))throw Error(`${f}: folder not found`);return fromFolder(f,f.replace(/\\/g,'/'));})];
+ const sources=[fromRecording(loadRecording(join(root,'data/E2026-66.json.gz')),'data/E2026-66.json.gz (bundled)'),...folders.map(f=>{if(!existsSync(f))throw Error(`${f}: folder not found`);return fromFolder(f,f.replace(/\\/g,'/'));})];
  const {kept,duplicates}=dedupe(sources);
  const command=['npm run inventory',...(args.length?['--',...args.map(a=>a.replace(/\\/g,'/'))]:[])].join(' ');
  writeFileSync(out,render(kept,duplicates,readFileSync(join(root,'server/adapters.ts'),'utf8'),command));

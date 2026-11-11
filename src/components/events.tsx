@@ -46,7 +46,19 @@ export function EventRow({
           {row.detail && <p className="mt-0.5 text-xs text-base-content/65">{row.detail}</p>}
         </div>
       </div>
-      <strong className="text-sm font-black tabular-nums">{row.score?.join("–") ?? ""}</strong>
+      <div className="flex flex-col items-end">
+        <strong className="text-sm font-black tabular-nums">{row.score?.join("–") ?? ""}</strong>
+        {/* `w-min` breaks the label at its spaces, so it is never wider than the score above it. */}
+        {!!row.tags?.length && (
+          <span
+            className="w-min text-right text-[0.6rem] font-extrabold uppercase leading-[1.1] tracking-wide text-warning"
+            title={row.tags.join(" · ")}
+            data-testid="event-tag"
+          >
+            {row.tags[0]}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

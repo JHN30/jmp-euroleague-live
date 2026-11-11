@@ -24,7 +24,7 @@ const raw = (server: RunningServer, path: string, headers: Record<string, string
   });
 
 const built = existsSync(join(root, "dist/index.html"));
-const timeline = "/api/games/E2026/48/timeline";
+const timeline = "/api/games/E2026/66/timeline";
 
 test("playback timeline: cacheable, gzip on request, ETag revalidation, 400 and 404", { timeout: 30000 }, async () => {
   const server = await startServer(["--no-log", "--no-record", "--production"]);
@@ -39,7 +39,7 @@ test("playback timeline: cacheable, gzip on request, ETag revalidation, 400 and 
     assert.equal(plain.status, 200);
     assert.equal(plain.headers["content-encoding"], undefined);
     const body = JSON.parse(plain.body);
-    assert.equal(body.key, "E2026:48");
+    assert.equal(body.key, "E2026:66");
     assert.ok(body.frames.length > 100 && body.start < body.open && body.open < body.end);
     assert.ok(Number(gz.headers["content-length"]) < Number(plain.headers["content-length"]) / 10);
     const etag = String(plain.headers.etag);
@@ -47,7 +47,7 @@ test("playback timeline: cacheable, gzip on request, ETag revalidation, 400 and 
     const again = await raw(server, timeline, { "If-None-Match": etag });
     assert.equal(again.status, 304);
     assert.equal(again.body, "");
-    for (const path of ["/api/games/2026/48/timeline", "/api/games/E2026/48x/timeline", "/api/games/E2026/12345/timeline"]) {
+    for (const path of ["/api/games/2026/66/timeline", "/api/games/E2026/66x/timeline", "/api/games/E2026/12345/timeline"]) {
       const bad = await raw(server, path);
       assert.equal(bad.status, 400, path);
       assert.deepEqual(JSON.parse(bad.body), { error: "Invalid game" });
@@ -83,14 +83,14 @@ test("production HTTP contract: API, static files, 404, traversal", { skip: !bui
     assert.equal(api.headers["cache-control"], "no-store");
     assert.equal(api.headers["x-powered-by"], undefined);
     const games = JSON.parse(api.body);
-    // Every game file in data/ is a playback game; game 48 is first and so the default.
+    // Every game file in data/ is a playback game; game 66 is first and so the default.
     const expected = loadRecordings(fileURLToPath(new URL("../data", import.meta.url))).recordings.map((r) => `${r.season}:${r.game}`);
     assert.deepEqual(games.map((g: { key: string }) => g.key), expected);
-    assert.equal(games[0].key, "E2026:48");
+    assert.equal(games[0].key, "E2026:66");
     assert.deepEqual(Object.keys(games[0]).sort(), ["game", "header", "key", "mode", "phase", "season"]);
     assert.equal(games[0].mode, "playback");
     assert.equal(games[0].phase, "final");
-    assert.deepEqual(games[0].header.score, [100, 82]);
+    assert.deepEqual(games[0].header.score, [85, 82]);
 
     const page = await raw(server, "/");
     assert.equal(page.status, 200);
@@ -134,11 +134,11 @@ test("dev HTTP contract: Vite serves the page and the API still answers", { time
 test("loadRecordings with a file list reads only those files", () => {
   const dir = mkdtempSync(join(tmpdir(), "jmp-data-"));
   try {
-    copyFileSync(join(root, "data", "E2026-48.json.gz"), join(dir, "E2026-48.json.gz"));
+    copyFileSync(join(root, "data", "E2026-66.json.gz"), join(dir, "E2026-66.json.gz"));
     // Not gzip: reading it would add a "skipped" warning.
     writeFileSync(join(dir, "E2026-1.json.gz"), "not a recording");
-    const only = loadRecordings(dir, ["E2026-48.json.gz"]);
-    assert.deepEqual(only.recordings.map((r) => r.game), ["48"]);
+    const only = loadRecordings(dir, ["E2026-66.json.gz"]);
+    assert.deepEqual(only.recordings.map((r) => r.game), ["66"]);
     assert.deepEqual(only.warnings, [], "the unlisted broken file was never opened");
     assert.equal(loadRecordings(dir).warnings.length, 1, "without a list every file is read");
   } finally {
@@ -147,15 +147,15 @@ test("loadRecordings with a file list reads only those files", () => {
 });
 
 test("playback --games lists only those recordings, and an unknown game stops startup naming the available ones", { timeout: 30000 }, async () => {
-  const server = await startServer(["--no-log", "--no-record", "--production", "--games", "48"]);
+  const server = await startServer(["--no-log", "--no-record", "--production", "--games", "66"]);
   try {
     const games = (await fetch(`${server.base}/api/games`).then((r) => r.json())) as { key: string }[];
-    assert.deepEqual(games.map((g) => g.key), ["E2026:48"]);
+    assert.deepEqual(games.map((g) => g.key), ["E2026:66"]);
   } finally {
     await server.stop();
   }
   await assert.rejects(
     startServer(["--no-log", "--no-record", "--production", "--games", "999"]),
-    /No playback recording for E2026:999 in data\/\. Available: E2026:48\b.*Use --games all/s,
+    /No playback recording for E2026:999 in data\/\. Available: E2026:66\b.*Use --games all/s,
   );
 });

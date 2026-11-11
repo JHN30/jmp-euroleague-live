@@ -25,8 +25,8 @@ test('a shot past the half-court line is drawn on the line',()=>{
  const [m]=chartShots([shot('3FGA',-652,1298)],header);
  assert.equal(m.x,COURT.halfCourtY);assert.equal(m.y,-652);
 });
-test('game 48 coordinates: both teams share one frame, inside the court',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+test('game 66 coordinates: both teams share one frame, inside the court',()=>{
+ const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const h=store.state.data.header!;
  const fgs=store.state.data.points!.filter(isFieldGoal).filter(hasLocation);
@@ -38,9 +38,9 @@ test('game 48 coordinates: both teams share one frame, inside the court',()=>{
   assert.ok(mine.every(s=>s.y!>=-20),`${code} all shots are in front of the baseline`);
   assert.ok(mine.some(s=>s.x!<0)&&mine.some(s=>s.x!>0),`${code} shoots from both sides`);
  }
- // Outside the court: only the one recorded backcourt attempt (past the half-court line).
+ // No attempt of this game was recorded outside the court.
  const outside=fgs.filter(s=>Math.abs(s.x!)>COURT.halfWidth||s.y!<COURT.baselineY||s.y!>COURT.halfCourtY);
- assert.deepEqual(outside.map(s=>[s.action,s.x,s.y]),[['3FGA',-652,1298]]);
+ assert.deepEqual(outside.map(s=>[s.action,s.x,s.y]),[]);
  // Threes are on or beyond the three-point line (5 cm tolerance), twos are not beyond it.
  for(const s of fgs){
   const d=Math.hypot(s.x!,s.y!);

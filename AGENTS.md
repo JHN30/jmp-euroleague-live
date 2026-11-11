@@ -323,7 +323,7 @@ checks do not make the Blueprint unusable.
 ## Commands
 
 - Dev server (finished game playback from `data/`, no event stream): `npm run dev` (http://localhost:3001) plays game
-  66 only; `npm run dev -- --games 85` (or `84,85,86`) picks recordings, `--games all` lists every one (game 48 first);
+  66 only; `npm run dev -- --games 86` (or `86,87,88`) picks recordings, `--games all` lists every one in game order;
   only the chosen files are read, and an unknown code stops startup listing the available games
 - Dev server, live games: `npm run dev -- --live --season E2026 --games 54 --interval 10`
   (server arguments go after `--`; writes `logs/` and `recordings/` unless `--no-log` /
@@ -351,7 +351,7 @@ checks do not make the Blueprint unusable.
 - One game on a host (debug): `npm start -- --live --season E2026 --games <code> --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - Typecheck: `npm run typecheck`
 - Convert live recordings into playback games (writes `data/<season>-<game>.json.gz`; offline):
-  `npm run record -- recordings/monitor-E2026-55-live-only [more folders]`
+  `npm run record -- recordings/monitor-E2026-86-live-only [more folders]`
 - Endpoint data inventory (regenerates `docs/data-inventory.md`; offline):
   `npm run inventory -- ../euroleague-live-test/monitor-E2026-45-live ../euroleague-live-test/monitor-E2026-46-live`
   (add `recordings/monitor-…` folders from live runs)

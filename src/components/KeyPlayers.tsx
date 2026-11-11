@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { TeamBox } from "../../shared/model.ts";
+import { teamLine } from "../lib/boxstats.ts";
 import { playerName } from "../lib/events.ts";
 import { topPerformers, type Leader } from "../lib/performers.ts";
 
@@ -45,11 +46,11 @@ function Cell({ label, leader }: { label: string; leader: Leader | null }) {
   );
 }
 
-/** One team's points, rebounds, and assists leaders side by side, from the box score; a note explains "+N" when tied. */
+/** One team's points, rebounds, and assists leaders side by side, then the team's own totals, from the box score. */
 export function KeyPlayers({ boxscore, side }: { boxscore: TeamBox[] | undefined; side: "home" | "away" }) {
   const performers = topPerformers(boxscore);
-  const leaders = shown.map(({ key }) => performers.find((p) => p.key === key)?.teams[side === "home" ? 0 : 1] ?? null);
-  const tied = leaders.some((l) => (l?.players.length ?? 0) > 1);
+  const i = side === "home" ? 0 : 1;
+  const leaders = shown.map(({ key }) => performers.find((p) => p.key === key)?.teams[i] ?? null);
   return (
     <div className="pt-2" data-testid="key-players">
       <div className="grid grid-cols-3 gap-1">
@@ -57,10 +58,18 @@ export function KeyPlayers({ boxscore, side }: { boxscore: TeamBox[] | undefined
           <Cell key={key} label={label} leader={leaders[i]} />
         ))}
       </div>
-      {/* Its line is kept without a tie, so both teams' columns line up and nothing moves when a tie comes or goes. */}
-      <p className={`mt-1 text-center text-[0.65rem] text-base-content/60${tied ? "" : " invisible"}`} data-testid="tie-note" aria-hidden={!tied}>
-        +N: players tied for the lead
-      </p>
+      <dl
+        className="mt-1 flex justify-center gap-x-3 whitespace-nowrap text-[0.65rem]"
+        aria-label="Team totals"
+        data-testid="team-line"
+      >
+        {teamLine(boxscore?.[i]?.totals).map(({ label, value }) => (
+          <div key={label} className="flex gap-1">
+            <dt className="font-bold text-base-content/60">{label}</dt>
+            <dd className="font-bold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

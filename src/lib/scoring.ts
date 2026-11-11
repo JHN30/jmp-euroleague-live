@@ -90,6 +90,30 @@ export function extendEvolution(e: Series | undefined, score: Score | undefined,
   return { minutes: e.minutes, home: [...e.home.slice(0, i), score[0]], away: [...e.away.slice(0, i), score[1]] };
 }
 
+/** Unanswered points that make a run worth showing. */
+export const RUN_POINTS = 8;
+/** One side's unanswered points: 0 is home, 1 is away. */
+export type Run = { side: 0 | 1; points: number };
+
+/** The run after the score moves from `prev` to `next`; the same run when neither side gained. */
+export function extendRun(run: Run | null, prev: Score, next: Score): Run | null {
+  const side = next[0] > prev[0] ? 0 : next[1] > prev[1] ? 1 : undefined;
+  if (side === undefined) return run;
+  return { side, points: (run?.side === side ? run.points : 0) + next[side] - prev[side] };
+}
+
+/** The run the game is in after `plays`; null before the first basket. */
+export function currentRun(plays: Play[]): Run | null {
+  let run: Run | null = null,
+    score: Score = [0, 0];
+  for (const p of plays) {
+    if (!p.score) continue;
+    run = extendRun(run, score, p.score);
+    score = p.score;
+  }
+  return run;
+}
+
 export type Lead = { margin: number; minute: number; points: number };
 
 /**

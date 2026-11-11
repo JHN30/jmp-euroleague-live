@@ -59,7 +59,7 @@ if (wanted) {
 const available = live ? null : loadRecordings(dataDir, wanted);
 if (available) {
   for (const warning of available.warnings) console.warn(`data/${warning}`);
-  if (!available.recordings.length) throw Error("No recordings found in data/. Add E2026-48.json.gz or run npm run record.");
+  if (!available.recordings.length) throw Error("No recordings found in data/. Add a recording such as E2026-66.json.gz or run npm run record.");
 }
 const finished = new Map(available ? available.recordings.map(finishedGame).map((g) => [g.listing.key, g] as const) : []);
 // The live games. With --auto the poller lists and removes them in place as the schedule and the clock say, so this

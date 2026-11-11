@@ -112,7 +112,7 @@ test('a moment is a display row of its play',()=>{
  assert.deepEqual([row.id,row.plays,row.title,row.team],[p.id,[p],'TV timeout','']);
 });
 test('the recorded game ends Final and holds every recorded boundary and stoppage',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const {phase,data}=store.state,plays=data.playbyplay!.plays;
  assert.deepEqual(gameStatus(phase,data.header,plays),{label:'Final',tone:'end'});
@@ -127,7 +127,7 @@ test('the recorded game ends Final and holds every recorded boundary and stoppag
 test("team key plays are a team's baskets, free throws, own timeouts, and technical-type fouls, newest first",()=>{
  const codes=['CMT1','CMT2','B','C','CMU_DI','CMU_FL'];
  const plays=[score('BES',[0,2]),score('AAA',[2,2]),play('TOUT',{team:'BES'}),play('TOUT',{team:'AAA'}),play('TOUT_TV',{team:''}),play('CCH',{team:'BES'}),
-  play('FTM',{team:'BES'}),play('FTA',{team:'BES'}),play('FTM',{team:'AAA'}),play('EP',{period:'Q1'}),play('CM',{team:'BES'}),play('2FGM',{team:''}),...codes.map(t=>play(t,{team:'BES'}))];
+  play('FTM',{team:'BES',player:'A, B'}),play('FTA',{team:'BES',player:'C, D'}),play('FTM',{team:'AAA'}),play('EP',{period:'Q1'}),play('CM',{team:'BES'}),play('2FGM',{team:''}),...codes.map(t=>play(t,{team:'BES'}))];
  const types=teamKeyPlays(plays,'BES',50).map(m=>m.play.type);
  assert.deepEqual(types,[...codes].reverse().concat(['FTA','FTM','TOUT','2FGM']),'made and missed free throws');
  assert.equal(keyMoments(plays).filter(m=>m.play.type.startsWith('FT')).length,0,'game-wide key moments leave free throws out');
@@ -135,4 +135,30 @@ test("team key plays are a team's baskets, free throws, own timeouts, and techni
  assert.equal(teamKeyPlays(plays,'BES',3).length,3);
  assert.deepEqual(teamKeyPlays(plays,'',50),[]);
  assert.deepEqual(teamKeyPlays([],'BES',5),[]);
+});
+test('a free-throw trip is one key play that keeps its first id while it grows',()=>{
+ const ft=(type:string,made:number,taken:number,pts:number,s:[number,number]|null,o:Partial<Play>={})=>play(type,{team:'BES',player:'NOWELL, JAYLEN',clock:'05:00',description:`Free Throw (${made}/${taken} - ${pts} pt)`,score:s,...o});
+ const first=ft('FTM',3,4,9,[0,1]);
+ const [alone]=teamKeyPlays([first],'BES',5);
+ assert.deepEqual([alone.id,alone.title,alone.detail],[first.id,'Free throw made','J. Nowell · 3/4 FT · 9 pts']);
+ // A substitution between the throws does not split the trip; the row shows the last throw's points and score.
+ const trip=[first,play('IN',{team:'BES',clock:'05:00'}),ft('FTA',3,5,9,null),ft('FTM',4,6,10,[0,2])];
+ const [row,...rest]=teamKeyPlays(trip,'BES',5);
+ assert.deepEqual([row.id,row.title,row.detail,row.score,rest.length],[first.id,'Free throws 2/3','J. Nowell · 10 pts',[0,2],0]);
+ assert.deepEqual(momentRow(row).plays.map(p=>p.type),['FTM']);
+ // Another player, or the same player at another clock, is another row.
+ const apart=[first,ft('FTM',1,1,1,[0,2],{player:'OTHER, X'}),ft('FTM',4,5,10,[0,3],{clock:'04:10'})];
+ assert.deepEqual(teamKeyPlays(apart,'BES',5).map(m=>m.title),['Free throw made','Free throw made','Free throw made']);
+ assert.equal(teamKeyPlays([...trip,ft('FTM',5,7,11,[0,3],{clock:'03:00'})],'BES',1)[0].title,'Free throw made','the limit counts rows, not throws');
+});
+test("a team's key play says when it changed the lead, tied the game, or completed a run",()=>{
+ const tags=(plays:Play[],team:string)=>teamKeyPlays(plays,team,50).map(m=>m.tags).reverse();
+ const plays=[score('AAA',[2,0]),score('BES',[2,2]),score('BES',[2,5]),score('BES',[2,8]),score('BES',[2,10]),score('AAA',[4,10])];
+ assert.deepEqual(tags(plays,'BES'),[['Tied'],['Lead change'],['8–0 run'],undefined]);
+ assert.deepEqual(tags(plays,'AAA'),[undefined,undefined]);
+ assert.equal(keyMoments(plays).some(m=>m.tags),false,'game-wide key moments carry no tags');
+ assert.equal('tags' in momentRow(keyMoments(plays)[0]),false);
+ // A trip that completes a run carries the label once.
+ const ft=(s:[number,number])=>play('FTM',{team:'BES',player:'A, B',clock:'01:00',score:s});
+ assert.deepEqual(teamKeyPlays([score('BES',[0,3]),score('BES',[0,6]),ft([0,7]),ft([0,8])],'BES',1)[0].tags,['8–0 run']);
 });

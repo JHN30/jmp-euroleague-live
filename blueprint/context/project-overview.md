@@ -117,7 +117,7 @@ No database yet: durable live state in Postgres is milestone 2. State is in memo
 ### RecordingEvent / Recording (playback source and test fixture)
 
 - `RecordingEvent`: `at` (ms), `endpoint`, `httpStatus`, `error?`, `data?` (raw JSON)
-- `Recording`: `{season, game, events[]}`; game 48 is bundled as `data/E2026-48.json.gz` (8,617 observations, 823 snapshots), and any live recording folder becomes `data/<season>-<game>.json.gz` with `npm run record` (`data/` and `recordings/` are git-ignored)
+- `Recording`: `{season, game, events[]}`; game 66 is the test fixture, `data/E2026-66.json.gz` (4,308 observations, 852 snapshots), and any live recording folder becomes `data/<season>-<game>.json.gz` with `npm run record` (`data/` and `recordings/` are git-ignored)
 
 ### Schedule (feature 23; read-only, not stored)
 

@@ -29,7 +29,7 @@ test('missing box score or players does not throw',()=>{
  for(const box of [undefined,[],[team([])]])for(const c of topPerformers(box as TeamBox[]|undefined))assert.deepEqual(c.teams,[null,null]);
 });
 test('the recorded game leaders equal the maximum of the final box score',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const box=store.state.data.boxscore!;
  const r=topPerformers(box);

@@ -10,14 +10,14 @@ import {finishedGame} from '../server/timeline.ts';
 import {GameStore} from '../server/state.ts';
 import type {Recording} from '../shared/model.ts';
 import {applyFrame,framesUntil,stateAt} from '../src/lib/playback.ts';
-const path=fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url));
+const path=fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url));
 const recording=loadRecording(path),game=finishedGame(recording),{timeline}=game;
 const observedAt=(at:number)=>{const s=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)if(e.at<=at)s.apply(e);return s.state;};
 const same=(at:number)=>{const s=stateAt(timeline,at),r=observedAt(at),when=new Date(at).toISOString();assert.deepEqual(s.data,r.data,when);assert.equal(s.phase,r.phase,when);};
-test('playing the timeline to the end matches applying every observation (100–82, final)',()=>{
+test('playing the timeline to the end matches applying every observation (85–82, final)',()=>{
  same(timeline.end);const s=stateAt(timeline,timeline.end);
- assert.deepEqual(s.data.header?.score,[100,82]);assert.equal(s.phase,'final');assert.equal(s.mode,'playback');
- assert.deepEqual(game.listing,{key:'E2026:48',season:'E2026',game:'48',mode:'playback',phase:'final',header:s.data.header});
+ assert.deepEqual(s.data.header?.score,[85,82]);assert.equal(s.phase,'final');assert.equal(s.mode,'playback');
+ assert.deepEqual(game.listing,{key:'E2026:66',season:'E2026',game:'66',mode:'playback',phase:'final',header:s.data.header});
 });
 test('the timeline matches applying the observations at the opening moment and 20 positions across the game',()=>{
  same(timeline.open);

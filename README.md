@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:3001**. The default is **finished game playback** of one recording from `data/`, game 66; only that file is read at startup. `npm run dev -- --games 85` plays game 85 instead, `--games 84,85,86` offers those three in the `Game` selector, and `--games all` lists every recording in `data/` (game 48 first). Add more games with `npm run record`, below. A game code with no recording stops startup with the list of available ones. The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no event stream, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so playback has no Source health tab. The Dashboard is the main screen; each of its panels has a `Details` button that opens a full view (Game summary, Score evolution, Players, Plays, or Shooting) at `#/dashboard/<view>`, so the browser's Back button and a reload keep working.
+Open **http://localhost:3001**. The default is **finished game playback** of one recording from `data/`, game 66; only that file is read at startup. `npm run dev -- --games 86` plays game 86 instead, `--games 86,87,88` offers those three in the `Game` selector, and `--games all` lists every recording in `data/` (game 48 first). Add more games with `npm run record`, below. A game code with no recording stops startup with the list of available ones. The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no event stream, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so playback has no Source health tab. The Dashboard is the main screen; each of its panels has a `Details` button that opens a full view (Game summary, Score evolution, Players, Plays, or Shooting) at `#/dashboard/<view>`, so the browser's Back button and a reload keep working.
 
 Every server option is listed by `npm run dev -- --help` and in [Command-line options](#command-line-options).
 
@@ -186,7 +186,7 @@ server/routes/events.ts /api/games/:season/:game/events (Server-Sent Events for 
 server/index.ts      Express app (Vite in dev, dist/ in production), /healthz and /api/status, logging
 shared/model.ts      Typed state, listing, and timeline contracts
 src/                 React interface (src/playback.ts plays a downloaded timeline; src/feed.ts follows live games over EventSource; src/lib/status.ts turns the service status into alerts and empty-state panels)
-data/E2026-<game>.json.gz  Recordings (gzip JSON): game 48 is the bundled fixture; others come from `npm run record`
+data/E2026-<game>.json.gz  Recordings (gzip JSON): game 66 is the fixture the tests read; others come from `npm run record`
 scripts/record.ts      Live recording folder → data/ playback recording
 scripts/inventory.ts Endpoint data inventory generator (docs/data-inventory.md)
 tests/               Recorded data, failures, OT, and transport checks
@@ -200,7 +200,7 @@ tests/               Recorded data, failures, OT, and transport checks
 - every play-by-play code (`PLAYTYPE`) with counts per game and example descriptions;
 - the Points shot actions, zones, and coordinate ranges.
 
-It is generated, never edited by hand. It always includes the bundled game 48 and adds every research-monitor folder you pass, either a `recordings/monitor-…` folder from a live run or an older monitor folder:
+It is generated, never edited by hand. It always includes the bundled game 66 and adds every research-monitor folder you pass, either a `recordings/monitor-…` folder from a live run or an older monitor folder:
 
 ```powershell
 npm run inventory -- ../euroleague-live-test/monitor-E2026-45-live ../euroleague-live-test/monitor-E2026-46-live recordings/monitor-E2026-54-live-only
@@ -215,7 +215,7 @@ The fixture's events contain `at` (original monitor observation/request-start ti
 A live run's `recordings/monitor-<season>-<game>-live-only/` folder becomes a playback game with:
 
 ```powershell
-npm run record -- recordings/monitor-E2026-55-live-only recordings/monitor-E2026-56-live-only
+npm run record -- recordings/monitor-E2026-86-live-only recordings/monitor-E2026-87-live-only
 ```
 
 Each folder is written to `data/<season>-<game>.json.gz` (one event per `observations.csv` row, with the next saved snapshot attached to every changed or first-observation row). It is offline and reads only the folders you give it. A folder that does not pair up (name, missing files, snapshot counts, invalid JSON) is reported by name and skipped; the others still convert, and the command exits with status 1. Game 48's bundled file is never overwritten. `data/` and `recordings/` are git-ignored, so converted games stay on your machine.

@@ -1,6 +1,7 @@
 import type { Play } from "../../shared/model.ts";
 import { gameCounts, ordinal, playerName } from "./events.ts";
 import type { Moment } from "./moments.ts";
+import { extendRun, RUN_POINTS, type Run } from "./scoring.ts";
 
 /** A sentence piece: plain text, or a player's name (shown bold). */
 export type Part = string | { name: string };
@@ -26,8 +27,6 @@ export type PeriodDivider = { period: string; points: [number, number]; end: [nu
 
 /** Two plays recorded for one action sit next to each other, in the same period, at most this far apart on the clock. */
 export const PAIR_SECONDS = 4;
-/** Unanswered points that make a run worth a tag. */
-export const RUN_POINTS = 8;
 
 const madeFieldGoal = new Set(["2FGM", "3FGM"]);
 const missedFieldGoal = new Set(["2FGA", "3FGA"]);
@@ -212,7 +211,7 @@ export function pbpRows(plays: Play[], moments: Moment[], counts = gameCounts(pl
   const rows: PbpRow[] = [];
   const used = new Set<number>();
   let score: [number, number] = [0, 0];
-  let run = { side: -1, points: 0 };
+  let run: Run | null = null;
   for (let i = 0; i < plays.length; i++) {
     if (used.has(i)) continue;
     used.add(i);
@@ -223,12 +222,11 @@ export function pbpRows(plays: Play[], moments: Moment[], counts = gameCounts(pl
     const scored = [...b.plays].reverse().find((p) => p.score)?.score ?? null;
     let gained = 0;
     if (scored) {
-      const side = scored[0] > score[0] ? 0 : scored[1] > score[1] ? 1 : undefined;
-      if (side !== undefined) {
-        gained = scored[side] - score[side];
-        const before = run.side === side ? run.points : 0;
-        run = { side, points: before + gained };
-        if (before < RUN_POINTS && run.points >= RUN_POINTS) rowTags.push(`${run.points}–0 run`);
+      const next = extendRun(run, score, scored);
+      if (next && next !== run) {
+        gained = scored[next.side] - score[next.side];
+        if (next.points - gained < RUN_POINTS && next.points >= RUN_POINTS) rowTags.push(`${next.points}–0 run`);
+        run = next;
       }
       score = scored;
     }

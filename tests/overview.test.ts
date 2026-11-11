@@ -12,7 +12,7 @@ const p=(o:Partial<Player>={}):Player=>({id:'',name:'Team total',number:'',minut
 const team=(quarters:Record<string,number>,totals:Partial<Player>={}):TeamBox=>({name:'T',players:[],totals:p(totals),quarters});
 
 test('Header keeps competition, coaches, referees, attendance once announced, fouls, and timeouts',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
  const headers=recording.events.filter(e=>e.endpoint==='header'&&e.data).map(e=>normalize('header',e.data) as Header);
  const first=headers[0],last=headers.at(-1)!;
  assert.equal(first.attendance,null,'not announced before tip-off');

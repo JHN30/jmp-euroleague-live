@@ -1,5 +1,5 @@
 // Test-only preload (`node --import tsx --import ./tests/support/mock-upstream.ts server/index.ts --live ...`).
-// Replaces fetch for live.euroleague.net with the recorded E2026/48 bodies so a real server process polls
+// Replaces fetch for live.euroleague.net with the recorded E2026/66 bodies so a real server process polls
 // deterministically without contacting EuroLeague. Every other URL is passed through untouched.
 //  MOCK_UPSTREAM_START    ISO time in the recording to start from (default: an in-game moment).
 //  MOCK_UPSTREAM_PATTERN  comma list cycled per endpoint request: change (next distinct stored body),
@@ -14,8 +14,8 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {loadRecording} from '../../server/recordings.ts';
 import {endpoints,paths,type Endpoint,type RecordingEvent} from '../../shared/model.ts';
-const recording=loadRecording(fileURLToPath(new URL('../../data/E2026-48.json.gz',import.meta.url)));
-const start=Date.parse(process.env.MOCK_UPSTREAM_START??'2026-10-14T16:20:00Z');
+const recording=loadRecording(fileURLToPath(new URL('../../data/E2026-66.json.gz',import.meta.url)));
+const start=Date.parse(process.env.MOCK_UPSTREAM_START??'2026-10-22T19:06:00Z');
 const pattern=process.env.MOCK_UPSTREAM_PATTERN?.split(',').map(s=>s.trim()).filter(Boolean);
 const latency=Number(process.env.MOCK_UPSTREAM_DELAY_MS??0);
 type Feed={endpoint:Endpoint;events:RecordingEvent[];bodies:unknown[];index:number;step:number;last:unknown};

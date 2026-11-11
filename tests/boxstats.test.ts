@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../server/recordings.ts';
 import {normalize} from '../server/adapters.ts';
-import {advancedStats,minutesPlayed} from '../src/lib/boxstats.ts';
+import {advancedStats,minutesPlayed,teamLine} from '../src/lib/boxstats.ts';
 import type {Player,TeamBox} from '../shared/model.ts';
 const p=(o:Partial<Player>={}):Player=>({id:'1',name:'A',number:'1',minutes:'25:00',starter:false,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
 
@@ -30,7 +30,7 @@ test('minutes come from the feed\'s mm:ss text',()=>{
 });
 
 test('the box score adapter keeps offensive and defensive rebounds, blocks against, and fouls',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
  const last=recording.events.filter(e=>e.endpoint==='boxscore'&&e.data).at(-1)!;
  const box=normalize('boxscore',last.data) as TeamBox[];
  for(const team of box)for(const line of [...team.players,team.totals]){
@@ -38,4 +38,10 @@ test('the box score adapter keeps offensive and defensive rebounds, blocks again
   for(const k of ['blocksAgainst','foulsCommitted','foulsDrawn'] as const)assert.equal(typeof line[k],'number');
  }
  assert.ok(box.some(t=>t.totals.foulsCommitted>0&&t.totals.foulsDrawn>0&&t.totals.offRebounds>0));
+});
+test('the dashboard team line reads whole-number shooting, rebounds, and turnovers from the totals row',()=>{
+ assert.deepEqual(teamLine(p({two:'20/40',three:'10/30',rebounds:31,turnovers:12})),
+  [{label:'FG',value:'43%'},{label:'3P',value:'33%'},{label:'REB',value:'31'},{label:'TO',value:'12'}]);
+ assert.deepEqual(teamLine(p()).map(x=>x.value),['—','—','0','0'],'no attempts yet');
+ assert.deepEqual(teamLine(undefined).map(x=>x.value),['—','—','—','—'],'no box score yet');
 });

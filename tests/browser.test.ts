@@ -123,7 +123,7 @@ test('a finished game downloads once and plays in the browser without an event s
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   const loads=browser.state.navigations;
   const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
-  assert.match(await browser.evaluate<string>(text('[data-testid=footer]')),/E2026 \/ 48/);
+  assert.match(await browser.evaluate<string>(text('[data-testid=footer]')),/E2026 \/ 66/);
   assert.equal(await browser.evaluate<string>(text('[data-testid=connection]')),'Playback · downloaded');
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Dashboard','Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play']);
   // Dashboard: the score header, then six team panels and the score evolution panel.
@@ -164,7 +164,7 @@ test('a finished game downloads once and plays in the browser without an event s
   await browser.evaluate(button('Pause'));
   await waitFor<number>(browser,fresh,n=>n===0,15000,'highlights to clear');
   await browser.evaluate(button('Final state'));
-  await waitFor<string>(browser,text('[data-testid=score]'),v=>/^100:82Final/.test(v),10000,'final score');
+  await waitFor<string>(browser,text('[data-testid=score]'),v=>/^85:82Final/.test(v),10000,'final score');
   // One Final under the score: the status chip, no FINAL clock text beside it.
   assert.doesNotMatch(await browser.evaluate<string>(text('[data-testid=score]')),/FINAL/);
   // Seeking to the end is a jump of hundreds of plays: shown at once, nothing queued or highlighted.
@@ -186,7 +186,7 @@ test('a finished game downloads once and plays in the browser without an event s
   await backToDashboard(browser);
   await openDetail(browser,'shooting');
   // Shot zones: one court per team; labelled attempts add up to the located field goals of the recording.
-  const recorded=loadRecording(fileURLToPath(new URL('../data/E2026-48.json.gz',import.meta.url)));
+  const recorded=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
   const recordedStore=new GameStore(recorded.season,recorded.game,'playback');for(const e of recorded.events)recordedStore.apply(e);
   const located=recordedStore.state.data.points!.filter(isFieldGoal).filter(hasLocation).length;
   assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=zone-courts] [data-testid=zone-court]").length'),2);
@@ -212,7 +212,12 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.deepEqual(heads,[`${recordedStore.state.data.evolution!.home.length}:true`,`${recordedStore.state.data.evolution!.away.length}:true`]);
   // The header carries compact period scores under the TV codes; the total matches the final score.
   assert.equal(await browser.evaluate<string>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody th')].map(t=>t.textContent).join(',')`),recordedStore.state.data.header!.tvCodes.join(','));
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody tr')].map(r=>r.lastElementChild.textContent)`),['100','82']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] [data-testid=period-total]')].map(c=>c.textContent)`),['85','82']);
+  // After the total: Header's team fouls and timeouts taken, for the whole game.
+  const fromHeader=(id:string)=>browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=${id}]')].map(c=>c.textContent)`);
+  assert.deepEqual(await fromHeader('team-fouls'),recordedStore.state.data.header!.fouls.map(f=>String(f??'–')));
+  assert.deepEqual(await fromHeader('timeouts-taken'),recordedStore.state.data.header!.timeouts.map(String));
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=run-line]').textContent`),'','no run line once the game is final');
   const rec=recordedStore.state.data;
   const shooting=(side:string)=>`document.querySelector('[data-panel=${side}-shooting] [data-testid=shooting-panel]')`;
   let zoneAttempts=0;
@@ -240,11 +245,11 @@ test('a finished game downloads once and plays in the browser without an event s
   await backToDashboard(browser);
   await openDetail(browser,'score-evolution');
   await waitFor<number>(browser,`document.querySelectorAll('[data-testid=detail-page][data-detail=score-evolution] [data-testid=evolution-head]').length`,n=>n===2,5000,'two head dots in the Score evolution view');
-  // Period dividers, the score beside each line end, and each team's biggest lead (game 48 has both leading at some point).
+  // Period dividers, the score beside each line end, and each team's biggest lead (game 66 has both leading at some point).
   const evo=`document.querySelector('[data-testid=detail-page][data-detail=score-evolution]')`;
-  assert.deepEqual(await browser.evaluate<string[]>(`[...${evo}.querySelectorAll('[data-testid=evolution-period] text')].map(t=>t.textContent)`),['Q1','Q2','Q3','Q4']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...${evo}.querySelectorAll('[data-testid=evolution-period] text')].map(t=>t.textContent)`),['Q1','Q2','Q3','Q4','OT1']);
   assert.equal(await browser.evaluate<number>(`${evo}.querySelectorAll('[data-testid=evolution-end]').length`),2);
-  assert.match(await browser.evaluate<string>(`${evo}.querySelector('svg').getAttribute('aria-label')`),/; now HTA \d+, BJK \d+; HTA biggest lead \d+ at \d+′/);
+  assert.match(await browser.evaluate<string>(`${evo}.querySelector('svg').getAttribute('aria-label')`),/; now PAR \d+, CZV \d+; PAR biggest lead \d+ at \d+′/);
   await backToDashboard(browser);
   await openDetail(browser,'plays');
   // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.
@@ -254,11 +259,11 @@ test('a finished game downloads once and plays in the browser without an event s
   // Readable rows: one sentence per action, scoring rows with the points added, tagged key moments, and period headings.
   const rowTexts=`[...document.querySelectorAll('[data-testid=pbp-text]')].map(p=>p.textContent)`;
   const texts=await waitFor<string[]>(browser,rowTexts,v=>v.length>100,10000,'play-by-play rows');
-  assert.ok(texts.some(t=>/^A\. Coffey hits a three · assist T\. Satoransky/.test(t)),'a basket with its assist in one row');
+  assert.ok(texts.some(t=>/^A\. Pajola hits a three · assist A\. Lakic/.test(t)),'a basket with its assist in one row');
   assert.ok(texts.some(t=>/ in for /.test(t)),'grouped substitutions');
-  assert.ok(texts.some(t=>/^V\. Micic fouls A\. Zizic.*Fouled out/i.test(t)),'a tagged foul-out');
+  assert.ok(texts.some(t=>/^L\. Stevens commits an offensive foul.*Fouled out/i.test(t)),'a tagged foul-out');
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=pbp-row][data-level=score]').length`)>50);
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-period]')].map(d=>d.textContent.slice(0,2))`),['Q4','Q3','Q2','Q1']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-period]')].map(d=>d.textContent.slice(0,2))`),['OT','Q4','Q3','Q2','Q1']);
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=pbp-tag]').length`)>0);
   assert.equal(await browser.evaluate<string>(text('[data-testid=pbp-count]')),String(texts.length));
   // "Key moments only" lists moments, disables "Scoring only", and resets on game change.
@@ -284,7 +289,7 @@ test('a finished game downloads once and plays in the browser without an event s
   await waitFor<string>(browser,tabView,v=>v.includes('Team comparison')&&!v.includes('Comparison data will appear'),5000,'the team comparison');
   // Six groups, the points split with TV codes, better-team dots, the shared lead-changes and ties rows, no overflow.
   assert.deepEqual(await waitFor<string[]>(browser,`[...document.querySelectorAll('#game-view [data-testid=comparison-group] h3')].map(h=>h.textContent)`,v=>v.length===6,5000,'six comparison groups'),['Where the points came from','Four factors','Efficiency','Rebounds and ball control','Starters vs bench','Game control']);
-  assert.match(await browser.evaluate<string>(`document.querySelector('#game-view [data-testid=points-split]').textContent`),/HTA.*2PT \d+.*BJK.*2PT \d+/);
+  assert.match(await browser.evaluate<string>(`document.querySelector('#game-view [data-testid=points-split]').textContent`),/PAR.*2PT \d+.*CZV.*2PT \d+/);
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('#game-view [data-testid=better]').length`)>10,'better-team markers');
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('#game-view [data-testid=shared-row] span')].map(s=>s.textContent)`),['Lead changes','Ties']);
   assert.ok(await browser.evaluate<boolean>(`document.documentElement.scrollWidth<=document.documentElement.clientWidth`),'no horizontal overflow');
@@ -328,8 +333,8 @@ test('an open page follows a server restart with a different game, without a ref
   assert.equal(browser.state.navigations,loads,'page must not reload');
  }finally{await browser.close();await server.stop();}
 });
-const extra=loadRecordings(join(root,'data')).recordings.filter(r=>r.game!=='48');
-test('playback offers every recorded game, and choosing one opens it paused at its own moment with its own teams',{skip:skip||(!extra.length&&'only game 48 is in data/ (run npm run record)'),timeout:90000},async()=>{
+const extra=loadRecordings(join(root,'data')).recordings.filter(r=>r.game!=='66');
+test('playback offers every recorded game, and choosing one opens it paused at its own moment with its own teams',{skip:skip||(!extra.length&&'only game 66 is in data/ (run npm run record)'),timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  try{
@@ -338,9 +343,9 @@ test('playback offers every recorded game, and choosing one opens it paused at i
   const header=store.state.data.header!;
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
-  // The games strip lists every recorded game as a finished tile, game 48 first and selected.
+  // The games strip lists every recorded game as a finished tile, game 66 first and selected.
   const tiles=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=game-tile]')].map(b=>b.dataset.key+'|'+b.textContent+'|'+(b.getAttribute('aria-current')??''))`);
-  assert.deepEqual(tiles.map(t=>t.split('|')[0]),['E2026:48',...extra.map(r=>`${r.season}:${r.game}`)]);
+  assert.deepEqual(tiles.map(t=>t.split('|')[0]),['E2026:66',...extra.map(r=>`${r.season}:${r.game}`)]);
   assert.ok(tiles.every(t=>t.split('|')[1].endsWith('Final')&&!t.includes('LIVE')),'finished tiles, no LIVE in playback');
   assert.equal(tiles[0].split('|')[2],'true');
   await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="${other.season}:${other.game}"]').click(),true`);
@@ -348,7 +353,7 @@ test('playback offers every recorded game, and choosing one opens it paused at i
   const text=await waitFor<string>(browser,lab,v=>v.includes(header.home),20000,`${other.game}'s Replay lab`);
   assert.ok(text.includes(header.away)&&text.includes(header.date));
   assert.equal(await browser.evaluate<boolean>(`!![...document.querySelectorAll('button')].find(b=>b.textContent.includes('Play'))`),true,'opens paused');
-  // Final state shows the recorded final score; Tip-off goes to that game's own tip-off, not game 48's.
+  // Final state shows the recorded final score; Tip-off goes to that game's own tip-off, not game 66's.
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
   await waitFor<string>(browser,`document.querySelector('[data-testid=score]')?.textContent??''`,v=>v.startsWith(`${header.score[0]}:${header.score[1]}`),10000,`${other.game}'s final score`);
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Tip-off')).click(),true`);
@@ -410,7 +415,7 @@ test('the Overview tab shows game facts, teams, officials, period scores, and te
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=referees] li').length`),3);
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=overview-team]').length`),2);
   // The score after Q4 is the final score; team stats come in groups, with the team fouls note.
-  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=overview]').textContent`),/100–82 after Q4/);
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=overview]').textContent`),/75–75 after Q4.*85–82 after OT1/);
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=team-stats] h4')].map(h=>h.textContent)`),['Shooting','Rebounds','Playmaking and defense','Fouls and PIR']);
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=team-stats]').textContent`),/Team fouls\*.*Includes technical and unsportsmanlike fouls/);
   // On desktop the stacked left column and Team stats on the right end level.
@@ -432,12 +437,12 @@ test('the Game flow tab shows lead changes, biggest leads, the longest run, the 
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Game flow');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
-  // Game 48 final: 6 lead changes, HTA up by 21, BES (TV code BJK) up by 4, a 12-0 run.
+  // Game 66 final: 2 lead changes, PAR up by 18, RED (TV code CZV) up by 4, an 11-0 run.
   const values=`[...document.querySelectorAll('[data-testid=flow-value]')].map(v=>v.textContent)`;
-  await waitFor<string[]>(browser,values,v=>v.join('|')==='6|+21|+4|12-0',10000,'the final game flow cards');
-  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=lead-tracker]').getAttribute('aria-label')`),/HTA led by up to 21; BJK led by up to 4; 6 lead changes/);
-  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=time-leading]').textContent`),/HTA led \d+:\d\d.*Tied.*BJK led/);
-  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=margin-row] td:last-child').textContent`),'+18');
+  await waitFor<string[]>(browser,values,v=>v.join('|')==='2|+18|+4|11-0',10000,'the final game flow cards');
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=lead-tracker]').getAttribute('aria-label')`),/PAR led by up to 18; CZV led by up to 4; 2 lead changes/);
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=time-leading]').textContent`),/PAR led \d+:\d\d.*Tied.*CZV led/);
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=margin-row] td:last-child').textContent`),'+3');
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=turning-points] > *').length`),4);
   assert.equal(await browser.evaluate<number>(scroll),0);
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
@@ -462,10 +467,10 @@ test('the Rotations tab shows each player\x27s stints, the minutes check, stint 
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
   const checks=`[...document.querySelectorAll('[data-testid=minutes-check]')].map(b=>b.textContent)`;
   await waitFor<string[]>(browser,checks,v=>v.join('|')==='Matches the box score|Matches the box score',10000,'both teams checked at the final');
-  // Each row's minutes equal the box score's for that player (game 48 rebuilds exactly).
+  // Each row's minutes equal the box score's for that player (game 66 rebuilds exactly).
   const mins=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=rotation-min]')].map(m=>m.textContent)`);
-  assert.equal(mins.length,21+3,'every rostered player, DNP included');
-  assert.ok(mins.includes('25:42')&&mins.filter(m=>m==='DNP').length===3);
+  assert.equal(mins.length,22+2,'every rostered player, DNP included');
+  assert.ok(mins.includes('36:42')&&mins.filter(m=>m==='DNP').length===2);
   const stint=await browser.evaluate<string>(`document.querySelector('[data-testid=stint]').getAttribute('aria-label')`);
   assert.match(stint,/^[A-Z][a-z]+ [A-Z][a-z]+: Q1 10:00 – Q\d \d\d:\d\d, \d+:\d\d, \d+ points?$/);
   await browser.evaluate(`document.querySelector('[data-testid=stint]').click(),true`);
@@ -484,24 +489,24 @@ test('the Rotations tab shows each player\x27s stints, the minutes check, stint 
 test('team codes show as TV codes on every tab while plays and shots still attach to the right team',{skip,timeout:120000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
- // Game 48 is HTA (TV HTA) against BES, whose TV code this season is BJK.
+ // Game 66 is PAR (TV PAR) against RED, whose TV code this season is CZV.
  const text=`document.body.innerText`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
-  await waitFor<string>(browser,text,v=>/\bBJK\b/.test(v),10000,'BJK on the dashboard');
-  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=game-strip]').textContent`),/HTA – BJK/);
-  // Besiktas's panels still have its key plays and shots, matched by the club code.
+  await waitFor<string>(browser,text,v=>/\bCZV\b/.test(v),10000,'CZV on the dashboard');
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=game-strip]').textContent`),/PAR – CZV/);
+  // Crvena zvezda's panels still have its key plays and shots, matched by the club code.
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=key-plays]')[1].children.length`)>1);
   assert.ok(!(await browser.evaluate<string>(`document.querySelectorAll('[data-testid=shooting-panel]')[1].textContent`)).includes('Shots appear once'));
   for(const name of ['Dashboard','Overview','Box score','Game flow','Rotations','Play-by-play']){
    await tab(browser,name);
    await new Promise(r=>setTimeout(r,400));
    const page=await browser.evaluate<string>(text);
-   assert.doesNotMatch(page,/\bBES\b/,`${name} shows no club code BES`);
-   assert.match(page,/\bBJK\b/,`${name} shows BJK`);
+   assert.doesNotMatch(page,/\bRED\b/,`${name} shows no club code RED`);
+   assert.match(page,/\bCZV\b/,`${name} shows CZV`);
   }
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);

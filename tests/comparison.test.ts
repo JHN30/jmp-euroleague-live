@@ -17,8 +17,8 @@ const games=readdirSync(dir).filter(f=>f.endsWith('.json.gz')).map(f=>{
 const find=(d:ReturnType<typeof comparisonGroups>,label:string)=>d!.groups.flatMap(g=>g.rows).find(r=>r.label===label)!;
 const made=(pair:string)=>pair.split('/').map(Number);
 
-test('formulas from the box score totals, on game 48',()=>{
- const g=games.find(x=>x.game==='48')!;
+test('formulas from the box score totals, on game 66',()=>{
+ const g=games.find(x=>x.game==='66')!;
  const t=g.inputs.box[0].totals,o=g.inputs.box[1].totals;
  const [twoM,twoA]=made(t.two),[threeM,threeA]=made(t.three),[ftM,ftA]=made(t.ft);
  const fga=twoA+threeA,fgm=twoM+threeM,poss=fga+0.44*ftA-t.offRebounds+t.turnovers;
@@ -37,7 +37,7 @@ test('formulas from the box score totals, on game 48',()=>{
 });
 
 test('every recorded game: points split adds up, starters and bench add up, paint points stay within twos',()=>{
- assert.ok(games.length>=8);
+ assert.ok(games.length>=6);
  for(const g of games){
   for(const side of [0,1] as const){
    const s=g.data.split[side];

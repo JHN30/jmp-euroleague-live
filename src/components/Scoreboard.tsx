@@ -4,22 +4,27 @@ import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
 import { displayPeriod, gameStatus } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
-import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
+import { currentPeriod, currentRun, currentScore, reconcileBox, RUN_POINTS } from "../lib/scoring.ts";
 import { sideCodes } from "../lib/teams.ts";
 import { statusTone } from "../lib/styles.ts";
 import { Dot } from "./ui.tsx";
 
-/** Points per period for both teams, as small as a table gets: team codes, one number per period, then the total. */
+/**
+ * Points per period for both teams, as small as a table gets: team codes, one number per period, the total, then
+ * Header's team fouls and timeouts taken (both for the whole game).
+ */
 function PeriodScores({
   box,
   home,
   away,
   period,
+  header,
 }: {
   box: NonNullable<GameState["data"]["boxscore"]>;
   home: string;
   away: string;
   period: string | undefined;
+  header: GameState["data"]["header"];
 }) {
   // Every regulation period shows from the start; one not played yet reads "–" (the feed reports 0 for it).
   const columns = periodColumns(box);
@@ -41,6 +46,12 @@ function PeriodScores({
           <th scope="col" className={cell}>
             TOT
           </th>
+          <th scope="col" className={`${cell} border-l border-base-300`} title="Team fouls, whole game">
+            FLS
+          </th>
+          <th scope="col" className={cell} title="Timeouts taken">
+            TO
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -54,7 +65,15 @@ function PeriodScores({
                 {periodPlayed(box, key, n, current) ? (t.quarters[key] ?? "–") : <span className="text-base-content/60">–</span>}
               </td>
             ))}
-            <td className={`${cell} font-black`}>{t.totals.points}</td>
+            <td className={`${cell} font-black`} data-testid="period-total">
+              {t.totals.points}
+            </td>
+            <td className={`${cell} border-l border-base-300`} data-testid="team-fouls">
+              {header?.fouls[i] ?? "–"}
+            </td>
+            <td className={cell} data-testid="timeouts-taken">
+              {header?.timeouts[i] ?? "–"}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -139,6 +158,8 @@ export function Scoreboard({
   // During play the status chip already says what is happening, so the badge says whether this is live or a recording.
   const badgeLabel = live ? modeLabels[game.mode] : phaseLabel;
   const onAir = live && game.mode === "live";
+  const latestRun = live ? currentRun(plays) : null;
+  const run = latestRun && latestRun.points >= RUN_POINTS ? latestRun : null;
   const clockNote = (
     <small className={`block text-[0.65rem] text-base-content/60 sm:text-xs ${fill ? "" : "mt-1"}`}>
       {game.mode === "live" ? "Clock as reported" : "Recorded clock"}
@@ -196,6 +217,16 @@ export function Scoreboard({
             )}
             {fill && statusChip}
           </div>
+          {/* Below the clock line, since the gap under the score is where the +2 badge rises. Its line is kept without a
+              run, so nothing moves when one starts or ends. */}
+          {fill && (
+            <p
+              className={`mt-1 h-4 text-[0.7rem] font-extrabold uppercase leading-4 tracking-wider ${run?.side ? "text-secondary" : "text-primary"}`}
+              data-testid="run-line"
+            >
+              {run && `${codes?.[run.side] ?? (run.side ? "Away" : "Home")} ${run.points}–0 run`}
+            </p>
+          )}
           {start && (
             <div className="mt-2 text-xs font-semibold text-base-content/80 sm:text-sm" data-testid="starts-at">
               {start.starts}
@@ -208,7 +239,7 @@ export function Scoreboard({
         <Team side="away" code={codes?.[1]} name={names?.[1]} compact={fill} />
       </div>
       {fill && !!game.data.boxscore?.length && (
-        <div className="border-t border-base-300 px-3 py-2">
+        <div className="overflow-x-auto border-t border-base-300 px-3 py-2">
           {/* Points go to Play-by-Play's current period (a new period's first basket, F-08); which columns count as
               played follows the clock line, so a break does not show the next period as played. */}
           <PeriodScores
@@ -216,6 +247,7 @@ export function Scoreboard({
             home={h ? sideCodes(h)[0] : ""}
             away={h ? sideCodes(h)[1] : ""}
             period={displayPeriod(h, plays)}
+            header={h}
           />
         </div>
       )}

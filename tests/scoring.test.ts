@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {biggestLeads,currentPeriod,currentScore,extendEvolution,playMinute,reconcileBox,scoreGains} from '../src/lib/scoring.ts';
+import {biggestLeads,currentPeriod,currentRun,currentScore,extendEvolution,extendRun,playMinute,reconcileBox,scoreGains} from '../src/lib/scoring.ts';
 import type {Header,Play,TeamBox} from '../shared/model.ts';
 const play=(period:string,clock:string,score:[number,number]|null):Play=>({id:`${period}:${clock}`,order:0,period,clock,team:'',player:'',playerId:'',description:'',type:score?'2FGM':'D',score});
 const box=(h:number,a:number)=>[{totals:{points:h}},{totals:{points:a}}] as unknown as TeamBox[];
@@ -113,4 +113,15 @@ test('each team’s biggest lead comes from every scored play, at the first play
  assert.deepEqual(biggestLeads([play('Q1','09:00',[5,0]),play('Q1','08:00',[7,2])],undefined),[{margin:5,minute:0,points:5},null],'an equal later lead keeps the first');
  assert.deepEqual(biggestLeads([play('Q1','09:00',[3,0]),play('Q2','05:00',[20,28])],{minutes:[0,14],home:[3,21],away:[0,30]}),[{margin:3,minute:0,points:3},{margin:8,minute:14,points:30}],'both teams; the marker sits on the line at that minute');
  assert.deepEqual(biggestLeads(undefined,undefined),[null,null]);
+});
+test('a run is one side\'s unanswered points and restarts when the other side scores',()=>{
+ const shot=(n:number,score:[number,number])=>play('Q1',`0${n}:00`,score);
+ assert.equal(currentRun([]),null);
+ assert.equal(currentRun([play('Q1','09:00',null)]),null,'no basket yet');
+ assert.deepEqual(currentRun([shot(9,[3,0]),shot(8,[5,0]),play('Q1','07:30',null),shot(7,[8,0])]),{side:0,points:8});
+ assert.deepEqual(currentRun([shot(9,[3,0]),shot(8,[5,0]),shot(7,[5,1])]),{side:1,points:1});
+ const run={side:0 as const,points:6};
+ assert.equal(extendRun(run,[6,0],[6,0]),run,'an unchanged score keeps the run');
+ assert.deepEqual(extendRun(run,[6,0],[9,0]),{side:0,points:9});
+ assert.deepEqual(extendRun(run,[6,0],[6,2]),{side:1,points:2});
 });
