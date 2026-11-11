@@ -126,7 +126,7 @@ test("a refresh moves the start of a game that has not opened, and an opened gam
     await delay(500);
     assert.equal(h.requests.length, 0);
     assert.equal(h.control.scheduleCalls, 1);
-    // The refresh interval has passed and the game now starts in 10 minutes, so it opens at once.
+    // The refresh interval has passed and the game now starts just inside the opening window, so it opens at once.
     const moved = Date.now() + OPEN_BEFORE_MS + 800;
     h.control.schedule = async () => new Response(scheduleBody({ 54: moved }));
     h.poller.scheduleDue = 0;

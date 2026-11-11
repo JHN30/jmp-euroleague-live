@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Poller } from "../server/live.ts";
 import { loadRecording } from "../server/recordings.ts";
 import { GameStore } from "../server/state.ts";
+import { OPEN_BEFORE_MS } from "../server/schedule.ts";
 
 const MINUTE = 60_000,
   HOUR = 60 * MINUTE;
@@ -80,7 +81,7 @@ function harness(
   };
 }
 
-test("a game is listed when the clock enters its window and polled from 10 minutes before its start", async () => {
+test("a game is listed when the clock enters its window and polled from OPEN_BEFORE_MS before its start", async () => {
   const clock = { t: Date.now() };
   const start = clock.t + 25 * HOUR;
   const h = harness(clock, { 7: start });
@@ -94,10 +95,10 @@ test("a game is listed when the clock enters its window and polled from 10 minut
     assert.equal(h.poller.collectionState("E2026:7"), "scheduled");
     assert.match(h.text(), /E2026:7 listed\n.*E2026:7 starts .*, polling opens /);
     assert.ok(h.gameCalls.length >= 1, "the addition is reported");
-    clock.t = start - 10 * MINUTE - 1;
+    clock.t = start - OPEN_BEFORE_MS - 1;
     await delay(300);
     assert.equal(h.requests.length, 0, "no request before the opening");
-    clock.t = start - 10 * MINUTE;
+    clock.t = start - OPEN_BEFORE_MS;
     await h.until(() => h.requests.includes("7"), "polled at the opening");
     assert.equal(h.poller.collectionState("E2026:7"), "collecting");
   } finally {
@@ -245,17 +246,19 @@ test("an exclusion and a later admission are each reported through onGames", asy
 });
 
 test("manual mode: a failed read with every waiting game now due announces no retry", async () => {
-  const clock = { t: Date.now() };
-  const h = harness(clock, { 1: clock.t + 20 * MINUTE, 2: clock.t - MINUTE }, { auto: false, games: ["1", "2"], refreshMs: 5 * 60_000 });
+  const t0 = Date.now();
+  const clock = { t: t0 };
+  const opens = t0 + 20 * MINUTE - OPEN_BEFORE_MS;
+  const h = harness(clock, { 1: t0 + 20 * MINUTE, 2: t0 - MINUTE }, { auto: false, games: ["1", "2"], refreshMs: 5 * 60_000 });
   try {
     await h.until(() => h.poller.collectionState("E2026:2") === "collecting", "game 2 open");
     h.control.schedule = "fail";
-    // Opening of game 1 still ahead: the retry is announced.
-    clock.t += 6 * MINUTE;
+    // Game 1 opens long after the 60 s retry: the retry is announced.
+    clock.t = opens - 9 * MINUTE;
     await h.until(() => h.control.reads === 2, "second read");
     assert.match(h.lines.filter((l) => l.includes("unavailable")).at(-1)!, /unavailable: HTTP 503; keeping the known start times; retrying in 60s$/);
     // Game 1 is due when the next read fails: it opens on this tick, so no read follows and none is announced.
-    clock.t += 5 * MINUTE;
+    clock.t = opens + MINUTE;
     await h.until(() => h.control.reads === 3, "third read");
     const failed = h.lines.filter((l) => l.includes("unavailable")).at(-1)!;
     assert.match(failed, /keeping the known start times$/);
@@ -269,19 +272,20 @@ test("manual mode: a failed read with every waiting game now due announces no re
 test("manual mode: a failed read whose last waiting game opens before the retry announces no retry, and none follows", async () => {
   const t0 = Date.now();
   const clock = { t: t0 };
-  // Game 1 opens at t0 + 10 min; game 2 is already open.
+  // Game 1 opens at `opens`; game 2 is already open.
+  const opens = t0 + 20 * MINUTE - OPEN_BEFORE_MS;
   const h = harness(clock, { 1: t0 + 20 * MINUTE, 2: t0 - MINUTE }, { auto: false, games: ["1", "2"], refreshMs: 5 * 60_000 });
   try {
     await h.until(() => h.poller.collectionState("E2026:2") === "collecting", "game 2 open");
     h.control.schedule = "fail";
     // The refresh fails 30 s before game 1 opens; its retry would be due 30 s after that opening.
-    clock.t = t0 + 10 * MINUTE - 30_000;
+    clock.t = opens - 30_000;
     await h.until(() => h.control.reads === 2, "failed refresh");
     const failed = h.lines.filter((l) => l.includes("unavailable")).at(-1)!;
     assert.match(failed, /keeping the known start times$/, "no retry is promised");
-    clock.t = t0 + 10 * MINUTE;
+    clock.t = opens;
     await h.until(() => h.poller.collectionState("E2026:1") === "collecting", "game 1 open");
-    clock.t = t0 + 12 * MINUTE;
+    clock.t = opens + 2 * MINUTE;
     await delay(400);
     assert.equal(h.control.reads, 2, "no read after the last game opened");
     assert.equal(h.poller.scheduleStatus()!.nextAttemptAt, null);

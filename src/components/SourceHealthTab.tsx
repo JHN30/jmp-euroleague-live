@@ -94,7 +94,7 @@ export function SourceHealthTab({ game, reference, now }: { game: GameState; ref
             breakdowns.
           </p>
           <p>
-            {"Core feeds poll at the configured interval; supplementary feeds at twice that interval. Empty bodies and failures back off per endpoint (doubling, up to 16× or five minutes), so pregame checks are sparse; Next check shows when each endpoint is due. 403/429 stops all polling. Final games continue for a ten-minute correction window. Games with a known start time are not polled until ten minutes before it; their Next check shows that opening time."}
+            {"Core feeds poll at the configured interval; supplementary feeds at twice that interval. Empty bodies and failures back off per endpoint (doubling, up to 16× or five minutes), so pregame checks are sparse; Next check shows when each endpoint is due. 403/429 stops all polling. Final games continue for a ten-minute correction window. Games with a known start time are not polled until five minutes before it; their Next check shows that opening time."}
           </p>
         </div>
       </Panel>

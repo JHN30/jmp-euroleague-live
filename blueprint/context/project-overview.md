@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash fe3f66066715475c220f1e0586abac9c5af004a8927957bf97c43f9566136317 -->
+<!-- blueprint:source-hash f4ad2d27550e98429221a16801ed8a5bee19c6da220d89b1fbde7eabe07caa22 -->
 
 > The JMP live EuroLeague service: one server polls the official live feed and pushes game state over Server-Sent Events. A separate app from the main JMP repository for now, hosted on its own and consumed by the main app later; its page is the proving ground for presentation.
 
@@ -34,7 +34,7 @@ Shipped (items 1 to 9 adopted from the existing code; the list below follows bui
 1. **Recorded replay** - E2026 game 48 replayed from the bundled recording with shared play/seek/speed controls. Removed with the move to Server-Sent Events; finished-game playback (21) covers recordings.
 2. **Live polling scheduler** - one scheduler for up to 12 games x 7 endpoints; each game fetches its due endpoints together and pushes one update per burst, games run independently, at most 2 requests per game and 4 in total at once; core every interval, supplementary every 2x; per-endpoint backoff; 10-minute final-game window; global stop on 403/429 (no request starts after the first one is applied).
 3. **Normalization and source health** - adapters, last-valid-data retention, checked/valid/changed/next-check times, phase derivation including overtime.
-4. **Real-time delivery** - one Server-Sent Events stream per watched game (`/api/games/<season>/<game>/events`) with a full snapshot on open, a new stream on reconnect, tab resume, a missed update, or 60 s of silence (a ping every 20 s), following server game-list changes. A stream exists only while its game is polled (10 minutes before the start to 10 minutes after the final): outside that window it sends the state once and `end`, the page closes it and reopens at the opening, and the Scoreboard shows the schedule's teams, round, venue, and start. Every stream sends the game list on open, and with no stream the page re-reads `/api/games` every 30 s, so the strip keeps following every game.
+4. **Real-time delivery** - one Server-Sent Events stream per watched game (`/api/games/<season>/<game>/events`) with a full snapshot on open, a new stream on reconnect, tab resume, a missed update, or 60 s of silence (a ping every 20 s), following server game-list changes. A stream exists only while its game is polled (5 minutes before the start to 10 minutes after the final): outside that window it sends the state once and `end`, the page closes it and reopens at the opening, and the Scoreboard shows the schedule's teams, round, venue, and start. Every stream sends the game list on open, and with no stream the page re-reads `/api/games` every 30 s, so the strip keeps following every game.
 5. **Live game centre UI** - scoreboard plus Box score, Play-by-play, Source health tabs (an Overview tab was first, then became the detail views of 24e).
 6. **Strict CLI** - validated arguments, minimum 3 s interval, startup schedule summary.
 7. **Request logging** - one line per request plus stream opens, closes, ends, and refusals, mirrored to `logs/`.
@@ -52,7 +52,7 @@ Shipped (items 1 to 9 adopted from the existing code; the list below follows bui
 20. **Express server** - Express replaces the `node:http` request handler; routes and behavior unchanged.
 21. **Finished game playback** - a finished game's compact timeline downloaded once (cacheable, no event stream) and played in the browser with each viewer's own controls.
 22. **Live change updates** - full state once on join, then only changed endpoints; nothing beyond keep-alive when nothing changes.
-23. **Start-time scheduling** - read the season schedule once from the v2 games endpoint; poll each configured game from 10 minutes before its UTC start until 10 minutes after final; show "starts at" for games not yet open.
+23. **Start-time scheduling** - read the season schedule once from the v2 games endpoint; poll each configured game from 5 minutes before its UTC start until 10 minutes after final; show "starts at" for games not yet open.
 
 24. **Main dashboard** - one-screen desktop dashboard from the layout sketch (`blueprint/reference/main-dashboard-layout.png`), each panel opening its own detail page. *Headline user-facing feature.*
     - 24a. **Dashboard layout and main header** - desktop grid that fits the viewport on load (home panels left, header and score evolution centre, away panels right); header with score, placeholder crests, period and clock, timeouts and TV timeouts, animated +1/+2/+3 under the team that scored.

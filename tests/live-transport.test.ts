@@ -4,6 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import type {GameListing,GameState,ServiceStatus} from '../shared/model.ts';
 import {follow,openStream,type Stream} from './support/events.ts';
 import {startServer} from './support/server.ts';
+import {OPEN_BEFORE_MS} from '../server/schedule.ts';
 // Fetch log line: timestamp, game, endpoint, HTTP status, duration, bytes, outcome, next delay.
 const fetchLine=/^\d{4}-\d\d-\d\dT[\d:.]+Z E2026:48\s+(\w+)\s+HTTP (\d{3}|---)\s+\d+ms\s+\d+B (baseline|changed|unchanged|empty|error|blocked)\s+next (\d+\.\d)s/gm;
 const scheduleLine=/^\d{4}-\d\d-\d\dT[\d:.]+Z schedule E2026 HTTP (\d{3}|---) \d+ms/gm;
@@ -164,7 +165,7 @@ test('a game that starts in 25 minutes is not polled, its stream sends the state
   assert.deepEqual([state.schedule!.names,state.schedule!.round,state.schedule!.venue],[['Crvena Zvezda Meridianbet Belgrade','FC Bayern Munich'],9,'BELGRADE ARENA']);
   const start=Date.parse(state.schedule!.start);
   assert.ok(Math.abs(start-(Date.now()+1500_000))<10_000,'start is about 25 minutes away');
-  assert.equal(Date.parse(state.schedule!.opensAt),start-600_000);
+  assert.equal(Date.parse(state.schedule!.opensAt),start-OPEN_BEFORE_MS);
   assert.ok(Object.values(state.sources).every(s=>s.nextCheckAt===state.schedule!.opensAt&&s.checkedAt===null));
   assert.equal(state.phase,'waiting');
   const listed=await (await fetch(server.base+'/api/games')).json() as {key:string;schedule?:unknown}[];
@@ -179,7 +180,7 @@ test('a game that starts in 25 minutes is not polled, its stream sends the state
  }finally{await server.stop();}
 });
 test('a game 2 seconds from opening starts polling then, and a stream reopened at the opening receives it',{timeout:30000},async()=>{
- const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'{"48":602}',MOCK_UPSTREAM_PATTERN:'change'}});
+ const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'{"48":302}',MOCK_UPSTREAM_PATTERN:'change'}});
  let stream=await openStream(server.base,'E2026:48');
  try{
   // Opened during startup or after the schedule read, the stream ends with the opening time, as the page sees it.

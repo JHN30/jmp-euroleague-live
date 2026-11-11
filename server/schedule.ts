@@ -1,4 +1,4 @@
-export const OPEN_BEFORE_MS = 10 * 60_000,
+export const OPEN_BEFORE_MS = 5 * 60_000,
   SCHEDULE_REFRESH_MS = 60 * 60_000,
   SCHEDULE_RETRY_MS = 60_000;
 

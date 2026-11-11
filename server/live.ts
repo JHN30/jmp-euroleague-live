@@ -33,7 +33,7 @@ export const MAX_IN_FLIGHT = 4,
   GAME_IN_FLIGHT = 2,
   LOOP_TICK_MS = 250,
   MAX_BACKOFF_MS = 5 * 60_000,
-  FINAL_MIN_MS = 60_000,
+  FINAL_MIN_MS = 2 * 60_000,
   FINAL_WINDOW_MS = 10 * 60_000;
 export const coreEndpoints: readonly Endpoint[] = ["header", "boxscore", "playbyplay"];
 

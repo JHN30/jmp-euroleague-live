@@ -36,7 +36,7 @@ Already working (build-plan items 1 to 26, apart from 19):
 
 - **Collection:** live polling of the seven `live.euroleague.net/api/` endpoints for up to
   12 games from one central scheduler, independent of visitor count.
-  - Concurrent per-game bursts and start-time scheduling: each game is polled from 10
+  - Concurrent per-game bursts and start-time scheduling: each game is polled from 5
     minutes before its start until 10 minutes after its final.
   - The last valid data is kept through empty, invalid, and failed responses, with
     per-endpoint backoff and a full stop on 403/429.

@@ -19,7 +19,7 @@ const game = (code: number, inMs: number | null, state: PlannedGame["state"] = "
 const plan = (games: PlannedGame[], { now = NOW, limit = 12, maxTrackingMs = null as number | null } = {}) =>
   planCollection({ games, now, limit, maxTrackingMs });
 
-test("a game opens exactly at start minus 10 minutes, not a millisecond before", () => {
+test("a game opens exactly at start minus OPEN_BEFORE_MS, not a millisecond before", () => {
   const g = game(1, OPEN_BEFORE_MS);
   assert.deepEqual(plan([g]).open, ["E2026:1"]);
   assert.deepEqual(plan([g], { now: NOW - 1 }).open, []);

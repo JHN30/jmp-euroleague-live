@@ -84,7 +84,8 @@ test('scheduler backs off independently and slows supplementary/final feeds',()=
  const g=state();const source=g.state.sources.header;source.status='ok';
  assert.equal(nextPollDelay(source,'header',30000),30000);
  assert.equal(nextPollDelay(source,'points',30000),60000);
- assert.equal(nextPollDelay(source,'header',30000,true),60000);
+ assert.equal(nextPollDelay(source,'header',30000,true),120000);
+ assert.equal(nextPollDelay(source,'header',10000,true),120000,'a final game is checked every 2 minutes');
  source.status='empty';source.failures=1;assert.equal(nextPollDelay(source,'header',30000),60000);
  source.failures=9;assert.equal(nextPollDelay(source,'header',30000),300000);
 });
