@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {playsBehind,shotsBehind} from '../src/lib/lag.ts';
+import {playsBehind,shotsBehind,lagNotes} from '../src/lib/lag.ts';
 import type {Header,Play,Shot,TeamBox} from '../shared/model.ts';
 const header=(h:number,a:number)=>({score:[h,a],period:'Q1'}) as unknown as Header;
 const basket=(team:string,type:string,score:[number,number]|null=null):Play=>({id:Math.random().toString(),order:1,period:'Q1',clock:'08:00',team,player:'',playerId:'',description:'',type,score});
@@ -30,4 +30,17 @@ test('shooting is behind when the shot feed has fewer field-goal attempts than t
  assert.equal(shotsBehind({boxscore:box,points:[...shots(6),shot('RED','FTM'),...shots(3,'PRS')]},'RED',0),false,'free throws and other teams are ignored');
  assert.equal(shotsBehind({boxscore:box,points:shots(3,'PRS')},'PRS',1),true,'away: 3 of 4 attempts');
  assert.equal(shotsBehind({points:shots(1)},'RED',0),false,'no box score');
+});
+
+
+test('one lag summary names every affected team and feed and clears when caught up',()=>{
+ const h={...header(2,2),homeCode:'RED',awayCode:'PRS',tvCodes:['PAR','CZV'] as [string,string]};
+ const data={header:h,boxscore:[team('1/1','0/0',2),team('1/1','0/0',2)],playbyplay:pbp(),points:[] as Shot[]};
+ assert.equal(lagNotes(data).length,4);
+ assert.ok(lagNotes(data).every(note=>/PAR|CZV/.test(note)));
+ data.playbyplay=pbp(basket('RED','2FGM'),basket('PRS','2FGM'));
+ assert.equal(lagNotes(data).length,2);
+ data.points=[shot('RED','2FGM'),shot('PRS','2FGM')];
+ assert.deepEqual(lagNotes(data),[]);
+ assert.deepEqual(lagNotes({}),[]);
 });

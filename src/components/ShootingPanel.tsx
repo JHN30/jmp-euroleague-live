@@ -7,10 +7,6 @@ import { ZoneCourt } from "./ZoneCourt.tsx";
 
 export type ShootingView = "zones" | "shots";
 type View = ShootingView;
-const views: { view: View; label: string }[] = [
-  { view: "zones", label: "Zones" },
-  { view: "shots", label: "Shots" },
-];
 const COLOR = { home: "var(--color-primary)", away: "var(--color-secondary)" } as const;
 
 /** The shot chart's markers, drawn as on the court: a dot for a make, a cross for a miss. */
@@ -58,7 +54,7 @@ export function ShootingPanel({
 
   return (
     <div className="flex flex-col gap-2 pt-2 lg:min-h-0 lg:flex-1" data-testid="shooting-panel" data-view={view}>
-      <div className="flex items-center justify-between gap-2">
+      {caption && <div className="flex items-center justify-between gap-2">
         <span
           className="line-clamp-2 min-w-0 text-[0.7rem] leading-snug text-base-content/65"
           title={caption || undefined}
@@ -75,21 +71,9 @@ export function ShootingPanel({
             caption
           )}
         </span>
-        <div className="flex shrink-0 gap-1" role="group" aria-label={`${team} shooting view`}>
-          {views.map(({ view: v, label }) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => set(v)}
-              className={`rounded-field border px-2 py-0.5 text-[0.65rem] font-bold ${view === v ? "border-base-content/40 bg-base-300/60" : "border-base-300 text-base-content/70"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      {/* The buttons are the keyboard route; a click anywhere on the court is the mouse shortcut. The court is as tall as its width
+
+      </div>}
+      {/* The shared buttons are the keyboard route; a click anywhere on the court is the mouse shortcut. The court is as tall as its width
           allows; on a desktop it shrinks, keeping its shape, when the column is too short for it. */}
       <div
         className="cursor-pointer lg:min-h-0 lg:flex-1"

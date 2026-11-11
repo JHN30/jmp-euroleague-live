@@ -1,3 +1,4 @@
+import { tvCode } from "./teams.ts";
 import type { EndpointData } from "../../shared/model.ts";
 import { currentScore } from "./scoring.ts";
 import { isFieldGoal } from "./zones.ts";
@@ -25,4 +26,16 @@ export function shotsBehind(data: Partial<EndpointData>, code: string, i: 0 | 1)
   if (!team) return false;
   const shots = (data.points ?? []).filter((s) => isFieldGoal(s) && s.team === code).length;
   return shots < attempts(team.totals.two) + attempts(team.totals.three);
+}
+
+export function lagNotes(data: Partial<EndpointData>) {
+  return ([0, 1] as const).flatMap(i => {
+    const h = data.header;
+    const code = (i === 0 ? h?.homeCode : h?.awayCode) ?? "";
+    const team = tvCode(h, code) || (i === 0 ? "Home" : "Away");
+    return [
+      playsBehind(data, code, i) ? `${team}: Play-by-play has not caught up with the score yet` : "",
+      shotsBehind(data, code, i) ? `${team}: Shot data has not caught up with the box score yet` : "",
+    ].filter(Boolean);
+  });
 }

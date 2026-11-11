@@ -217,9 +217,8 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.ok(markers.includes('circle')&&markers.includes('path'),'made and missed markers');
   // Dashboard shooting panels: both teams' heat maps first; a click on either switches both to shot charts, and back.
   await tab(browser,'Dashboard');
-  // Score evolution: each line has a head dot on its last point, and the drawn points are the recording's own series.
-  const heads=await browser.evaluate<string[]>(`['home','away'].map(side=>{const p=document.querySelector('[data-testid=dashboard] polyline.line-'+side);const h=document.querySelector('[data-testid=dashboard] [data-testid=evolution-head][data-side='+side+']');const pts=p.getAttribute('points').trim().split(' ');const last=pts.at(-1).split(',').map(Number);return [pts.length,Math.abs(last[0]-Number(h.getAttribute('cx')))<0.01&&Math.abs(last[1]-Number(h.getAttribute('cy')))<0.01].join(':')})`);
-  assert.deepEqual(heads,[`${recordedStore.state.data.evolution!.home.length}:true`,`${recordedStore.state.data.evolution!.away.length}:true`]);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=lead-chart]').length`),1);
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=lead-readout]').textContent`),/PAR 85, CZV 82.*PAR leads by 3/);
   // The header carries compact period scores under the TV codes; the total matches the final score.
   assert.equal(await browser.evaluate<string>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody th')].map(t=>t.textContent).join(',')`),recordedStore.state.data.header!.tvCodes.join(','));
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] [data-testid=period-total]')].map(c=>c.textContent)`),['85','82']);
@@ -240,7 +239,7 @@ test('a finished game downloads once and plays in the browser without an event s
    // Either panel's click switches both, so the other side follows.
    for(const other of ['home','away'])await waitFor<string>(browser,`${shooting(other)}.dataset.view`,v=>v==='shots',5000,`${other} shot chart after a ${side} click`);
    assert.equal(await browser.evaluate<number>(`${shooting(side)}.querySelectorAll('[data-testid=shot-markers] > *').length`),own);
-   await browser.evaluate(`[...${shooting(side)}.querySelectorAll('button')].find(b=>b.textContent==='Zones').click(),true`);
+   await browser.evaluate(`[...document.querySelectorAll('[data-testid=dashboard-shooting-switch] button')].find(b=>b.textContent==='Zones').click(),true`);
    for(const other of ['home','away'])await waitFor<string>(browser,`${shooting(other)}.dataset.view`,v=>v==='zones',5000,`${other} heat map after a ${side} click`);
   }
   assert.equal(zoneAttempts,located);
@@ -254,12 +253,11 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=detail-page] [data-testid=better]').length`),0);
   await backToDashboard(browser);
   await openDetail(browser,'score-evolution');
-  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=detail-page][data-detail=score-evolution] [data-testid=evolution-head]').length`,n=>n===2,5000,'two head dots in the Score evolution view');
+  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=detail-page][data-detail=score-evolution] [data-testid=lead-chart]').length`,n=>n===1,5000,'lead chart in the Score evolution view');
   // Period dividers, the score beside each line end, and each team's biggest lead (game 66 has both leading at some point).
   const evo=`document.querySelector('[data-testid=detail-page][data-detail=score-evolution]')`;
   assert.deepEqual(await browser.evaluate<string[]>(`[...${evo}.querySelectorAll('[data-testid=evolution-period] text')].map(t=>t.textContent)`),['Q1','Q2','Q3','Q4','OT1']);
-  assert.equal(await browser.evaluate<number>(`${evo}.querySelectorAll('[data-testid=evolution-end]').length`),2);
-  assert.match(await browser.evaluate<string>(`${evo}.querySelector('svg').getAttribute('aria-label')`),/; now PAR \d+, CZV \d+; PAR biggest lead \d+ at \d+′/);
+  assert.match(await browser.evaluate<string>(`${evo}.querySelector('[data-testid=lead-readout]').textContent`),/PAR 85, CZV 82.*PAR leads by 3/);
   await backToDashboard(browser);
   await openDetail(browser,'plays');
   // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.
@@ -637,6 +635,12 @@ test('team column headings keep all detail actions and recording metadata follow
    const shot=await browser.send('Page.captureScreenshot',{format:'png'});
    writeFileSync(join(tmpdir(),`jmp-header-cleanup-${width}.png`),Buffer.from(shot.data,'base64'));
   }
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=dashboard-shooting-switch]').length`),1);
+  await browser.evaluate(`document.querySelector('[data-testid=lead-chart]').focus(),true`);
+  await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Home'});
+  await waitFor<string>(browser,`document.querySelector('[data-testid=lead-readout]').textContent`,v=>v.startsWith('0 min'),5000,'keyboard chart readout');
+  await browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight'});
+  assert.notEqual(await browser.evaluate<string>(`document.querySelector('[data-testid=lead-chart]').getAttribute('aria-valuenow')`),'0');
   await tab(browser,'Source health');
   const recorded=`document.querySelector('[data-testid=recorded-at]').textContent`;
   const before=await browser.evaluate<string>(recorded);

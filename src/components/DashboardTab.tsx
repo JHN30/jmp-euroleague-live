@@ -8,7 +8,7 @@ import { ShootingPanel, type ShootingView } from "./ShootingPanel.tsx";
 import { Scoreboard } from "./Scoreboard.tsx";
 import { DetailsButton } from "./ui.tsx";
 import type { DetailView } from "../lib/detail.ts";
-import { playsBehind, shotsBehind } from "../lib/lag.ts";
+import { lagNotes } from "../lib/lag.ts";
 import { snapDelta } from "../lib/snap.ts";
 
 // How long the dashboard takes to glide back into place.
@@ -29,17 +29,12 @@ function DashPanel({ name, className = "", children }: { name: string; className
   );
 }
 
-/**
- * A team panel: its title and detail action, then its content. `behind` names the feed that has not caught up
- * with a fresher one yet; the panel then shows an "Updating" chip with that explanation.
- */
 function TeamPanel({
   side,
   title,
   view,
   onOpen,
   code,
-  behind,
   className,
   children,
 }: {
@@ -48,7 +43,6 @@ function TeamPanel({
   view: DetailView;
   onOpen: Open;
   code?: string;
-  behind?: string;
   className: string;
   children: ReactNode;
 }) {
@@ -56,21 +50,9 @@ function TeamPanel({
   const name = `${side}-${title.toLowerCase().replace(/\W+/g, "-")}`;
   return (
     <DashPanel name={name} className={className}>
-      {/* While the Updating chip shows, a narrow panel moves the chips to a second line instead of overflowing. */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="text-sm font-bold tracking-tight">{title}</h3>
         <span className="ml-auto flex items-center gap-2">
-          {behind && (
-            <span
-              className="inline-flex items-center gap-1.5 rounded-field border border-warning/40 bg-warning/10 px-2 py-0.5 text-[0.65rem] font-bold text-warning"
-              title={behind}
-              data-testid="catching-up"
-            >
-              {/* Only the dot breathes, so the chip never changes size. */}
-              <i className="lag-pulse size-1.5 rounded-full bg-warning" aria-hidden="true" />
-              Updating
-            </span>
-          )}
           <DetailsButton view={view} from={name} onOpen={onOpen} team={code || (home ? "Home" : "Away")} />
         </span>
       </div>
@@ -103,10 +85,6 @@ function TeamColumn({
   const code = side === "home" ? header?.homeCode : header?.awayCode;
   const label = code && tvCode(header, code);
   const i = side === "home" ? 0 : 1;
-  const playsLag = playsBehind(game.data, code ?? "", i) ? "Play-by-play has not caught up with the score yet" : undefined;
-  const shotsLag = shotsBehind(game.data, code ?? "", i)
-    ? "Shot data has not caught up with the box score yet"
-    : undefined;
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2 lg:h-full">
       <h2
@@ -124,7 +102,6 @@ function TeamColumn({
         view="plays"
         onOpen={onOpen}
         code={label}
-        behind={playsLag}
         className="lg:min-h-49 lg:flex-1"
       >
         <KeyPlays plays={plays} code={code ?? ""} header={header} gameKey={game.key} />
@@ -135,7 +112,6 @@ function TeamColumn({
         view="shooting"
         onOpen={onOpen}
         code={label}
-        behind={shotsLag}
         className="lg:flex-initial"
       >
         <ShootingPanel game={game} side={side} view={shooting} onView={onShooting} />
@@ -169,6 +145,7 @@ export function DashboardTab({
   const [choice, setChoice] = useState<{ key: string; view: ShootingView }>({ key: game.key, view: "zones" });
   const shooting = choice.key === game.key ? choice.view : "zones";
   const setShooting = (view: ShootingView) => setChoice({ key: game.key, view });
+  const lag = lagNotes(game.data);
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (window.matchMedia("(min-width: 64rem)").matches) grid.current?.scrollIntoView({ block: "start" });
@@ -241,6 +218,21 @@ export function DashboardTab({
             fill
             action={<DetailsButton view="game-summary" from="header" onOpen={onOpen} />}
           />
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-2 text-xs text-base-content/70">
+          <div role="group" aria-label="Shooting view for both teams" data-testid="dashboard-shooting-switch" className="flex items-center gap-2">
+            <span>Both courts</span>
+            {(["zones", "shots"] as const).map(view => <button key={view} type="button" aria-pressed={shooting === view}
+              onClick={() => setShooting(view)} className={`rounded-field border px-2 py-1 ${shooting === view ? "border-primary text-primary" : "border-base-300"}`}>
+              {view === "zones" ? "Zones" : "Shots"}
+            </button>)}
+          </div>
+          {lag.length > 0 && <div className="group relative" data-testid="catching-up">
+            <button type="button" className="text-warning" aria-label={`Updating: ${lag.join("; ")}`} title={lag.join("; ")}>Updating</button>
+            <div role="tooltip" className="absolute right-0 bottom-full z-20 hidden w-64 max-w-[80vw] rounded-field border border-base-300 bg-base-100 p-3 text-xs shadow-lg group-hover:block group-focus-within:block">
+              {lag.map(note => <p key={note}>{note}</p>)}
+            </div>
+          </div>}
         </div>
         <DashPanel name="score-evolution" className="lg:flex-48">
           <div className="mb-3 flex items-center justify-between gap-3">
