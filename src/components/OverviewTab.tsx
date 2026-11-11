@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
-import type { GameState, Header, Play } from "../../shared/model.ts";
+import type { GameState, Header, Play, TeamBox } from "../../shared/model.ts";
 import { teamStatGroups } from "../lib/boxstats.ts";
 import { fullName } from "../lib/events.ts";
 import { startText } from "../lib/format.ts";
 import { displayPeriod, gameStatus, type GameStatus } from "../lib/moments.ts";
 import { crowd, headerDate, readable } from "../lib/overview.ts";
-import { periodRows } from "../lib/quarters.ts";
+import { periodColumns, periodNumber, periodPlayed, runningScores } from "../lib/quarters.ts";
 import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
-import { statusTone } from "../lib/styles.ts";
+import { focusRing, statusTone } from "../lib/styles.ts";
 import { sideCodes } from "../lib/teams.ts";
 import { Compare } from "./charts.tsx";
 import { Dot, Empty, Panel, PanelTitle } from "./ui.tsx";
@@ -33,7 +33,7 @@ function status(game: GameState, h: Header, plays: Play[]): GameStatus {
 
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
+    <dl className="grid grid-cols-[auto_1fr] content-start gap-x-4 gap-y-1.5 text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="micro-label self-center">{label}</dt>
@@ -44,6 +44,7 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
+/** The game facts in two columns from `sm` up: status, competition, and phase; then tip-off, arena, and attendance. */
 function GamePanel({ game, h, plays }: { game: GameState; h: Header; plays: Play[] }) {
   const s = status(game, h, plays);
   const tipOff = game.schedule
@@ -51,35 +52,105 @@ function GamePanel({ game, h, plays }: { game: GameState; h: Header; plays: Play
     : h.date && `${headerDate(h.date)}${h.hour ? ` · ${h.hour} Central European time` : ""}`;
   const people = crowd(h.attendance, game.schedule?.capacity);
   return (
-    <Facts
-      rows={[
-        [
-          "Status",
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wider ${statusTone[s.tone]}`}
-            data-testid="overview-status"
-          >
-            {game.phase === "in-progress" && s.tone === "live" && <Dot tone="live" />}
-            {s.label}
-          </span>,
-        ],
-        ["Competition", readable(h.competition)],
-        ["Phase", [readable(h.phase), h.round && `Round ${h.round}`].filter(Boolean).join(" · ")],
-        ["Tip-off", tipOff],
-        ["Arena", readable(h.venue)],
-        [
-          "Attendance",
-          <span className="block" data-testid="overview-crowd">
-            {people.text}
-            {people.share !== null && (
-              <span className="mt-1.5 block h-1.5 max-w-60 overflow-hidden rounded-full bg-base-300" aria-hidden="true">
-                <i className="block h-full rounded-full bg-primary" style={{ width: `${people.share * 100}%` }} />
-              </span>
-            )}
-          </span>,
-        ],
-      ]}
-    />
+    <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+      <Facts
+        rows={[
+          [
+            "Status",
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wider ${statusTone[s.tone]}`}
+              data-testid="overview-status"
+            >
+              {game.phase === "in-progress" && s.tone === "live" && <Dot tone="live" />}
+              {s.label}
+            </span>,
+          ],
+          ["Competition", readable(h.competition)],
+          ["Phase", [readable(h.phase), h.round && `Round ${h.round}`].filter(Boolean).join(" · ")],
+        ]}
+      />
+      <Facts
+        rows={[
+          ["Tip-off", tipOff],
+          ["Arena", readable(h.venue)],
+          [
+            "Attendance",
+            <span className="block" data-testid="overview-crowd">
+              {people.text}
+              {people.share !== null && (
+                <span className="mt-1 block h-1 max-w-60 overflow-hidden rounded-full bg-base-300" aria-hidden="true">
+                  <i className="block h-full rounded-full bg-primary" style={{ width: `${people.share * 100}%` }} />
+                </span>
+              )}
+            </span>,
+          ],
+        ]}
+      />
+    </div>
+  );
+}
+
+/**
+ * Points per period for both teams with the total, then the score after each period. Every regulation period shows
+ * from the start; one not played yet reads "–" (the feed reports 0 for it).
+ */
+function PeriodTable({ box, codes, period }: { box: TeamBox[]; codes: [string, string]; period: number }) {
+  const columns = periodColumns(box);
+  const after = runningScores(box, columns.map((c) => c.key));
+  const cell = "px-2 py-1 text-right tabular-nums first:text-left";
+  const line = "border-b border-base-300/60";
+  const dash = <span className="text-base-content/60">–</span>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse whitespace-nowrap text-sm" data-testid="overview-periods">
+        <caption className="sr-only">Points by period and the score after each</caption>
+        <thead>
+          <tr className="text-[0.7rem] font-extrabold uppercase tracking-wider text-base-content/60">
+            <th scope="col" className={`${cell} ${line}`}>
+              <span className="sr-only">Team</span>
+            </th>
+            {columns.map(({ key, label }) => (
+              <th key={key} scope="col" className={`${cell} ${line}`}>
+                {label}
+              </th>
+            ))}
+            <th scope="col" className={`${cell} ${line}`}>
+              TOT
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {box.slice(0, 2).map((t, i) => (
+            <tr key={i}>
+              <th
+                scope="row"
+                className={`${cell} ${line} font-extrabold tracking-wide ${i === 0 ? "text-primary" : "text-secondary"}`}
+                title={readable(t.name)}
+              >
+                {codes[i] || readable(t.name)}
+              </th>
+              {columns.map(({ key, n }) => (
+                <td key={key} className={`${cell} ${line}`}>
+                  {periodPlayed(box, key, n, period) ? (t.quarters[key] ?? "–") : dash}
+                </td>
+              ))}
+              <td className={`${cell} ${line} font-black`}>{t.totals.points}</td>
+            </tr>
+          ))}
+          <tr className="text-xs text-base-content/70" data-testid="running-scores">
+            <th scope="row" className={`${cell} font-semibold`}>
+              Score
+            </th>
+            {columns.map(({ key, n }, i) => (
+              <td key={key} className={cell}>
+                {after[i] && periodPlayed(box, key, n, period) ? `${after[i]![0]}–${after[i]![1]}` : dash}
+              </td>
+            ))}
+            <td className={cell} />
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -89,62 +160,72 @@ function Timeouts({ taken, tone }: { taken: number; tone: string }) {
   return (
     <span className="inline-flex items-center gap-1" aria-label={`${taken} timeouts taken`}>
       {Array.from({ length: pips }, (_, i) => (
-        <i key={i} className={`size-2.5 rounded-full ${i < taken ? tone : "border border-base-content/30"}`} />
+        <i key={i} className={`size-2 rounded-full ${i < taken ? tone : "border border-base-content/30"}`} />
       ))}
-      <span className="ml-1.5 tabular-nums">{taken}</span>
+      <span className="ml-1 tabular-nums">{taken}</span>
     </span>
   );
 }
 
+/** Per team its name and code, then coach and timeouts on one line; the referees on one line under both. */
 function TeamsPanel({ h }: { h: Header }) {
   const teams = [
     { name: h.home, code: sideCodes(h)[0], text: "text-primary", fill: "bg-primary", edge: "border-primary" },
     { name: h.away, code: sideCodes(h)[1], text: "text-secondary", fill: "bg-secondary", edge: "border-secondary" },
   ];
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         {teams.map((t, i) => (
           <div key={i} className={`min-w-0 border-l-4 pl-3 ${t.edge}`} data-testid="overview-team">
-            <p className={`text-sm font-black ${t.text}`}>{readable(t.name)}</p>
-            <p className="mb-3 text-xs font-bold text-base-content/65">{t.code}</p>
-            <Facts
-              rows={[
-                ["Head coach", fullName(h.coaches[i])],
-                ["Timeouts", <Timeouts taken={h.timeouts[i]} tone={t.fill} />],
-                ["Team fouls*", h.fouls[i] ?? "—"],
-              ]}
-            />
+            <p className="text-sm font-black">
+              <span className={t.text}>{readable(t.name)}</span>{" "}
+              <span className="text-xs font-bold text-base-content/65">{t.code}</span>
+            </p>
+            <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <span className="min-w-0">
+                <span className="micro-label mr-1.5">Coach</span>
+                <span className="font-semibold" data-testid="overview-coach">
+                  {fullName(h.coaches[i]) || "—"}
+                </span>
+              </span>
+              <span className="inline-flex items-center">
+                <span className="micro-label mr-1.5">Timeouts</span>
+                <Timeouts taken={h.timeouts[i]} tone={t.fill} />
+              </span>
+            </p>
           </div>
         ))}
       </div>
-      <div>
-        <p className="micro-label mb-2">Referees</p>
+      <p className="text-sm">
+        <span className="micro-label mr-1.5">Referees</span>
         {h.referees.length ? (
-          <ul className="flex flex-wrap gap-2" data-testid="referees">
+          <span className="font-semibold" role="list" data-testid="referees">
             {h.referees.map((r, i) => (
-              <li key={r} className="rounded-field border border-base-300 px-2.5 py-1 text-sm font-semibold">
-                <span className="mr-1.5 text-xs text-base-content/60">{i + 1}</span>
+              <span key={r} role="listitem">
+                {i > 0 && <span className="text-base-content/50"> · </span>}
                 {fullName(r)}
-              </li>
+              </span>
             ))}
-          </ul>
+          </span>
         ) : (
-          <p className="text-sm text-base-content/60">Not announced yet</p>
+          <span className="text-base-content/60">Not announced yet</span>
         )}
-      </div>
-      <p className="text-xs leading-relaxed text-base-content/60">
-        * Includes technical and unsportsmanlike fouls, which the box score leaves out.
       </p>
     </div>
   );
 }
 
-/** The game at a glance: Header's game facts, teams, and officials, then period scores and team statistics. */
-export function OverviewTab({ game, plays }: { game: GameState; plays: Play[] }) {
+/**
+ * The game at a glance: Header's game facts, period scores, teams, and officials, then the headline team statistics,
+ * with a way to the full comparison.
+ */
+export function OverviewTab({ game, plays, onCompare }: { game: GameState; plays: Play[]; onCompare: () => void }) {
   const h = game.data.header;
-  const box = reconcileBox(game.data.boxscore, currentScore(game.data), currentPeriod(game.data));
+  const period = currentPeriod(game.data);
+  const box = reconcileBox(game.data.boxscore, currentScore(game.data), period);
   const groups = teamStatGroups(game.data.boxscore, h);
+  const codes: [string, string] = h ? sideCodes(h) : ["", ""];
   return (
     // Two columns on desktop that end level: the game facts stacked on the left, whose last panel takes up any
     // difference, and team stats alone on the right, stretched by the grid.
@@ -155,27 +236,36 @@ export function OverviewTab({ game, plays }: { game: GameState; plays: Play[] })
           {h ? <GamePanel game={game} h={h} plays={plays} /> : <Empty text="Waiting for the game header." />}
         </Panel>
         <Panel>
-          <PanelTitle title="Score by quarter" note="Points in each period, with the score after it" />
-          {box?.length ? <Compare rows={periodRows(box)} /> : <Empty text="Waiting for period scores." />}
+          <PanelTitle title="Score by quarter" note="Points in each period; the Score row is the score after it" />
+          {box && box.length > 1 ? (
+            <PeriodTable box={box} codes={codes} period={periodNumber(period)} />
+          ) : (
+            <Empty text="Waiting for period scores." />
+          )}
         </Panel>
         <Panel className="flex-1">
-          <PanelTitle title="Teams and officials" note="Timeouts taken and team fouls for the whole game" />
+          <PanelTitle title="Teams and officials" note="Timeouts taken for the whole game" />
           {h ? <TeamsPanel h={h} /> : <Empty text="Waiting for the game header." />}
         </Panel>
       </div>
       <Panel>
-        <PanelTitle title="Team stats" note="Box score totals; team fouls from Header" />
+        <PanelTitle title="Team stats" note="Box score totals, team fouls from Header; a dot marks the better side" />
         {groups.length ? (
-          <div className="grid gap-6" data-testid="team-stats">
+          <div className="grid gap-3" data-testid="team-stats">
             {groups.map((g) => (
               <section key={g.title}>
-                <h4 className="micro-label mb-3">{g.title}</h4>
+                <h4 className="micro-label mb-1.5">{g.title}</h4>
                 <Compare rows={g.rows} />
               </section>
             ))}
-            <p className="text-xs leading-relaxed text-base-content/60">
-              * Includes technical and unsportsmanlike fouls, which the box score leaves out.
-            </p>
+            <button
+              type="button"
+              onClick={onCompare}
+              className={`justify-self-center rounded-field border border-base-300 px-3 py-1 text-xs font-bold text-base-content/70 hover:border-primary/60 hover:text-primary ${focusRing}`}
+              data-testid="full-comparison"
+            >
+              Full comparison ›
+            </button>
           </div>
         ) : (
           <Empty text="Waiting for box score data." />

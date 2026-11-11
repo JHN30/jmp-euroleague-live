@@ -17,7 +17,7 @@ const parts = [
 function PointsBars({ split, codes }: { split: [PointsSplit, PointsSplit]; codes: [string, string] }) {
   const top = Math.max(split[0].total, split[1].total, 1);
   return (
-    <div className="mb-6 grid gap-3" data-testid="points-split">
+    <div className="mb-4 grid gap-3" data-testid="points-split">
       {split.map((s, side) => (
         <div key={side} className="grid grid-cols-[3rem_1fr] items-center gap-3">
           <span className={`text-sm font-black ${side ? "text-secondary" : "text-primary"}`}>{codes[side]}</span>
@@ -80,11 +80,6 @@ export function TeamComparisonTab({ game }: { game: GameState }) {
                 <PanelTitle title={g.title} note={notes[g.title]} />
                 {i === 0 && <PointsBars split={data.split} codes={h.tvCodes} />}
                 <Compare rows={g.rows} />
-                {g.rows.some((r) => r.label === "Team fouls*") && (
-                  <p className="mt-4 text-xs leading-relaxed text-base-content/60">
-                    * Includes technical and unsportsmanlike fouls, which the box score leaves out.
-                  </p>
-                )}
               </div>
             </Panel>
           ))}

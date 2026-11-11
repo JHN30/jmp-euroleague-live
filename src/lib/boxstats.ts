@@ -77,7 +77,8 @@ export function advancedStats(p: Player, team?: Player): AdvancedStats {
 
 /**
  * A side-by-side team statistic; null where there is nothing to show. `decimals` fixes how many the value shows,
- * `detail` is small text under each side's value (made/attempted), `note` small text under the label. `better` marks the
+ * `detail` is small text beside each side's value (made/attempted), `note` small text under the label, `hint` an
+ * explanation behind an asterisk on the label. `better` marks the
  * side with the higher or lower value, `display` replaces the shown values, and a `shared` row is one game-wide value (`home`)
  * shown under the label without a share bar.
  */
@@ -91,19 +92,29 @@ export type StatRow = {
   better?: "high" | "low";
   display?: [string, string];
   shared?: true;
+  hint?: string;
 };
+
+/** Why Header's team fouls differ from the box score's: shown once, on the row's asterisk. */
+export const TEAM_FOULS_HINT = "Includes technical and unsportsmanlike fouls, which the box score leaves out.";
 export type StatGroup = { title: string; rows: StatRow[] };
 
 const ratio = (made: number, attempted: number) => (attempted > 0 ? Math.round((1000 * made) / attempted) / 10 : null);
 
 /**
- * The Overview's team statistics in groups, from the box score totals plus Header's team fouls once it reports them.
- * Header's team fouls also count technical and unsportsmanlike fouls, which the box score leaves out.
+ * The Overview's headline team statistics in groups, from the box score totals plus Header's team fouls once it reports
+ * them; each row says which side is better (fewer turnovers and team fouls). Header's team fouls also count technical
+ * and unsportsmanlike fouls, which the box score leaves out.
  */
 export function teamStatGroups(box: TeamBox[] | undefined, header: Header | undefined): StatGroup[] {
   if (!box || box.length < 2) return [];
   const [home, away] = box.map((t) => t.totals);
-  const count = (label: string, value: (p: Player) => number): StatRow => ({ label, home: value(home), away: value(away) });
+  const count = (label: string, value: (p: Player) => number, better: "high" | "low" = "high"): StatRow => ({
+    label,
+    home: value(home),
+    away: value(away),
+    better,
+  });
   const pct = (label: string, value: (p: Player) => { made: number; attempted: number }): StatRow => {
     const [a, b] = [home, away].map(value);
     return {
@@ -112,14 +123,15 @@ export function teamStatGroups(box: TeamBox[] | undefined, header: Header | unde
       away: ratio(b.made, b.attempted),
       decimals: 1,
       detail: [`${a.made}/${a.attempted}`, `${b.made}/${b.attempted}`],
+      better: "high",
     };
   };
+  const split = (p: Player) => `${p.offRebounds} off, ${p.defRebounds} def`;
   const fouls = header?.fouls;
   return [
     {
       title: "Shooting",
       rows: [
-        count("Points", (p) => p.points),
         pct("Field goals %", (p) => {
           const t = totals(p);
           return { made: t.fgm, attempted: t.fga };
@@ -131,11 +143,7 @@ export function teamStatGroups(box: TeamBox[] | undefined, header: Header | unde
     },
     {
       title: "Rebounds",
-      rows: [
-        count("Offensive", (p) => p.offRebounds),
-        count("Defensive", (p) => p.defRebounds),
-        count("Total", (p) => p.rebounds),
-      ],
+      rows: [{ ...count("Rebounds", (p) => p.rebounds), detail: [split(home), split(away)] }],
     },
     {
       title: "Playmaking and defense",
@@ -143,13 +151,15 @@ export function teamStatGroups(box: TeamBox[] | undefined, header: Header | unde
         count("Assists", (p) => p.assists),
         count("Steals", (p) => p.steals),
         count("Blocks", (p) => p.blocks),
-        count("Turnovers", (p) => p.turnovers),
+        count("Turnovers", (p) => p.turnovers, "low"),
       ],
     },
     {
       title: "Fouls and PIR",
       rows: [
-        ...(fouls && (fouls[0] !== null || fouls[1] !== null) ? [{ label: "Team fouls*", home: fouls[0], away: fouls[1] }] : []),
+        ...(fouls && (fouls[0] !== null || fouls[1] !== null)
+          ? [{ label: "Team fouls", home: fouls[0], away: fouls[1], better: "low" as const, hint: TEAM_FOULS_HINT }]
+          : []),
         count("PIR", (p) => p.pir),
       ],
     },

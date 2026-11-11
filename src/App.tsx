@@ -142,7 +142,13 @@ export function App() {
                     restoreFocus={openedFrom.current}
                   />
                 )}
-                {view === "Overview" && <OverviewTab game={game} plays={game.data.playbyplay?.plays ?? []} />}
+                {view === "Overview" && (
+                  <OverviewTab
+                    game={game}
+                    plays={game.data.playbyplay?.plays ?? []}
+                    onCompare={() => chooseTab("Team comparison")}
+                  />
+                )}
                 {view === "Box score" && (
                   <BoxScoreTab game={game} team={team} onTeam={setTeam} view={boxView} onView={setBoxView} />
                 )}

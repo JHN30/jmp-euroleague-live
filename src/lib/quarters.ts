@@ -1,5 +1,4 @@
 import type { TeamBox } from "../../shared/model.ts";
-import type { StatRow } from "./boxstats.ts";
 
 const order = (s: string) => (s.startsWith("Extra") ? 4 + Number(s.replace("Extra", "")) : Number(s.replace("Quarter", "")));
 
@@ -31,18 +30,3 @@ export function runningScores(box: TeamBox[], keys: string[]): ([number, number]
   });
 }
 
-/** The Overview's period rows: each team's points per period with the score after it as the note, then the final total. */
-export function periodRows(box: TeamBox[] | undefined): StatRow[] {
-  if (!box || box.length < 2) return [];
-  const columns = periodColumns(box);
-  const after = runningScores(box, columns.map((c) => c.key));
-  return [
-    ...columns.map(({ key, label }, i) => ({
-      label,
-      home: box[0].quarters[key] ?? null,
-      away: box[1].quarters[key] ?? null,
-      note: after[i] ? `${after[i]![0]}–${after[i]![1]} after ${label}` : undefined,
-    })),
-    { label: "Total", home: box[0].totals.points, away: box[1].totals.points },
-  ];
-}

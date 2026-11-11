@@ -6,7 +6,7 @@ import {normalize} from '../server/adapters.ts';
 import {teamStatGroups} from '../src/lib/boxstats.ts';
 import {fullName} from '../src/lib/events.ts';
 import {crowd,headerDate,readable} from '../src/lib/overview.ts';
-import {periodColumns,periodRows,runningScores} from '../src/lib/quarters.ts';
+import {periodColumns,runningScores} from '../src/lib/quarters.ts';
 import type {Header,Player,TeamBox} from '../shared/model.ts';
 const p=(o:Partial<Player>={}):Player=>({id:'',name:'Team total',number:'',minutes:'200:00',starter:false,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
 const team=(quarters:Record<string,number>,totals:Partial<Player>={}):TeamBox=>({name:'T',players:[],totals:p(totals),quarters});
@@ -40,31 +40,30 @@ test('the running score adds up period by period, overtime included, and stops a
  assert.deepEqual(runningScores(early,periodColumns(early).map(c=>c.key)),[[23,25],[28,32],null,null]);
 });
 
-test('team stats come in groups; percentages to one decimal with made/attempted, a dash for no attempts, team fouls only once reported',()=>{
- const box=[team({},{points:90,two:'23/46',three:'9/25',ft:'17/21',offRebounds:14,defRebounds:28,rebounds:42}),team({},{points:81,two:'20/40',three:'0/0',ft:'0/0'})];
+test('team stats: the headline rows in groups, percentages to one decimal with made/attempted, one rebounds row, team fouls only once reported',()=>{
+ const box=[team({},{points:90,two:'23/46',three:'9/25',ft:'17/21',offRebounds:14,defRebounds:28,rebounds:42,turnovers:12}),team({},{points:81,two:'20/40',three:'0/0',ft:'0/0',offRebounds:13,defRebounds:25,rebounds:38,turnovers:9})];
  const groups=teamStatGroups(box,{fouls:[null,null]} as unknown as Header);
  assert.deepEqual(groups.map(g=>[g.title,g.rows.map(r=>r.label)]),[
-  ['Shooting',['Points','Field goals %','Two-pointers %','Three-pointers %','Free throws %']],
-  ['Rebounds',['Offensive','Defensive','Total']],
+  ['Shooting',['Field goals %','Two-pointers %','Three-pointers %','Free throws %']],
+  ['Rebounds',['Rebounds']],
   ['Playmaking and defense',['Assists','Steals','Blocks','Turnovers']],
   ['Fouls and PIR',['PIR']],
  ]);
- const row=(label:string)=>groups.flatMap(g=>g.rows).find(r=>r.label===label);
- assert.deepEqual(row('Field goals %'),{label:'Field goals %',home:45.1,away:50,decimals:1,detail:['32/71','20/40']});
- assert.deepEqual(row('Three-pointers %'),{label:'Three-pointers %',home:36,away:null,decimals:1,detail:['9/25','0/0']});
- assert.deepEqual(row('Total'),{label:'Total',home:42,away:0});
- const fouled=teamStatGroups(box,{fouls:[26,null]} as unknown as Header).at(-1)!.rows;
- assert.deepEqual(fouled[0],{label:'Team fouls*',home:26,away:null});
+ const row=(label:string,g=groups)=>g.flatMap(g=>g.rows).find(r=>r.label===label);
+ assert.ok(!row('Points'),'the scoreboard already shows points');
+ assert.deepEqual(row('Field goals %'),{label:'Field goals %',home:45.1,away:50,decimals:1,detail:['32/71','20/40'],better:'high'});
+ assert.deepEqual(row('Three-pointers %'),{label:'Three-pointers %',home:36,away:null,decimals:1,detail:['9/25','0/0'],better:'high'});
+ assert.deepEqual(row('Rebounds'),{label:'Rebounds',home:42,away:38,better:'high',detail:['14 off, 28 def','13 off, 25 def']});
+ const fouled=teamStatGroups(box,{fouls:[26,null]} as unknown as Header);
+ assert.equal(fouled.flatMap(g=>g.rows).length,11,'11 rows once team fouls are reported');
+ assert.deepEqual(row('Team fouls',fouled),{label:'Team fouls',home:26,away:null,better:'low',hint:'Includes technical and unsportsmanlike fouls, which the box score leaves out.'});
  assert.deepEqual(teamStatGroups(undefined,undefined),[]);
 });
 
-test('period rows: points per period with the score after it, then the total',()=>{
- const box=[team({Quarter1:23,Quarter2:13,Quarter3:28,Quarter4:26,Extra1:9},{points:99}),team({Quarter1:25,Quarter2:23,Quarter3:14,Quarter4:28,Extra1:4},{points:94})];
- assert.deepEqual(periodRows(box).map(r=>[r.label,r.home,r.away,r.note]),[
-  ['Q1',23,25,'23–25 after Q1'],['Q2',13,23,'36–48 after Q2'],['Q3',28,14,'64–62 after Q3'],['Q4',26,28,'90–90 after Q4'],['OT1',9,4,'99–94 after OT1'],['Total',99,94,undefined],
- ]);
- assert.deepEqual(periodRows([team({Quarter1:20}),team({Quarter1:18})])[1],{label:'Q2',home:null,away:null,note:undefined});
- assert.deepEqual(periodRows(undefined),[]);
+test('team stats: turnovers and team fouls are lower-is-better, everything else higher-is-better',()=>{
+ const rows=teamStatGroups([team({},{}),team({},{})],{fouls:[20,22]} as unknown as Header).flatMap(g=>g.rows);
+ assert.deepEqual(rows.filter(r=>r.better==='low').map(r=>r.label),['Turnovers','Team fouls']);
+ assert.ok(rows.every(r=>r.better==='low'||r.better==='high'),'every row marks a better side');
 });
 
 test('feed capitals become readable names, dates, and crowd text',()=>{

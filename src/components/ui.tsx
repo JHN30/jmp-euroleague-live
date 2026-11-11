@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { detailViews, type DetailView } from "../lib/detail.ts";
 import { focusRing } from "../lib/styles.ts";
 
@@ -6,16 +6,41 @@ export function Panel({ children, className = "" }: { children: ReactNode; class
   return <section className={`panel min-w-0 p-3 ${className}`}>{children}</section>;
 }
 
+/**
+ * A small focusable mark whose explanation shows on hover and on keyboard focus. The text stays in the page (and is the
+ * mark's description) for screen readers. It is positioned against the nearest `relative` ancestor, across its width, so
+ * it never widens the page.
+ */
+export function Hint({ text, mark = "i", label, testId }: { text: string; mark?: string; label: string; testId?: string }) {
+  const id = useId();
+  return (
+    <span className="group/hint">
+      <button
+        type="button"
+        aria-label={label}
+        aria-describedby={id}
+        className={`ml-1 inline-grid size-4 cursor-help place-items-center rounded-full border border-base-content/30 align-middle text-[0.65rem] font-bold leading-none text-base-content/65 hover:border-primary/60 hover:text-primary ${focusRing}`}
+      >
+        {mark}
+      </button>
+      <span
+        id={id}
+        role="tooltip"
+        className="pointer-events-none absolute inset-x-0 top-full z-20 mt-1 rounded-box border border-base-300 bg-base-100 px-2.5 py-1.5 text-left text-xs font-normal leading-relaxed text-base-content/80 opacity-0 shadow-lg transition-opacity group-focus-within/hint:opacity-100 group-hover/hint:opacity-100"
+        data-testid={testId}
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
+
 export function PanelTitle({ title, note, children }: { title: ReactNode; note?: string; children?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-      <div className="min-w-0">
-        <h3 className="text-base font-bold tracking-tight">{title}</h3>
-        {note && (
-          <p className="mt-1 text-xs leading-relaxed text-base-content/65" data-testid="panel-note">
-            {note}
-          </p>
-        )}
+    <div className="relative mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex min-w-0 items-center">
+        <h3 className="min-w-0 text-base font-bold tracking-tight">{title}</h3>
+        {note && <Hint text={note} label="About this panel" testId="panel-note" />}
       </div>
       {children}
     </div>

@@ -1,5 +1,5 @@
 import type { Comparison, Header, Play, Player, Shot, TeamBox } from "../../shared/model.ts";
-import { shots, totals, type StatGroup, type StatRow } from "./boxstats.ts";
+import { shots, TEAM_FOULS_HINT, totals, type StatGroup, type StatRow } from "./boxstats.ts";
 import { gameFlow, type FlowMoment } from "./flow.ts";
 import { gameTime } from "./format.ts";
 import { hasLocation, shotZone } from "./zones.ts";
@@ -179,7 +179,7 @@ export function comparisonGroups({ box, header, plays, points, feed, final }: In
           row("Lead changes", [flow.changes, null], { shared: true }),
           row("Ties", [flow.ties, null], { shared: true }),
           row("Fouls committed", both((p) => p.foulsCommitted), { better: "low" }),
-          ...(fouls[0] !== null || fouls[1] !== null ? [row("Team fouls*", fouls, { better: "low" })] : []),
+          ...(fouls[0] !== null || fouls[1] !== null ? [row("Team fouls", fouls, { better: "low", hint: TEAM_FOULS_HINT })] : []),
           row("Free-throw attempts", both((_, t) => t.fta), { better: "high" }),
         ],
       },

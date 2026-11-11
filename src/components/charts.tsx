@@ -2,7 +2,7 @@ import type { GameState } from "../../shared/model.ts";
 import type { StatRow } from "../lib/boxstats.ts";
 import { periodColumns } from "../lib/quarters.ts";
 import { tableClass, tdClass, thClass } from "../lib/styles.ts";
-import { Empty } from "./ui.tsx";
+import { Empty, Hint } from "./ui.tsx";
 
 export { Evolution, EvolutionLegend } from "./Evolution.tsx";
 
@@ -69,19 +69,22 @@ function betterSide(r: StatRow) {
 }
 
 const Better = ({ className }: { className: string }) => (
-  <span className={`${className} inline-block size-1.5 rounded-full bg-current align-middle`} data-testid="better">
+  <span className={`${className} inline-block size-1.5 shrink-0 rounded-full bg-current align-middle`} data-testid="better">
     <span className="sr-only">better</span>
   </span>
 );
 
 /**
- * Team statistics side by side with a share bar; a null value shows "—". The feed Comparison rows fit as they are. A
- * `better` row marks the leading side with a dot; a `shared` row shows its one value under the label, without a bar.
+ * Team statistics side by side, one line each, with a thin share bar under it; a null value shows "—". The feed
+ * Comparison rows fit as they are. A `better` row marks the leading side with a dot, a `detail` (made/attempted) sits
+ * beside its value, and a `hint` row explains itself behind an asterisk; a `shared` row shows its one value under the
+ * label, without a bar.
  */
 export function Compare({ rows }: { rows: StatRow[] }) {
   if (!rows.length) return <Empty text="Comparison data will appear when available." />;
+  const detail = "text-[0.7rem] font-semibold text-base-content/60";
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-2">
       {rows.map((r) => {
         const [home, away] = [r.home ?? 0, r.away ?? 0];
         const share = home + away ? (home / (home + away)) * 100 : 50;
@@ -89,30 +92,31 @@ export function Compare({ rows }: { rows: StatRow[] }) {
         if (r.shared)
           return (
             <div key={r.label} className="text-center" data-testid="shared-row">
-              <span className="block text-xs font-semibold text-base-content/70">{r.label}</span>
+              <span className="text-xs font-semibold text-base-content/70">{r.label}</span>{" "}
               <strong className="text-sm font-black tabular-nums">{show(r.home)}</strong>
             </div>
           );
         const best = betterSide(r);
         return (
-          <div key={r.label}>
-            <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
-              <div className="tabular-nums">
+          <div key={r.label} className="relative" data-testid="compare-row">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-2">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums">
                 <strong className="text-sm font-black text-primary">{r.display?.[0] ?? show(r.home)}</strong>
-                {best === 0 && <Better className="ml-1.5 text-primary" />}
-                {r.detail && <span className="block text-[0.7rem] font-semibold text-base-content/60">{r.detail[0]}</span>}
+                {r.detail && <span className={detail}>{r.detail[0]}</span>}
+                {best === 0 && <Better className="self-center text-primary" />}
               </div>
-              <div className="text-center">
+              <div className="max-w-48 text-center leading-tight">
                 <span className="text-xs font-semibold text-base-content/70">{r.label}</span>
-                {r.note && <span className="block text-[0.7rem] font-semibold text-base-content/60">{r.note}</span>}
+                {r.hint && <Hint text={r.hint} mark="*" label={`About ${r.label}`} />}
+                {r.note && <span className={`block ${detail}`}>{r.note}</span>}
               </div>
-              <div className="text-right tabular-nums">
-                {best === 1 && <Better className="mr-1.5 text-secondary" />}
+              <div className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-1.5 tabular-nums">
+                {best === 1 && <Better className="self-center text-secondary" />}
+                {r.detail && <span className={detail}>{r.detail[1]}</span>}
                 <strong className="text-sm font-black text-secondary">{r.display?.[1] ?? show(r.away)}</strong>
-                {r.detail && <span className="block text-[0.7rem] font-semibold text-base-content/60">{r.detail[1]}</span>}
               </div>
             </div>
-            <div className="mt-1.5 flex h-1.5 gap-1 overflow-hidden rounded-full">
+            <div className="mt-0.5 flex h-1 gap-1 overflow-hidden rounded-full">
               <i className="rounded-full bg-primary" style={{ width: `${share}%` }} />
               <i className="flex-1 rounded-full bg-secondary" />
             </div>

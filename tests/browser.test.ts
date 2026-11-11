@@ -401,13 +401,17 @@ test('detail views have addresses: a link opens the view, Back leaves it, an unk
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('the Overview tab shows game facts, teams, officials, period scores, and team stats without page-wide scroll',{skip,timeout:90000},async()=>{
+test('the Overview tab fits one screen: game facts, period table, teams, officials, headline team stats, and hints',{skip,timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  const facts=`Object.fromEntries([...document.querySelectorAll('[data-testid=overview] dt')].map(dt=>[dt.textContent,dt.nextElementSibling.textContent]))`;
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
+ const overview=`document.querySelector('[data-testid=overview]')`;
+ const notes=`document.querySelectorAll('[data-testid=overview] [data-testid=panel-note]')`;
+ const hint=(i:number)=>`getComputedStyle(${notes}[${i}]).opacity`;
+ const clipped=`[...document.querySelectorAll('[data-testid=compare-row]')].filter(r=>r.scrollWidth>r.clientWidth+1).length`;
  try{
-  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Overview');
@@ -416,21 +420,57 @@ test('the Overview tab shows game facts, teams, officials, period scores, and te
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
   await waitFor<Record<string,string>>(browser,facts,v=>v.Status==='Final',10000,'the final state');
   const f=await browser.evaluate<Record<string,string>>(facts);
+  assert.deepEqual(Object.keys(f),['Status','Competition','Phase','Tip-off','Arena','Attendance']);
   assert.match(f.Competition,/^EuroLeague 20/);
-  assert.equal(f.Status,'Final');
   assert.match(f.Attendance,/^[\d,]+$/);
-  assert.ok(f.Arena.length>1&&f['Head coach'].length>1);
-  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=referees] li').length`),3);
+  assert.ok(f.Arena.length>1);
+  // Two columns of facts from sm up.
+  assert.equal(await browser.evaluate<number>(`new Set([...${overview}.querySelectorAll('dl')].map(d=>Math.round(d.getBoundingClientRect().top))).size`),1);
+  // The period table: Q1 to OT1 and the total, then the score after each period, ending at the final score.
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=overview-periods] thead th')].map(t=>t.textContent)`),['Team','Q1','Q2','Q3','Q4','OT1','TOT']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=running-scores] td')].map(t=>t.textContent).slice(3,5)`),['75–75','85–82']);
+  // Teams: coach and timeouts on one line; referees on one line.
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=overview-team]').length`),2);
-  // The score after Q4 is the final score; team stats come in groups, with the team fouls note.
-  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=overview]').textContent`),/75–75 after Q4.*85–82 after OT1/);
+  assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=overview-coach]')].every(c=>c.textContent.length>1)`));
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=referees] [role=listitem]').length`),3);
+  assert.equal(await browser.evaluate<number>(`new Set([...document.querySelectorAll('[data-testid=referees] [role=listitem]')].map(r=>Math.round(r.getBoundingClientRect().top))).size`),1,'referees on one line');
+  // Team stats: the headline rows only, the better side marked (the lower one for turnovers and fouls), one fouls explanation.
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=team-stats] h4')].map(h=>h.textContent)`),['Shooting','Rebounds','Playmaking and defense','Fouls and PIR']);
-  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=team-stats]').textContent`),/Team fouls\*.*Includes technical and unsportsmanlike fouls/);
-  // On desktop the stacked left column and Team stats on the right end level.
-  assert.equal(await browser.evaluate<number>(`(()=>{const [left,right]=document.querySelector('[data-testid=overview]').children;return Math.round(Math.abs(left.getBoundingClientRect().bottom-right.getBoundingClientRect().bottom))})()`),0);
+  const rows=await browser.evaluate<{label:string,home:number,away:number,dot:number}[]>(`[...document.querySelectorAll('[data-testid=team-stats] [data-testid=compare-row]')].map(r=>{const [l,c,a]=r.firstElementChild.children;return {label:c.querySelector('span').textContent,home:Number(l.querySelector('strong').textContent),away:Number(a.querySelector('strong').textContent),dot:l.querySelector('[data-testid=better]')?0:a.querySelector('[data-testid=better]')?1:-1}})`);
+  assert.deepEqual(rows.map(r=>r.label),['Field goals %','Two-pointers %','Three-pointers %','Free throws %','Rebounds','Assists','Steals','Blocks','Turnovers','Team fouls','PIR']);
+  for(const r of rows){
+   const want=r.home===r.away?-1:(r.home>r.away)===!['Turnovers','Team fouls'].includes(r.label)?0:1;
+   assert.equal(r.dot,want,r.label);
+  }
+  assert.equal((await browser.evaluate<string>(`${overview}.textContent`)).split('Includes technical and unsportsmanlike fouls').length-1,1,'the fouls explanation once');
+  // The whole tab fits one screen at 1366 x 768, its columns end level, and nothing scrolls sideways.
+  const height=await browser.evaluate<number>(`${overview}.getBoundingClientRect().height`);
+  assert.ok(height<=744,`at most 744 px tall (${height})`);
+  assert.equal(await browser.evaluate<number>(`(()=>{const [left,right]=${overview}.children;return Math.round(Math.abs(left.getBoundingClientRect().bottom-right.getBoundingClientRect().bottom))})()`),0);
   assert.equal(await browser.evaluate<number>(scroll),0);
+  // Panel notes sit behind an info mark: hidden, then shown on keyboard focus and on hover, always in the page.
+  assert.equal(await browser.evaluate<string>(hint(0)),'0');
+  assert.match(await browser.evaluate<string>(`${notes}[0].textContent`),/Points in each period/);
+  await browser.evaluate(`${notes}[0].previousElementSibling.focus(),true`);
+  await waitFor<string>(browser,hint(0),v=>v==='1',3000,'the note on keyboard focus');
+  await browser.evaluate(`document.activeElement.blur(),true`);
+  await waitFor<string>(browser,hint(0),v=>v==='0',3000,'the note hidden again');
+  const [x,y]=await browser.evaluate<[number,number]>(`(()=>{const r=${notes}[1].previousElementSibling.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
+  await waitFor<string>(browser,hint(1),v=>v==='1',3000,'the note on hover');
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+  // Phones: one column, no page-wide horizontal scroll, no stat row wider than its panel.
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
+  assert.equal(await browser.evaluate<number>(clipped),0);
+  // "Full comparison" opens the Team comparison tab, whose rows fit at 390 and 1366 px too.
+  await browser.evaluate(`document.querySelector('[data-testid=full-comparison]').click(),true`);
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=team-comparison]')`,v=>v,5000,'the Team comparison tab');
+  await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll on Team comparison at 390 px');
+  assert.equal(await browser.evaluate<number>(clipped),0);
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+  await waitFor<number>(browser,scroll,v=>v===0,5000,'no horizontal scroll on Team comparison at 1366 px');
+  assert.equal(await browser.evaluate<number>(clipped),0);
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
