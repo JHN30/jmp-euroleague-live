@@ -4,7 +4,7 @@ import {readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../server/recordings.ts';
 import {normalize} from '../server/adapters.ts';
-import {elapsedSeconds,gameFlow} from '../src/lib/flow.ts';
+import {elapsedSeconds,flowAxis,gameFlow,runLabelSides} from '../src/lib/flow.ts';
 import {playMinute} from '../src/lib/scoring.ts';
 import type {Header,Play} from '../shared/model.ts';
 const dir=fileURLToPath(new URL('../data/',import.meta.url));
@@ -38,6 +38,34 @@ test('game 66: lead changes, ties, leads, and longest run',()=>{
  assert.equal(f.ties,3);
  assert.deepEqual(f.leads.map(l=>l&&[l.size,l.period,l.clock,l.score.join('-')]),[[18,'Q3','08:55','56-38'],[4,'OT1','02:07','77-81']]);
  assert.deepEqual(f.longest&&[f.longest.team,f.longest.size,f.longest.period,f.longest.clock,f.longest.score.join('-')],[1,11,'Q4','05:29','68-64']);
+});
+
+test('game 66: each best run starts at its first basket, and the axis runs 20 up and 5 down',()=>{
+ const f=gameFlow(finals.find(g=>g.game==='66')!.plays,true);
+ // PAR's 9-0 starts with a basket 11 seconds before the end of Q1 and ends at 38-21 in Q2.
+ assert.deepEqual(f.runs.map(r=>r&&[r.size,r.from,r.seconds,r.score.join('-')]),[[9,589,722,'38-21'],[11,1923,2071,'68-64']]);
+ assert.deepEqual(flowAxis(f.leads),{step:5,top:20,bottom:5});
+});
+
+test('the axis keeps one gridline for a team that never led, and before tip-off; leads past 20 step by 10',()=>{
+ const f=gameFlow([play('Q1','09:30',[2,0]),play('Q1','09:00',[4,0]),play('Q1','08:30',[4,1],'FTM')],false);
+ assert.deepEqual(f.runs.map(r=>r&&[r.size,r.from]),[[4,30],[1,90]]);
+ assert.deepEqual(flowAxis(f.leads),{step:5,top:5,bottom:5});
+ assert.deepEqual(flowAxis(gameFlow([],false).leads),{step:5,top:5,bottom:5});
+ const lead=(team:0|1,size:number)=>({team,size,period:'Q1',clock:'05:00',score:[0,0] as [number,number],seconds:300});
+ assert.deepEqual(flowAxis([lead(0,23),lead(1,10)]),{step:10,top:30,bottom:10});
+ assert.deepEqual(flowAxis([lead(0,20),null]),{step:5,top:20,bottom:5});
+});
+
+test('run labels sit right of their bar unless that hits the next run or the edge, then left',()=>{
+ // Back to back, as in game 66 mid-Q2: the first label goes left so it does not cover the second bar.
+ assert.deepEqual(runLabelSides([{from:500,to:600,width:28},{from:605,to:680,width:28}],40,1000,5),['left','right']);
+ // Same, listed later run first.
+ assert.deepEqual(runLabelSides([{from:605,to:680,width:28},{from:500,to:600,width:28}],40,1000,5),['right','left']);
+ // Far apart: both right; at the right edge: left.
+ assert.deepEqual(runLabelSides([{from:100,to:200,width:28},{from:600,to:700,width:28}],40,1000,5),['right','right']);
+ assert.deepEqual(runLabelSides([{from:900,to:980,width:28}],40,1000,5),['left']);
+ assert.deepEqual(runLabelSides([],40,1000,5),[]);
 });
 
 test('time leading adds up to the whole game once it is final',()=>{

@@ -1,8 +1,11 @@
 import type { Play } from "../../shared/model.ts";
 import { keyMoments } from "./moments.ts";
 
-/** A team's peak lead or best run: its size and the play that reached it (period, clock, and the score after it). */
-export type FlowMoment = { team: 0 | 1; size: number; period: string; clock: string; score: [number, number]; seconds: number };
+/**
+ * A team's peak lead or best run: its size and the play that reached it (period, clock, and the score after it). A run
+ * also has `from`, the game time of its first basket.
+ */
+export type FlowMoment = { team: 0 | 1; size: number; period: string; clock: string; score: [number, number]; seconds: number; from?: number };
 
 export type GameFlow = {
   changes: number;
@@ -67,7 +70,7 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
   const leading = { home: 0, away: 0, tied: 0 };
   const points = [{ seconds: 0, margin: 0 }];
   let prev: [number, number] = [0, 0],
-    run = { team: -1, size: 0 },
+    run = { team: -1, size: 0, from: 0 },
     at = 0,
     margin = 0;
   const hold = (until: number) => {
@@ -92,8 +95,8 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
     for (const team of [0, 1] as const) {
       const gained = play.score[team] - prev[team];
       if (gained <= 0) continue;
-      run = run.team === team ? { team, size: run.size + gained } : { team, size: gained };
-      if (run.size > (runs[team]?.size ?? 0)) runs[team] = moment(team, run.size);
+      run = run.team === team ? { ...run, size: run.size + gained } : { team, size: gained, from: seconds };
+      if (run.size > (runs[team]?.size ?? 0)) runs[team] = { ...moment(team, run.size), from: run.from };
     }
     hold(seconds);
     margin = play.score[0] - play.score[1];
@@ -117,4 +120,35 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
     end,
     length,
   };
+}
+
+/**
+ * The lead tracker's margin axis: gridlines every `step` points (10 once either lead passes 20, else 5), running up to
+ * the home team's biggest lead and down to the away team's, each rounded up to a gridline and at least one gridline.
+ */
+export function flowAxis(leads: GameFlow["leads"]) {
+  const [home, away] = leads.map((l) => l?.size ?? 0);
+  const step = Math.max(home, away) > 20 ? 10 : 5;
+  const side = (size: number) => Math.max(step, Math.ceil(size / step) * step);
+  return { step, top: side(home), bottom: side(away) };
+}
+
+type Span = { from: number; to: number };
+
+/**
+ * Which side of its bar each run label goes, in drawing units: right of the bar's end, unless that runs past `max` or
+ * onto another bar or a label already placed (earlier runs first); then left of its start when that fits.
+ */
+export function runLabelSides(bars: (Span & { width: number })[], min: number, max: number, gap: number) {
+  const taken: Span[] = [...bars];
+  const sides: ("right" | "left")[] = bars.map(() => "right");
+  const fits = (s: Span) => s.from >= min && s.to <= max && taken.every((t) => s.to <= t.from || s.from >= t.to);
+  for (const i of bars.map((_, i) => i).sort((a, b) => bars[a].from - bars[b].from)) {
+    const b = bars[i];
+    const right = { from: b.to + gap, to: b.to + gap + b.width },
+      left = { from: b.from - gap - b.width, to: b.from - gap };
+    sides[i] = fits(right) || !fits(left) ? "right" : "left";
+    taken.push(sides[i] === "right" ? right : left);
+  }
+  return sides;
 }

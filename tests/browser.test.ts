@@ -316,7 +316,7 @@ test('a finished game downloads once and plays in the browser without an event s
   // Game flow and Rotations, then the team comparison and shooting views.
   const tabView=`document.querySelector('#game-view')?.textContent??''`;
   await tab(browser,'Game flow');
-  await waitFor<string>(browser,tabView,v=>v.includes('Lead tracker')&&v.includes('Turning points'),5000,'the Game flow tab');
+  await waitFor<string>(browser,tabView,v=>v.includes('Lead tracker')&&v.includes('best run'),5000,'the Game flow tab');
   await tab(browser,'Rotations');
   await waitFor<string>(browser,tabView,v=>v.includes('Minutes on the court')&&v.includes('Most-used lineups'),5000,'the Rotations tab');
   await tab(browser,'Team comparison');
@@ -501,30 +501,45 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('the Game flow tab shows lead changes, biggest leads, the longest run, the lead tracker, margins, and turning points',{skip,timeout:90000},async()=>{
+test('the Game flow tab shows one summary strip, time leading, and a fixed-height lead tracker with peaks, runs, and period scores',{skip,timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
+ const heights=`(()=>{const r=e=>Math.round(document.querySelector(e).getBoundingClientRect().height);return [r('[data-testid=game-flow]'),r('[data-testid=lead-tracker]')]})()`;
  try{
-  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Game flow');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
-  // Game 66 final: 2 lead changes, PAR up by 18, RED (TV code CZV) up by 4, an 11-0 run.
+  // Game 66 final: 2 lead changes, 3 ties, PAR up by 18, RED (TV code CZV) up by 4, runs of 9-0 and 11-0 (the longest).
   const values=`[...document.querySelectorAll('[data-testid=flow-value]')].map(v=>v.textContent)`;
-  await waitFor<string[]>(browser,values,v=>v.join('|')==='2|+18|+4|11-0',10000,'the final game flow cards');
+  await waitFor<string[]>(browser,values,v=>v.join('|')==='2|3|+18|+4|9-0|11-0',10000,'the final summary strip');
+  const strip=await browser.evaluate<string>(`document.querySelector('[data-testid=flow-strip]').textContent`);
+  for(const detail of ['Q3 08:55 · 56-38','OT1 02:07 · 77-81','Q2 07:58 · 38-21','Q4 05:29 · 68-64'])assert.ok(strip.includes(detail),detail);
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=longest-run]').closest('.min-w-0').querySelector('[data-testid=flow-value]').textContent`),'11-0');
+  // The chart draws once its panel width is measured, a frame after the strip.
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=lead-tracker]')`,v=>v,5000,'the lead tracker');
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=lead-tracker]').getAttribute('aria-label')`),/PAR led by up to 18; CZV led by up to 4; 2 lead changes/);
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=time-leading]').textContent`),/PAR led \d+:\d\d.*Tied.*CZV led/);
-  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=margin-row] td:last-child').textContent`),'+3');
-  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=turning-points] > *').length`),4);
-  assert.equal(await browser.evaluate<number>(scroll),0);
+  const chart=await browser.evaluate<string>(`document.querySelector('[data-testid=lead-tracker]').textContent`);
+  for(const mark of ['+18','+4','9-0','11-0'])assert.ok(chart.includes(mark),mark);
+  const scores=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=period-score]')].map(t=>t.textContent)`);
+  assert.equal(scores.length,5,'four quarters and OT1');
+  assert.equal(scores[0],'31-21');
+  assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=turning-points]')&&!document.querySelector('[data-testid=margin-row]')`),true);
+  // The whole tab fits one screen: at most 500 px, the chart 280 px.
+  for(const [width,height] of [[1600,900],[1366,768]]){
+   await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+   await waitFor<number[]>(browser,heights,([all,chart])=>all<=500&&chart===280,5000,`the Game flow tab within 500 px at ${width} x ${height}`);
+   assert.equal(await browser.evaluate<number>(scroll),0);
+  }
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
   // Before tip-off nothing has happened yet.
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Pregame').click(),true`);
-  await waitFor<string[]>(browser,values,v=>v.every(x=>x==='—'),10000,'empty cards before tip-off');
-  assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=lead-tracker]')&&!document.querySelector('[data-testid=turning-points]')`),true);
+  await waitFor<string[]>(browser,values,v=>v.length===6&&v.every(x=>x==='—'),10000,'empty strip before tip-off');
+  assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=lead-tracker]')&&document.querySelector('[data-testid=game-flow]').textContent.includes('The lead tracker starts at tip-off.')`),true);
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
