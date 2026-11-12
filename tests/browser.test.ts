@@ -12,6 +12,8 @@ import {gameMoments,loadRecording,loadRecordings} from '../server/recordings.ts'
 import {GameStore} from '../server/state.ts';
 import {hasLocation,isFieldGoal} from '../src/lib/zones.ts';
 import {advancedStats} from '../src/lib/boxstats.ts';
+import {selectShots,shooters,shootingFigures,shootingLine} from '../src/lib/shots.ts';
+import {playerName} from '../src/lib/events.ts';
 const chrome=findChrome();
 const skip=chrome?false:'Chrome/Edge/Chromium not found (set CHROME_PATH)';
 type Row={checked:string;valid:string;changed:string;next:string};
@@ -233,6 +235,8 @@ test('a finished game downloads once and plays in the browser without an event s
   const homeTotals=recordedStore.state.data.boxscore![0].totals;
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelector('[data-testid=team-shooting]').querySelectorAll('dd')].map(d=>d.textContent)`),[shotLine(homeTotals.two),shotLine(homeTotals.three),advancedStats(homeTotals).efgPct+'%']);
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=team-shooting]').length`),2);
+  // One line each: the TV code (full name on hover), then 2PT, 3PT, and eFG.
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=team-shooting]').textContent`),new RegExp(`^${recordedStore.state.data.header!.tvCodes[0]}2PT.*3PT.*eFG`));
   await browser.evaluate(`[...document.querySelectorAll('[data-testid=shooting-switch] button')].find(b=>b.textContent==='Chart').click(),true`);
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=shot-chart]')&&!document.querySelector('[data-testid=zone-courts]')`,v=>v,5000,'the shot chart after the switch');
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=team-shooting]').length`),2);
@@ -812,5 +816,91 @@ test('team column headings keep all detail actions and recording metadata follow
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Final state').click(),true`);
   await waitFor<string>(browser,recorded,v=>v!==before,5000,'recording timestamp after seek');
   assert.deepEqual(browser.state.exceptions,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('the Shooting tab fits one screen with a centre column, and its period and player filters work in both views',{skip,timeout:120000},async()=>{
+ const server=await startServer(['--no-log','--no-record','--games','66,86']);
+ const browser=await launchBrowser(chrome!);
+ const recorded=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+ const store=new GameStore(recorded.season,recorded.game,'playback');for(const e of recorded.events)store.apply(e);
+ const d=store.state.data,h=d.header!;
+ const fgs=d.points!.filter(isFieldGoal);
+ const codes=[h.homeCode,h.awayCode];
+ const located=(i:number,period:string|null,player:string|null)=>selectShots(fgs,codes[i],period,player).filter(hasLocation).length;
+ const figures=(i:number,period:string|null,player:string|null)=>{const f=shootingFigures(selectShots(fgs,codes[i],period,player));return [shootingLine(f.two),shootingLine(f.three),f.efg==='—'?'—':f.efg+'%'];};
+ const player=shooters(fgs,h.homeCode,'Q1')[0].player;
+ const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
+ const panel=`document.querySelector('[data-testid=shooting-centre]').closest('section')`;
+ const courts=(view:string)=>view==='Chart'?`[...document.querySelectorAll('[data-testid=shot-chart] [data-testid=shot-court]')]`:`[...document.querySelectorAll('[data-testid=zone-courts] [data-testid=zone-court]')]`;
+ const counts=(view:string)=>view==='Chart'
+  ?`${courts(view)}.map(c=>c.querySelectorAll('[data-testid=shot-markers] > *').length)`
+  :`${courts(view)}.map(c=>[...c.querySelectorAll('table tbody tr td:nth-child(2)')].reduce((n,td)=>n+Number(td.textContent.split('/')[1]),0))`;
+ const header=(i:number)=>browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=team-shooting]')[${i}].querySelectorAll('dd')].map(d=>d.textContent)`);
+ const note=`document.querySelector('[data-testid=panel-note]').textContent`;
+ const click=(selector:string,label:string)=>browser.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>b.textContent===${JSON.stringify(label)}).click(),true`);
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+  await tab(browser,'Shooting');
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
+  await waitFor<string[]>(browser,`[...document.querySelectorAll('[data-testid=shooting-periods] button')].map(b=>b.textContent)`,v=>v.join()==='All,Q1,Q2,Q3,Q4,OT1',10000,'the period chips');
+  for(const view of ['Zones','Chart']){
+   await click('[data-testid=shooting-switch] button',view);
+   await waitFor<number>(browser,`${courts(view)}.length`,n=>n===2,5000,`two ${view} courts`);
+   // One screen: the panel within its target, the courts level, the centre column between them, one-line headers.
+   for(const [width,height,limit] of [[1600,900,640],[1366,768,580]]){
+    await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    await waitFor<number>(browser,`Math.round(${panel}.getBoundingClientRect().height)`,v=>v<=limit,5000,`${view} within ${limit} px at ${width} x ${height}`);
+    const [a,b,c]=await browser.evaluate<number[][]>(`[...${courts(view)},document.querySelector('[data-testid=shooting-centre]')].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.right,r.top]})`);
+    assert.equal(a[2],b[2],'the courts are level');
+    assert.ok(a[1]<=c[0]&&c[1]<=b[0],'the centre column sits between the courts');
+    assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=team-shooting]')].every(e=>e.getBoundingClientRect().height<=24)`),'one-line team headers');
+    assert.equal(await browser.evaluate<number>(scroll),0);
+   }
+   await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+   // Shooting by area: five rows; with no filter each court shows every located field goal.
+   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=shooting-areas] [data-testid=compare-row]').length`),5);
+   const full=[located(0,null,null),located(1,null,null)];
+   assert.deepEqual(await browser.evaluate<number[]>(counts(view)),full);
+   // A period: both courts and headers keep only its shots, and the note says so.
+   await click('[data-testid=shooting-periods] button','Q1');
+   await waitFor<string>(browser,`${counts(view)}.join()`,v=>v===[located(0,'Q1',null),located(1,'Q1',null)].join(),5000,`${view} Q1 shots`);
+   assert.deepEqual(await header(0),figures(0,'Q1',null));
+   assert.deepEqual(await header(1),figures(1,'Q1',null));
+   assert.match(await browser.evaluate<string>(note),/Showing Q1$/);
+   // A home player: only their shots on the home court; the away court and the area rows keep the period.
+   const areas=await browser.evaluate<string>(`document.querySelector('[data-testid=shooting-areas]').textContent`);
+   await browser.evaluate(`document.querySelectorAll('[data-testid=shooter-list]')[0].querySelector('[data-player="${player}"]').click(),true`);
+   await waitFor<string>(browser,`${counts(view)}.join()`,v=>v===[located(0,'Q1',player),located(1,'Q1',null)].join(),5000,`${view} one player's Q1 shots`);
+   assert.deepEqual(await header(0),figures(0,'Q1',player));
+   assert.deepEqual(await header(1),figures(1,'Q1',null));
+   assert.ok((await browser.evaluate<string>(note)).endsWith(`Showing Q1, ${playerName(player)} (${h.tvCodes[0]})`));
+   assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=shooting-areas]').textContent`),areas);
+   // In a period without their shots a player's row dims to 0/0.
+   assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=shooter]')].some(b=>b.textContent.endsWith('0/0'))`),'a 0/0 shooter in Q1');
+   // Clearing both restores the whole game.
+   await click('[data-testid=shooter-list] button',`${h.tvCodes[0]} · All players`);
+   await click('[data-testid=shooting-periods] button','All');
+   await waitFor<string>(browser,`${counts(view)}.join()`,v=>v===full.join(),5000,`${view} full counts`);
+   assert.deepEqual(await header(0),figures(0,null,null));
+   assert.doesNotMatch(await browser.evaluate<string>(note),/Showing/);
+  }
+  assert.match(await browser.evaluate<string>(note),/Dot made, cross missed/);
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
+  // Filters belong to one game: opening another starts from all shots.
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+  await click('[data-testid=shooting-periods] button','Q1');
+  await waitFor<string>(browser,`document.querySelector('[data-testid=shooting-periods] [aria-pressed=true]').textContent`,v=>v==='Q1',5000,'Q1 chosen');
+  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:86"]').click(),true`);
+  const finalState=`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state'))`;
+  await waitFor<boolean>(browser,`!!${finalState}`,v=>v,20000,'game 86 to load');
+  await browser.evaluate(`${finalState}.click(),true`);
+  // Wait for game 86's final shots, so a kept Q1 choice would show; it does not.
+  await waitFor<string>(browser,`[...document.querySelectorAll('[data-testid=shooting-periods] button')].map(b=>b.textContent).join()`,v=>v.includes('Q4'),10000,'game 86 periods');
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=shooting-periods] [aria-pressed=true]').textContent`),'All');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });

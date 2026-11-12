@@ -57,6 +57,6 @@ export const COURT_VIEW = {
 
 /**
  * The widest a full-size court (with its team header) may be so it still fits the window height below the site header,
- * panel title, and team header; never narrower than 18rem.
+ * panel title, and one-line team header; never narrower than 16rem.
  */
-export const FIT_SCREEN_WIDTH = `max(18rem, calc((100dvh - 17rem) * ${COURT_VIEW.w / COURT_VIEW.h}))`;
+export const FIT_SCREEN_WIDTH = `max(16rem, calc((100dvh - 23rem) * ${COURT_VIEW.w / COURT_VIEW.h}))`;
