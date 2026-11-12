@@ -88,6 +88,13 @@ const titles: Record<string, string> = {
   C: "Coach technical foul",
   EG: "End of game",
 };
+/** Every play type `pbpRows` names; any other type is shown as its description with "code X". */
+export const NAMED_PLAY_TYPES: ReadonlySet<string> = new Set([
+  ...Object.keys(shotWords),
+  ...Object.keys(foulWords),
+  ...Object.keys(titles),
+  ...["IN", "OUT", "AG", "FV", "RV", "TO", "ST", "D", "O", "AS", "BP", "EP"],
+]);
 
 /** `actor` is the play whose player leads the sentence (the fouler, stealer, blocker, or shooter); its team owns the row. */
 type Built = { plays: Play[]; parts: Part[]; detail: string; actor?: Play };

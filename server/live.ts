@@ -71,11 +71,11 @@ export async function fetchEndpoint(
     if (!body.trim()) throw Error("Empty response body");
     const data: unknown = JSON.parse(body);
     json = body;
-    outcome = store.apply({ at: Date.now(), endpoint, httpStatus, data });
+    outcome = store.apply({ at: Date.now(), endpoint, httpStatus, data }, Math.round(performance.now() - started));
     if (outcome === "error") error = store.state.sources[endpoint].error;
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
-    outcome = store.apply({ at: Date.now(), endpoint, httpStatus, error });
+    outcome = store.apply({ at: Date.now(), endpoint, httpStatus, error }, Math.round(performance.now() - started));
   }
   return {
     outcome,

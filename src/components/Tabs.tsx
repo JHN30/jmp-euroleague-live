@@ -17,14 +17,17 @@ const tabId = (name: TabName) => `tab-${name.toLowerCase().replace(/\W+/g, "-")}
 export function Tabs({
   current,
   onChange,
-  names = tabNames,
-  showSourceCount = true,
+  sourceHealth = false,
+  problems = 0,
 }: {
   current: TabName;
   onChange: (name: TabName) => void;
-  names?: readonly TabName[];
-  showSourceCount?: boolean;
+  /** Whether Source health is listed (debug mode only). */
+  sourceHealth?: boolean;
+  /** Source health problems; no badge when there are none. */
+  problems?: number;
 }) {
+  const names = sourceHealth ? tabNames : tabNames.filter((t) => t !== "Source health");
   return (
     <nav className="tab-strip tab-level-1" role="tablist" aria-label="Game views" data-testid="tabs">
       {names.map((t) => (
@@ -38,9 +41,10 @@ export function Tabs({
           onClick={() => onChange(t)}
         >
           {t}
-          {t === "Source health" && showSourceCount && (
-            <span className="ml-2 rounded bg-base-300 px-1.5 py-px text-[0.65rem] font-bold text-base-content/70">
-              7
+          {t === "Source health" && problems > 0 && (
+            <span className="ml-2 rounded bg-warning/20 px-1.5 py-px text-[0.65rem] font-bold text-warning" data-testid="health-badge">
+              {problems}
+              <span className="sr-only"> {problems === 1 ? "problem" : "problems"}</span>
             </span>
           )}
         </button>

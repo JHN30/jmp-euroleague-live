@@ -117,3 +117,22 @@ test('3-second minimum interval and multipliers: core at the interval, supplemen
  assert.equal(nextPollDelay(s,'header',10000),10000);assert.equal(nextPollDelay(s,'comparison',10000),20000);
  s.status='empty';s.failures=4;assert.equal(nextPollDelay(s,'header',10000),160000);assert.equal(nextPollDelay(s,'points',10000),300000);
 });
+test('apply keeps each endpoint\'s check history: totals, failed checks, response time, and the latest 30 outcomes',async()=>{
+ const g=state(),s=g.state.sources.header;
+ g.apply({at,endpoint:'header',httpStatus:200,data:header},120);
+ g.apply({at:at+1,endpoint:'header',httpStatus:200,data:{...header,ScoreA:'101'}},80);
+ g.apply({at:at+2,endpoint:'header',httpStatus:200,data:{...header,ScoreA:'101'}},90);
+ g.apply({at:at+3,endpoint:'header',httpStatus:200,error:'Empty response body'},40);
+ g.apply({at:at+4,endpoint:'header',httpStatus:503,error:'HTTP 503'});
+ assert.equal(s.ms,null,'no measured time, none shown');
+ assert.deepEqual([s.total,s.failed,s.failures],[5,2,2]);
+ await fetchEndpoint(g,'header',async()=>new Response('',{status:403}));
+ assert.equal(typeof s.ms,'number');
+ assert.deepEqual([s.total,s.failed,s.failures],[6,3,3]);
+ assert.deepEqual(s.recent.map(r=>r.outcome),['changed','changed','unchanged','empty','error','blocked'],'the first valid data counts as changed');
+ assert.equal(s.recent[0].at,new Date(at).toISOString());
+ assert.deepEqual([g.state.sources.points.total,g.state.sources.points.recent.length],[0,0],'other endpoints untouched');
+ for(let i=0;i<40;i++)g.apply({at:at+10+i,endpoint:'header',httpStatus:200,data:header});
+ assert.equal(s.recent.length,30);assert.equal(s.total,46);assert.equal(s.failed,3);assert.equal(s.failures,0);
+ assert.equal(s.recent.at(-1)!.at,new Date(at+49).toISOString(),'newest last');
+});

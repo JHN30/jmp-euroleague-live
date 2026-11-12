@@ -26,8 +26,10 @@ const backToDashboard=async(b:Browser)=>{
  await b.evaluate(`document.querySelector('[data-testid=detail-back]').click(),true`);
  await waitFor<boolean>(b,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'the dashboard');
 };
-// First text node of each cell: the clock time, without the relative age shown beneath it.
-const sources=`Object.fromEntries([...document.querySelectorAll('[data-testid=sources-table] tbody tr')].map(r=>[r.cells[0].textContent,{checked:r.cells[3].firstChild?.textContent,valid:r.cells[4].textContent,changed:r.cells[5].textContent,next:r.cells[6].firstChild?.textContent}]))`;
+// Each time cell shows an age and holds the clock time in its title; a cell without a time shows "—", and Next shows
+// "stopped" when polling is halted.
+const time=(i:number)=>`(r.cells[${i}].title||r.cells[${i}].textContent)`;
+const sources=`Object.fromEntries([...document.querySelectorAll('[data-testid=sources-table] tbody tr')].map(r=>[r.cells[0].textContent,{checked:${time(3)},valid:${time(4)},changed:${time(5)},next:${time(6)}}]))`;
 async function changes(b:Browser,expression:string,count:number,timeout:number,what:string){
  const seen=[await b.evaluate<string>(expression)];
  await waitFor<string>(b,expression,v=>{if(v!==seen.at(-1))seen.push(v);return seen.length>count;},timeout,`${count} ${what} updates (saw ${seen.length-1})`);
@@ -156,13 +158,16 @@ test('a finished game downloads once and plays in the browser without an event s
   const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
   assert.match(await browser.evaluate<string>(text('[data-testid=footer]')),/E2026 \/ 66/);
   assert.equal(await browser.evaluate<string>(text('[data-testid=connection]')),'Playback · downloaded');
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.textContent)`),['Dashboard','Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play','Source health']);
+  // The dev build is in debug mode, so Source health is listed (its first text node is the name, before any badge).
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.firstChild.textContent)`),['Dashboard','Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play','Source health']);
   assert.doesNotMatch(await browser.evaluate<string>(`document.querySelector('[data-testid=score]').closest('section').textContent`),/Recorded clock|Recorded at/);
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=team-column-heading]').length`),2);
   await tab(browser,'Source health');
   assert.match(await browser.evaluate<string>(`document.querySelector('[role=tabpanel]').textContent`),/Recorded clock.*Recorded at/s);
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=sources-table]')`),false);
-  assert.equal(await browser.evaluate<string>(`document.querySelector('#tab-source-health').textContent`),'Source health');
+  // Playback shows the data checks and the service panel.
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=data-checks] li').length`),9);
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=service-panel]')?.textContent??''`),/Modeplayback/);
   await tab(browser,'Dashboard');
   // Dashboard: the score header, then six team panels and the score evolution panel.
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=dashboard] [data-testid=dashboard-header] [data-testid=score]')`),true);
@@ -357,7 +362,8 @@ test('an open page follows a server restart with a different game, without a ref
  let server=await startServer([...args,'--games','48'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:schedule}});
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`http://localhost:${port}/`});
+  // A production build lists Source health only in debug mode.
+  await browser.send('Page.navigate',{url:`http://localhost:${port}/?debug`});
   const footer=`document.querySelector('[data-testid=footer]')?.textContent??''`;
   await waitFor<string>(browser,footer,v=>v.includes('E2026 / 48'),20000,'game 48');
   const loads=browser.state.navigations;
@@ -366,9 +372,45 @@ test('an open page follows a server restart with a different game, without a ref
   server=await startServer([...args,'--games','49'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:schedule}});
   await waitFor<string>(browser,footer,v=>v.includes('E2026 / 49'),20000,'switch to game 49');
   await tab(browser,'Source health');
-  await changes(browser,`document.querySelector('[data-testid=sources-table] tbody tr').cells[3].firstChild.textContent`,2,20000,'game 49 Header');
+  await changes(browser,`document.querySelector('[data-testid=sources-table] tbody tr').cells[3].title`,2,20000,'game 49 Header');
   assert.equal(await browser.evaluate<string|null>(`document.querySelector('[role=alert]')?.textContent??null`),null);
   assert.equal(browser.state.navigations,loads,'page must not reload');
+ }finally{await browser.close();await server.stop();}
+});
+test('Source health in debug mode: one history mark per check, response times, data checks, the service panel, and a badge that counts problems, within 520 px',{skip:skip||(!existsSync(join(root,'dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--interval','3','--production','--games','48'],{env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:'{"48":-600}'}});
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/?debug`});
+  await waitFor<boolean>(browser,`!!document.querySelector('#tab-source-health')`,v=>v,30000,'the Source health tab');
+  await tab(browser,'Source health');
+  const header=`document.querySelector('[data-testid=sources-table] tr[data-endpoint=header]')`;
+  const marks=`${header}?.querySelectorAll('[data-testid=source-history] [data-outcome]').length??0`;
+  await waitFor<number>(browser,marks,n=>n>=2,20000,'Header history marks');
+  // Each new check adds exactly one mark, while the strip is under its 30.
+  const check=async()=>({checked:await browser.evaluate<string>(`${header}.cells[3].title`),marks:await browser.evaluate<number>(marks)});
+  const first=await check();
+  const next=await waitFor<{checked:string;marks:number}>(browser,`({checked:${header}.cells[3].title,marks:${marks}})`,v=>v.checked!==first.checked,15000,'the next Header check');
+  assert.equal(next.marks,first.marks+1);
+  assert.match(await browser.evaluate<string>(`${header}.querySelector('[data-outcome]').getAttribute('aria-label')`),/^(changed|unchanged|empty|error|blocked), \d\d:\d\d:\d\d$/);
+  assert.match(await browser.evaluate<string>(`${header}.cells[7].textContent`),/^\d[\d,]* ms$/);
+  assert.match(await browser.evaluate<string>(`${header}.cells[8].textContent`),/^\d+ · \d+$/);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=sources-table] th')].map(t=>t.textContent)`),
+   ['Endpoint','Status','HTTP','Checked','Valid','Changed','Next','Time','Failures','Last 30','Details']);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=data-checks] li').length`),9);
+  const service=await waitFor<string>(browser,`document.querySelector('[data-testid=service-panel]')?.textContent??''`,v=>/Scheduleok/.test(v),15000,'the schedule read');
+  assert.match(service,/Modemanual/);assert.match(service,/Collectionrunning/);assert.match(service,/Collecting1 of 12 · E2026:48/);
+  // The badge shows the summary's problem count, and is absent when the summary says all clear.
+  const counts=`[document.querySelector('[data-testid=health-summary] b').textContent,document.querySelector('[data-testid=health-badge]')?.firstChild.textContent??null]`;
+  const [summary,badge]=await browser.evaluate<[string,string|null]>(counts);
+  if(summary==='All clear')assert.equal(badge,null);else assert.equal(summary,`${badge} problem${badge==='1'?'':'s'}`);
+  const height=await browser.evaluate<number>(`document.querySelector('[data-testid=source-health]').getBoundingClientRect().height`);
+  assert.ok(height<=520,`Source health is ${height} px tall at 1600 x 900`);
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.ok(await browser.evaluate<boolean>(`document.documentElement.scrollWidth<=document.documentElement.clientWidth`),'no horizontal page overflow at 390 px');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
 const extra=loadRecordings(join(root,'data')).recordings.filter(r=>r.game!=='66');
@@ -878,7 +920,15 @@ test('team column headings keep all detail actions and recording metadata follow
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  // A production build hides Source health; ?debug in the address lists it.
+  const tabNames=`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.firstChild.textContent)`;
   await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
+  assert.equal((await browser.evaluate<string[]>(tabNames)).includes('Source health'),false);
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('#tab-source-health')`),false);
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/?debug`});
+  await waitFor<boolean>(browser,`!!document.querySelector('#tab-source-health')`,v=>v,30000,'the Source health tab in debug mode');
+  assert.equal((await browser.evaluate<string[]>(tabNames)).at(-1),'Source health');
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
   for(const side of ['home','away'])for(const name of ['key-players','key-plays','shooting']){
    const from=side+'-'+name;
@@ -905,6 +955,11 @@ test('team column headings keep all detail actions and recording metadata follow
   const before=await browser.evaluate<string>(recorded);
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Final state').click(),true`);
   await waitFor<string>(browser,recorded,v=>v!==before,5000,'recording timestamp after seek');
+  // The data checks follow the moment shown: at the final state every check passes, so there is no badge.
+  const results=`[...document.querySelectorAll('[data-testid=data-checks] li')].map(l=>l.dataset.check+':'+l.dataset.result)`;
+  await waitFor<string[]>(browser,results,v=>v.length===9&&v.every(r=>r.endsWith(':pass')),5000,'every check passing at the final state');
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=health-summary] b').textContent`),'All clear');
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=health-badge]')`),false);
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });

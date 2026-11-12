@@ -34,8 +34,11 @@ test('live polling sends one snapshot then only changes, including health-only u
   assert.ok(games.length===1);
   assert.equal(stream.events.filter(e=>e.event==='snapshot').length,1,'one full snapshot, on open');
   const healthOnly=updates.filter(u=>!u.data);
-  // One update per burst: a health-only update carries every checked source of that burst, no data, and stays small.
-  assert.ok(healthOnly.length>0&&healthOnly.every(u=>u.sources&&JSON.stringify(u).length<2000),'health-only updates carry sources, no data, under 2 kB');
+  // One update per burst: a health-only update carries every checked source of that burst, no data, and stays small;
+  // each source's check history adds at most RECENT_CHECKS entries.
+  const withoutHistory=(u:object)=>JSON.stringify(u,(k,v)=>k==='recent'?undefined:v).length;
+  assert.ok(healthOnly.length>0&&healthOnly.every(u=>u.sources&&withoutHistory(u)<2000),'health-only updates carry sources, no data, under 2 kB besides the history');
+  assert.ok(updates.every(u=>Object.values(u.sources??{}).every(s=>s!.recent.length<=30)),'the history is capped at 30 checks');
   assert.ok(healthOnly.some(u=>Object.keys(u.sources!).length>1),'a burst is pushed as one update with several sources');
   // The state rebuilt from updates equals a fresh full snapshot: a second stream opens at the last pushed revision,
   // which the first stream has already been sent.

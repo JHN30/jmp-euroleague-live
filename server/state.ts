@@ -1,4 +1,4 @@
-import {endpoints,emptySource,type Endpoint,type EndpointData,type GameMode,type GameSchedule,type GameState,type RecordingEvent,periodLabel} from '../shared/model.ts';
+import {endpoints,emptySource,RECENT_CHECKS,type Endpoint,type EndpointData,type GameMode,type GameSchedule,type GameState,type RecordingEvent,periodLabel} from '../shared/model.ts';
 import {normalize} from './adapters.ts';
 // What one observation did to an endpoint: first valid data, a meaningful change, a valid repeat, or a failure.
 export type Outcome='baseline'|'changed'|'unchanged'|'empty'|'error'|'blocked';
@@ -7,7 +7,8 @@ export class GameStore {
  constructor(season:string,game:string,mode:GameMode){
   this.state={key:`${season}:${game}`,season,game,mode,revision:0,sourceTime:new Date().toISOString(),phase:'waiting',sources:Object.fromEntries(endpoints.map(e=>[e,emptySource()])) as GameState['sources'],data:{},halted:false};
  }
- apply(event:RecordingEvent):Outcome{
+ /** Applies one observation; `ms` is its response time, when the live poller measured one. */
+ apply(event:RecordingEvent,ms?:number):Outcome{
   const s=this.state.sources[event.endpoint],at=new Date(event.at).toISOString();let outcome:Outcome='unchanged';
   s.checkedAt=at;s.httpStatus=event.httpStatus;this.state.sourceTime=at;
   if(event.httpStatus===403||event.httpStatus===429){s.status='blocked';s.error=`HTTP ${event.httpStatus}: polling stopped`;this.state.halted=true;s.failures++;outcome='blocked';}
@@ -25,6 +26,8 @@ export class GameStore {
     if(this.state.data[event.endpoint]!==undefined){s.status='ok';s.error=null;s.validAt=at;s.failures=0;}
    }catch(e){s.status='error';s.error=e instanceof Error?e.message:String(e);s.failures++;outcome='error';}
   }
+  s.ms=ms??null;s.total++;if(outcome==='empty'||outcome==='error'||outcome==='blocked')s.failed++;
+  s.recent=[...s.recent,{outcome:outcome==='baseline'?'changed':outcome,at}].slice(-RECENT_CHECKS);
   this.derivePhase();this.state.revision++;
   return outcome;
  }

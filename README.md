@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:3001**. The default is **finished game playback** of one recording from `data/`, game 66; only that file is read at startup. `npm run dev -- --games 86` plays game 86 instead, `--games 86,87,88` offers those three in the `Game` selector, and `--games all` lists every recording in `data/` (game 48 first). Add more games with `npm run record`, below. A game code with no recording stops startup with the list of available ones. The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no event stream, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so playback has no Source health tab. The Dashboard is the main screen; each of its panels has a `Details` button that opens a full view (Game summary, Score evolution, Players, Plays, or Shooting) at `#/dashboard/<view>`, so the browser's Back button and a reload keep working.
+Open **http://localhost:3001**. The default is **finished game playback** of one recording from `data/`, game 66; only that file is read at startup. `npm run dev -- --games 86` plays game 86 instead, `--games 86,87,88` offers those three in the `Game` selector, and `--games all` lists every recording in `data/` (game 48 first). Add more games with `npm run record`, below. A game code with no recording stops startup with the list of available ones. The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no event stream, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so in playback Source health shows the data checks and service state but no endpoint table. The Dashboard is the main screen; each of its panels has a `Details` button that opens a full view (Game summary, Score evolution, Players, Plays, or Shooting) at `#/dashboard/<view>`, so the browser's Back button and a reload keep working.
 
 Every server option is listed by `npm run dev -- --help` and in [Command-line options](#command-line-options).
 
@@ -75,6 +75,8 @@ Every option also works as `--name=value`. Server options go after `--` (`npm ru
 | `--record-dir` | path | `recordings` | Parent folder for recordings | live |
 | `--resource-interval` | seconds | `60` | whole seconds, 1 to 3600 | live |
 | `--help`, `-h` | | | Print the options and exit without starting | all |
+
+The Source health tab is a debugging view, listed only in debug mode: `npm run dev`, or any build opened with `?debug` in the address (for example `https://<service>.onrender.com/?debug`). This hides the view; it is not access control.
 
 ## Unattended mode (`--auto`)
 

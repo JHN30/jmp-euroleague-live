@@ -8,7 +8,12 @@ export type Header = {home:string;away:string;homeCode:string;awayCode:string;tv
 export type Shot = {id:string;team:string;player:string;action:string;x:number|null;y:number|null;minute:number;clock:string;points:number};
 export type Comparison = {label:string;home:number;away:number}[];
 export type EndpointData = {header:Header;boxscore:TeamBox[];playbyplay:{plays:Play[];actualPeriod:number;ended:boolean};points:Shot[];evolution:{minutes:number[];home:number[];away:number[]};comparison:Comparison;shootinggraphic:Comparison};
-export type SourceState = {status:'waiting'|'ok'|'empty'|'error'|'blocked';checkedAt:string|null;validAt:string|null;changedAt:string|null;error:string|null;httpStatus:number|null;failures:number;nextCheckAt:string|null};
+/** One check of an endpoint, for the Source health history: what it found and when (ISO). */
+export type SourceCheck = {outcome:'changed'|'unchanged'|'empty'|'error'|'blocked';at:string};
+/** The latest RECENT_CHECKS checks are kept per endpoint, so an update stays bounded. */
+export const RECENT_CHECKS = 30;
+/** failures: failed checks in a row; ms: the latest response time (live only); total and failed: checks since the server started, failed being empty, error, or blocked; recent: the latest checks, oldest first. */
+export type SourceState = {status:'waiting'|'ok'|'empty'|'error'|'blocked';checkedAt:string|null;validAt:string|null;changedAt:string|null;error:string|null;httpStatus:number|null;failures:number;nextCheckAt:string|null;ms:number|null;total:number;failed:number;recent:SourceCheck[]};
 /** Scheduled start and the time polling opens (ISO, UTC); `opensAt` is the start minus the opening lead. */
 /** home/away: club codes from the season schedule, when it lists both; tvCodes and names: the season's display codes and team names likewise; capacity: the venue's seats, when listed; round and venue: the round number and venue name, when listed. */
 export type GameSchedule = {start:string;opensAt:string;home?:string;away?:string;tvCodes?:[string,string];names?:[string,string];capacity?:number;round?:number;venue?:string};
@@ -34,5 +39,5 @@ export type GameUpdate = {key:string;from:number;revision:number;sourceTime:stri
 export type Timeline ={key:string;season:string;game:string;start:number;end:number;tipOff:number;open:number;frames:TimelineFrame[]};
 export type RecordingEvent = {at:number;endpoint:Endpoint;httpStatus:number;error?:string;data?:unknown};
 export type Recording = {season:string;game:string;events:RecordingEvent[]};
-export const emptySource = ():SourceState => ({status:'waiting',checkedAt:null,validAt:null,changedAt:null,error:null,httpStatus:null,failures:0,nextCheckAt:null});
+export const emptySource = ():SourceState => ({status:'waiting',checkedAt:null,validAt:null,changedAt:null,error:null,httpStatus:null,failures:0,nextCheckAt:null,ms:null,total:0,failed:0,recent:[]});
 export const periodLabel = (n:number) => n <= 4 ? `Q${n}` : `OT${n-4}`;

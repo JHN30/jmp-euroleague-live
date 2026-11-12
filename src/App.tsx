@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlayback } from "./playback.ts";
 import { useDetail } from "./detail.ts";
 import { useRevealedPlays } from "./reveal.ts";
@@ -20,12 +20,16 @@ import { Scoreboard } from "./components/Scoreboard.tsx";
 import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
 import { GameStrip } from "./components/GameStrip.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
+import { debugMode } from "./debug.ts";
+import { dataChecks, problemCount } from "./lib/health.ts";
 import type { DetailView } from "./lib/detail.ts";
 import { NO_PBP_FILTER, type PbpFilter } from "./lib/pbp.ts";
 import { alertClass, focusRing } from "./lib/styles.ts";
 import { serviceMessage } from "./lib/status.ts";
 
 const STALE_MS = 90_000;
+// Source health is a debugging view, listed only in debug mode. This hides a view; it is not access control.
+const debug = debugMode();
 export function App() {
   const feed = useGameFeed();
   const { games, key, setKey, connected, received } = feed;
@@ -72,6 +76,8 @@ export function App() {
   const reference = replay?.position ?? now;
   const headerValidAt = game?.sources.header.validAt;
   const stale = !!headerValidAt && reference - Date.parse(headerValidAt) > STALE_MS;
+  const checks = useMemo(() => (debug && game ? dataChecks(game) : []), [game]);
+  const problems = debug && game ? problemCount(game, reference, checks) : 0;
 
   return (
     <div className="app-shell">
@@ -119,7 +125,7 @@ export function App() {
             )}
             {replay && <ReplayLab replay={replay} header={game.data.header} control={playback.control} />}
             <div className="flex min-w-0 flex-col gap-4">
-              <Tabs current={view} onChange={chooseTab} showSourceCount={!playback.active} />
+              <Tabs current={view} onChange={chooseTab} sourceHealth={debug} problems={problems} />
               <TabPanel current={view}>
                 {view === "Dashboard" && detail && (
                   <DetailPage
@@ -163,7 +169,17 @@ export function App() {
                     onFilter={setPbpFilter}
                   />
                 )}
-                {view === "Source health" && <SourceHealthTab game={game} reference={reference} now={now} />}
+                {debug && view === "Source health" && (
+                  <SourceHealthTab
+                    game={game}
+                    checks={checks}
+                    reference={reference}
+                    now={now}
+                    status={feed.status}
+                    collection={feed.listing?.collection}
+                    connected={connected}
+                  />
+                )}
               </TabPanel>
             </div>
             <Footer game={game} />
