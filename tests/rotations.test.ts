@@ -60,6 +60,22 @@ test('players are sorted by minutes with DNP last; stints carry points; baskets 
  assert.ok(fouls.length>0&&fouls.every(m=>m.kind==='foul'&&m.count>=1&&m.count<=5));
 });
 
+test('plus/minus: a player\x27s stints add up to the box score\x27s figure, and a team\x27s to five times its final margin',()=>{
+ for(const g of games){
+  const final=[...g.plays].reverse().find(p=>p.score)!.score!,margin=final[0]-final[1];
+  rotations(g.box,g.plays,g.codes,true).forEach((t,side)=>{
+   const sum=(p:typeof t.players[number])=>p.stints.reduce((s,x)=>s+x.plusMinus,0);
+   for(const p of t.players)if(!p.dnp)assert.equal(sum(p),p.player.plusMinus,`game ${g.game} ${p.player.name}`);
+   assert.equal(t.players.reduce((s,p)=>s+sum(p),0),5*(side?-margin:margin),`game ${g.game} team ${side}`);
+  });
+ }
+ // Game 66: Partizan won by 3; its most-used five was outscored by 2 in its 6:42.
+ const g=games.find(x=>x.game==='66')!,[home,away]=rotations(g.box,g.plays,g.codes,true);
+ assert.deepEqual(home.players[0].stints.map(s=>s.plusMinus),[10,8,-2,-2]);
+ assert.deepEqual(home.lineups.map(l=>l.plusMinus),[-2,-4,4,3,3]);
+ assert.deepEqual(away.lineups.map(l=>l.plusMinus),[-9,4,-2,2,3]);
+});
+
 let n=0;
 const play=(type:string,clock:string,playerId:string,o:Partial<Play>={}):Play=>({id:String(++n),order:n,period:'Q1',clock,team:'AAA',player:playerId,playerId,description:'',type,score:null,...o});
 const player=(id:string,starter:boolean,o:Partial<Player>={}):Player=>({id,name:`${id}, X`,number:'1',minutes:'00:00',starter,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
@@ -71,15 +87,18 @@ test('live: open stints end at the latest play and count as on court; a fifth fo
  const plays=[
   play('CM','09:00','A',{description:'Foul (5)'}),
   play('OUT','08:00','A'),play('IN','08:00','F'),
-  play('2FGM','07:00','F'),
+  play('2FGM','07:00','F',{score:[2,0]}),
+  play('3FGM','06:30','Z',{team:'BBB',score:[2,3]}),
  ];
  const [t]=rotations(box,plays,['AAA','BBB'],false);
  const a=t.players.find(p=>p.player.id==='A')!,f=t.players.find(p=>p.player.id==='F')!;
  assert.deepEqual(a.stints.map(s=>[s.start,s.end,s.from,s.to,s.open]),[[0,120,'Q1 10:00','Q1 08:00',false]]);
- assert.deepEqual(f.stints.map(s=>[s.start,s.end,s.to,s.points,s.open]),[[120,180,'Q1 07:00',2,true]]);
+ assert.equal(a.stints[0].plusMinus,0,'no scoring while on court');
+ // The open stint runs to the latest play, the other team's basket included: 2 scored, 3 conceded.
+ assert.deepEqual(f.stints.map(s=>[s.start,s.end,s.to,s.points,s.plusMinus,s.open]),[[120,210,'Q1 06:30',2,-1,true]]);
  assert.ok(f.onCourt&&!a.onCourt);
  assert.deepEqual(a.marks,[{seconds:60,at:'Q1 09:00',kind:'foul',count:5}]);
  assert.equal(t.differ,0,'box minutes trail play-by-play while live');
- assert.deepEqual(t.lineups.map(l=>[l.ids.join(''),l.seconds]),[['ABCDE',120],['BCDEF',60]]);
+ assert.deepEqual(t.lineups.map(l=>[l.ids.join(''),l.seconds,l.plusMinus]),[['ABCDE',120,0],['BCDEF',90,-1]]);
  assert.deepEqual(rotations(undefined,plays,['AAA','BBB'],false),[]);
 });

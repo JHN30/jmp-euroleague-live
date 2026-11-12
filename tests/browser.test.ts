@@ -318,7 +318,7 @@ test('a finished game downloads once and plays in the browser without an event s
   await tab(browser,'Game flow');
   await waitFor<string>(browser,tabView,v=>v.includes('Lead tracker')&&v.includes('best run'),5000,'the Game flow tab');
   await tab(browser,'Rotations');
-  await waitFor<string>(browser,tabView,v=>v.includes('Minutes on the court')&&v.includes('Most-used lineups'),5000,'the Rotations tab');
+  await waitFor<string>(browser,tabView,v=>v.includes('MIN')&&v.includes('+/-')&&v.includes('Most-used lineups'),5000,'the Rotations tab');
   await tab(browser,'Team comparison');
   await waitFor<string>(browser,tabView,v=>v.includes('Team comparison')&&!v.includes('Comparison data will appear'),5000,'the team comparison');
   // Six groups, the points split with TV codes, better-team dots, the shared lead-changes and ties rows, no overflow.
@@ -544,7 +544,7 @@ test('the Game flow tab shows one summary strip, time leading, and a fixed-heigh
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('the Rotations tab shows each player\x27s stints, the minutes check, stint details, and lineups',{skip,timeout:90000},async()=>{
+test('the Rotations tab shows both teams on one screen: stints, plus/minus, the minutes check, stint details, and lineups',{skip,timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
@@ -561,14 +561,27 @@ test('the Rotations tab shows each player\x27s stints, the minutes check, stint 
   assert.equal(mins.length,22+2,'every rostered player, DNP included');
   assert.ok(mins.includes('36:42')&&mins.filter(m=>m==='DNP').length===2);
   const stint=await browser.evaluate<string>(`document.querySelector('[data-testid=stint]').getAttribute('aria-label')`);
-  assert.match(stint,/^[A-Z][a-z]+ [A-Z][a-z]+: Q1 10:00 – Q\d \d\d:\d\d, \d+:\d\d, \d+ points?$/);
+  // Carlik Jones's first spell: 8 points, and Partizan outscored Zvezda by 10 in it.
+  assert.equal(stint,'Carlik Jones: Q1 10:00 – Q1 05:29, 4:31, 8 points, +10');
   await browser.evaluate(`document.querySelector('[data-testid=stint]').click(),true`);
   assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=stint-detail]').textContent`),stint);
+  // Plus/minus per player who played (the box score's own figure) and per lineup.
+  const pm=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=rotation-pm]')].map(m=>m.textContent)`);
+  assert.equal(pm.length,22);
+  assert.deepEqual(pm.slice(0,3),['+14','+3','−9']);
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=lineups]').length`),2);
-  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=lineups] li').length`),10);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=lineup-pm]')].map(m=>m.textContent)`),['−2','−4','+4','+3','+3','−9','+4','−2','+2','+3']);
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-mark=basket]').length`)>40);
-  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=on-court]').length`),0,'nobody on court after the final');
   assert.equal(await browser.evaluate<number>(scroll),0);
+  // Both teams fit one screen: side by side on a wide desktop, stacked with lineups beside each chart on a laptop.
+  const size=`(()=>{const b=s=>document.querySelector(s).getBoundingClientRect();const [a,c]=[...document.querySelectorAll('[data-testid=rotations] > *')].map(p=>p.getBoundingClientRect());return {height:Math.round(b('[data-testid=rotations]').height),row:Math.round(b('[data-testid=rotation-row] > div').height),side:c.left>=a.right,clipped:[...document.querySelectorAll('[data-testid=rotations] .truncate[title]')].filter(e=>e.scrollWidth>e.clientWidth).length,scroll:${scroll}}})()`;
+  type Size={height:number;row:number;side:boolean;clipped:number;scroll:number};
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+  const wide=await waitFor<Size>(browser,size,v=>v.side,5000,'the two teams side by side at 1600 px');
+  assert.ok(wide.height<=520&&wide.row===20&&wide.clipped===0&&wide.scroll===0,JSON.stringify(wide));
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+  const laptop=await waitFor<Size>(browser,size,v=>!v.side,5000,'the two teams stacked at 1366 px');
+  assert.ok(laptop.height<=700&&laptop.row===20&&laptop.clipped===0&&laptop.scroll===0,JSON.stringify(laptop));
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
   assert.deepEqual(browser.state.exceptions,[]);

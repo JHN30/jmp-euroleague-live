@@ -6,10 +6,10 @@ import { gameTime } from "../lib/format.ts";
 import { readable } from "../lib/overview.ts";
 import { rotations, type Mark, type PlayerRotation, type Stint, type TeamRotation } from "../lib/rotations.ts";
 import { focusRing } from "../lib/styles.ts";
-import { Dot, Empty, Panel } from "./ui.tsx";
+import { Dot, Empty, Hint, Panel } from "./ui.tsx";
 
 const fills = ["bg-primary", "bg-secondary"] as const;
-const badges = ["bg-primary/15 text-primary", "bg-secondary/15 text-secondary"] as const;
+const tones = ["text-primary", "text-secondary"] as const;
 
 /** Period dividers and labels across the game length: 10-minute quarters, then 5-minute overtimes. */
 function periods(length: number) {
@@ -21,8 +21,15 @@ function periods(length: number) {
   return out;
 }
 
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 const describe = (name: string, s: Stint) =>
-  `${name}: ${s.from} – ${s.open ? "now" : s.to}, ${gameTime(s.end - s.start)}, ${s.points} ${s.points === 1 ? "point" : "points"}`;
+  `${name}: ${s.from} – ${s.open ? "now" : s.to}, ${gameTime(s.end - s.start)}, ${s.points} ${s.points === 1 ? "point" : "points"}, ${signed(s.plusMinus)}`;
+
+/** How the team's margin moved: green when it gained, red when it lost, muted at zero or with no figure. */
+function PlusMinus({ value }: { value: number | null }) {
+  if (value === null) return <span className="text-base-content/60">—</span>;
+  return <span className={value > 0 ? "text-success" : value < 0 ? "text-error" : "text-base-content/60"}>{signed(value)}</span>;
+}
 
 function Marks({ marks, pct }: { marks: Mark[]; pct: (s: number) => string }) {
   return marks.map((m, i) =>
@@ -64,13 +71,13 @@ function Row({
   const diff = p.seconds - p.boxSeconds;
   return (
     <div className="contents" data-testid="rotation-row">
-      <div className="sticky left-0 z-10 flex items-center gap-1.5 truncate bg-base-100 py-1.5 pr-3 text-sm font-semibold">
+      <div className="sticky left-0 z-10 flex h-5 items-center gap-1.5 bg-base-100 pr-2 text-xs font-semibold">
         {p.onCourt && <Dot tone="live" />}
         <span className="truncate" title={name}>
-          {name}
+          {playerName(p.player.name)}
         </span>
       </div>
-      <div className="relative my-1.5 h-5 rounded-field bg-base-200/70">
+      <div className="relative my-[3px] h-3.5 rounded-field bg-base-200/70">
         {periods(length)
           .slice(1)
           .map((q) => (
@@ -95,24 +102,29 @@ function Row({
         })}
         <Marks marks={p.marks} pct={pct} />
       </div>
-      <div className="py-1.5 pl-3 text-right text-sm tabular-nums" data-testid="rotation-min">
+      <div className="h-5 pl-2 text-right text-xs leading-5 tabular-nums" data-testid="rotation-min">
         {p.dnp ? (
           <span className="text-base-content/60">DNP</span>
         ) : p.matches ? (
           gameTime(p.seconds)
         ) : (
-          <span className="text-warning" title={`Rebuilt ${gameTime(p.seconds)}; the box score says ${p.player.minutes}`}>
+          <span
+            className="font-bold text-warning"
+            title={`Rebuilt ${gameTime(p.seconds)} (${diff > 0 ? "+" : "−"}${gameTime(Math.abs(diff))}); the box score says ${p.player.minutes}`}
+          >
             {gameTime(p.boxSeconds)}
-            <span className="block text-[0.65rem]">
-              {diff > 0 ? "+" : "−"}
-              {gameTime(Math.abs(diff))} rebuilt
-            </span>
           </span>
         )}
+      </div>
+      <div className="h-5 pl-2 text-right text-xs font-semibold leading-5 tabular-nums" data-testid={p.dnp ? undefined : "rotation-pm"}>
+        {!p.dnp && <PlusMinus value={p.player.plusMinus} />}
       </div>
     </div>
   );
 }
+
+const LEGEND =
+  "Each bar is a spell on court: hover or tap it for its times, points, and plus/minus. Dots are baskets, ticks are fouls; a red tick is the fifth. +/- is how the team's margin moved while the player or five was on court.";
 
 function TeamPanel({
   team,
@@ -130,17 +142,16 @@ function TeamPanel({
   final: boolean;
 }) {
   const [detail, setDetail] = useState("");
-  const onCourt = team.players.filter((p) => p.onCourt);
   const top = team.lineups[0]?.seconds ?? 0;
+  const heading = "text-[0.7rem] font-extrabold leading-4 text-base-content/60";
   return (
     <Panel>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className={`grid size-10 shrink-0 place-items-center rounded-full text-xs font-black ${badges[side]}`} aria-hidden="true">
-            {code}
-          </span>
-          <h3 className="truncate text-base font-bold tracking-tight">{name}</h3>
-        </div>
+      <div className="relative mb-1.5 flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 className="flex min-w-0 items-center gap-2 text-sm font-bold tracking-tight">
+          <span className={`font-black ${tones[side]}`}>{code}</span>
+          <span className="truncate">{name}</span>
+          <Hint text={LEGEND} label="About this chart" />
+        </h3>
         <span
           className={`rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold ${
             !final ? "bg-base-300 text-base-content/70" : team.differ ? "bg-warning/15 text-warning" : "bg-success/15 text-success"
@@ -154,66 +165,67 @@ function TeamPanel({
               : "Matches the box score"}
         </span>
       </div>
-      {onCourt.length > 0 && (
-        <p className="mb-3 text-xs text-base-content/70" data-testid="on-court">
-          On court: {onCourt.map((p) => playerName(p.player.name)).join(", ")}
-        </p>
-      )}
-      <div className="overflow-x-auto">
-        <div className="grid min-w-[34rem] grid-cols-[7.5rem_1fr_3.5rem] items-stretch sm:min-w-[40rem] sm:grid-cols-[minmax(8rem,13rem)_1fr_4rem]">
-          <div className="sticky left-0 z-10 bg-base-100" />
-          <div className="relative h-5 text-[0.7rem] font-extrabold text-base-content/60">
-            {periods(length).map((q) => (
-              <span key={q.label} className="absolute top-0" style={{ left: `${(q.from / length) * 100}%` }}>
-                {q.label}
-              </span>
-            ))}
+      <div className="grid gap-x-4 gap-y-2 xl:grid-cols-[minmax(0,1fr)_29rem] 2xl:grid-cols-1">
+        <div className="min-w-0">
+          <div className="overflow-x-auto">
+            <div className="grid min-w-[34rem] grid-cols-[6.5rem_1fr_2.75rem_2.25rem] items-stretch">
+              <div className="sticky left-0 z-10 bg-base-100" />
+              <div className={`relative h-4 ${heading}`}>
+                {periods(length).map((q) => (
+                  <span key={q.label} className="absolute top-0" style={{ left: `${(q.from / length) * 100}%` }}>
+                    {q.label}
+                  </span>
+                ))}
+              </div>
+              <div className={`pl-2 text-right ${heading}`}>MIN</div>
+              <div className={`pl-2 text-right ${heading}`}>+/-</div>
+              {team.players.map((p) => (
+                <Row key={p.player.id} p={p} side={side} length={length} onDetail={setDetail} />
+              ))}
+            </div>
           </div>
-          <div className="pl-3 text-right text-[0.7rem] font-extrabold text-base-content/60">MIN</div>
-          {team.players.map((p) => (
-            <Row key={p.player.id} p={p} side={side} length={length} onDetail={setDetail} />
-          ))}
+          <p className="mt-1 min-h-4 truncate text-xs leading-4 text-base-content/70" aria-live="polite" data-testid="stint-detail">
+            {detail}
+          </p>
         </div>
-      </div>
-      <p className="mt-2 min-h-5 text-xs text-base-content/70" aria-live="polite" data-testid="stint-detail">
-        {detail || "Hover or tap a bar for that spell on court. Dots are baskets, ticks are fouls; a red tick is the fifth."}
-      </p>
-      <div className="mt-4">
-        <p className="micro-label mb-2">Most-used lineups</p>
-        {team.lineups.length ? (
-          <ol className="grid gap-2" data-testid="lineups">
-            {team.lineups.map((l) => (
-              <li key={l.ids.join("|")} className="grid grid-cols-[1fr_auto] items-center gap-x-3 text-sm">
-                <span className="min-w-0 font-semibold sm:truncate" title={l.names.join(", ")}>
-                  {l.names.join(" · ")}
-                </span>
-                <span className="tabular-nums text-base-content/80">{gameTime(l.seconds)}</span>
-                <span className="col-span-2 h-1 overflow-hidden rounded-full bg-base-300">
-                  <i className={`block h-full rounded-full ${fills[side]}`} style={{ width: `${(l.seconds / top) * 100}%` }} />
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-sm text-base-content/60">Lineups appear once play starts.</p>
-        )}
+        <div className="min-w-0">
+          <p className={`mb-0.5 uppercase tracking-wider ${heading}`}>Most-used lineups</p>
+          {team.lineups.length ? (
+            <ol data-testid="lineups">
+              {team.lineups.map((l) => (
+                <li key={l.ids.join("|")} className="relative flex h-5 items-center gap-2 overflow-hidden rounded-field px-1 text-xs">
+                  <i
+                    className={`absolute inset-y-0 left-0 opacity-20 ${fills[side]}`}
+                    style={{ width: `${(l.seconds / top) * 100}%` }}
+                    aria-hidden="true"
+                  />
+                  <span className="relative min-w-0 flex-1 truncate font-semibold" title={l.names.join(", ")}>
+                    {l.names.join(" · ")}
+                  </span>
+                  <span className="relative tabular-nums text-base-content/80">{gameTime(l.seconds)}</span>
+                  <span className="relative w-7 text-right font-semibold tabular-nums" data-testid="lineup-pm">
+                    <PlusMinus value={l.plusMinus} />
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-xs text-base-content/60">Lineups appear once play starts.</p>
+          )}
+        </div>
       </div>
     </Panel>
   );
 }
 
-/** Who played when: each player's spells on court, their baskets and fouls, the minutes check, and the most-used fives. */
+/** Who played when: each player's spells on court, their baskets and fouls, plus/minus, the minutes check, and the most-used fives. */
 export function RotationsTab({ game, plays }: { game: GameState; plays: Play[] }) {
   const h = game.data.header;
   const final = game.phase === "final";
   const teams = h ? rotations(game.data.boxscore, plays, [h.homeCode, h.awayCode], final) : [];
   const { length } = gameSpan(plays, final);
   return (
-    <div className="grid gap-2" data-testid="rotations">
-      <div className="px-1">
-        <p className="eyebrow">Rotations</p>
-        <h2 className="text-base font-bold tracking-tight">Minutes on the court</h2>
-      </div>
+    <div className="grid gap-2 2xl:grid-cols-2" data-testid="rotations">
       {teams.length && h ? (
         teams.map((team, side) => (
           <TeamPanel
@@ -227,7 +239,7 @@ export function RotationsTab({ game, plays }: { game: GameState; plays: Play[] }
           />
         ))
       ) : (
-        <Panel>
+        <Panel className="2xl:col-span-2">
           <Empty text="Waiting for box score and play-by-play data." />
         </Panel>
       )}
