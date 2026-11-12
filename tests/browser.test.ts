@@ -320,12 +320,13 @@ test('a finished game downloads once and plays in the browser without an event s
   await tab(browser,'Rotations');
   await waitFor<string>(browser,tabView,v=>v.includes('MIN')&&v.includes('+/-')&&v.includes('Most-used lineups'),5000,'the Rotations tab');
   await tab(browser,'Team comparison');
-  await waitFor<string>(browser,tabView,v=>v.includes('Team comparison')&&!v.includes('Comparison data will appear'),5000,'the team comparison');
-  // Six groups, the points split with TV codes, better-team dots, the shared lead-changes and ties rows, no overflow.
-  assert.deepEqual(await waitFor<string[]>(browser,`[...document.querySelectorAll('#game-view [data-testid=comparison-group] h3')].map(h=>h.textContent)`,v=>v.length===6,5000,'six comparison groups'),['Where the points came from','Four factors','Efficiency','Rebounds and ball control','Starters vs bench','Game control']);
+  await waitFor<string>(browser,tabView,v=>v.includes('Four factors')&&!v.includes('Comparison data will appear'),5000,'the team comparison');
+  // Six groups, the points split with TV codes, better-team dots, lead changes and ties sharing one line, no overflow.
+  assert.deepEqual(await waitFor<string[]>(browser,`[...document.querySelectorAll('#game-view [data-testid=comparison-group] h3')].map(h=>h.textContent)`,v=>v.length===6,5000,'six comparison groups'),['Where the points came from','Efficiency','Four factors','Rebounds, ball control, and fouls','Starters vs bench','Game control']);
   assert.match(await browser.evaluate<string>(`document.querySelector('#game-view [data-testid=points-split]').textContent`),/PAR.*2PT \d+.*CZV.*2PT \d+/);
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('#game-view [data-testid=better]').length`)>10,'better-team markers');
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('#game-view [data-testid=shared-row] span')].map(s=>s.textContent)`),['Lead changes','Ties']);
+  const shared=await browser.evaluate<string[]>(`[...document.querySelectorAll('#game-view [data-testid=shared-row]')].map(s=>s.textContent)`);
+  assert.ok(shared.length===1&&/^Lead changes \d+ · Ties \d+$/.test(shared[0]),JSON.stringify(shared));
   assert.ok(await browser.evaluate<boolean>(`document.documentElement.scrollWidth<=document.documentElement.clientWidth`),'no horizontal overflow');
   await tab(browser,'Shooting');
   // The choice made on the detail view carries over, and survives a trip to another tab.
@@ -497,6 +498,18 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no horizontal scroll on Team comparison at 1366 px');
   assert.equal(await browser.evaluate<number>(clipped),0);
+  // The whole comparison fits one screen in three columns of two panels that end level, on a laptop and on a wide desktop.
+  const fit=`(()=>{const q=s=>[...document.querySelectorAll(s)];const h=e=>Math.round(e.getBoundingClientRect().height);return {height:h(document.querySelector('[data-testid=team-comparison]')),columns:new Set(q('[data-testid=comparison-group]').map(g=>Math.round(g.getBoundingClientRect().left))).size,perColumn:q('[data-testid=comparison-column]').map(c=>c.querySelectorAll('[data-testid=comparison-group]').length).join(),row:Math.max(...q('[data-testid=team-comparison] [data-testid=compare-row]').map(h)),bottoms:new Set(q('[data-testid=comparison-column]').map(c=>Math.round(c.lastElementChild.getBoundingClientRect().bottom))).size,split:h(document.querySelector('[data-testid=points-split]')),clipped:${clipped},scroll:${scroll}}})()`;
+  type Fit={height:number;columns:number;perColumn:string;row:number;bottoms:number;split:number;clipped:number;scroll:number};
+  for(const [width,height] of [[1366,768],[1600,900]]){
+   await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+   const f=await waitFor<Fit>(browser,fit,v=>v.columns===3,5000,`three columns at ${width} px`);
+   assert.ok(f.height<=560&&f.perColumn==='2,2,2'&&f.bottoms===1&&f.row<=23&&f.split<=52&&f.clipped===0&&f.scroll===0,`${width}: ${JSON.stringify(f)}`);
+  }
+  // One line per team in the points bars; lead changes and ties share a line; no row keeps a second line under its label.
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=points-split] > div')].map(d=>[...d.querySelectorAll(':scope > span, span > span, strong')].map(e=>e.textContent).join('|'))`),['PAR|2PT 52|3PT 21|FT 12|85','CZV|2PT 38|3PT 24|FT 20|82']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=team-comparison] [data-testid=shared-row]')].map(s=>s.textContent)`),['Lead changes 2 · Ties 3']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=team-comparison] [data-testid=compare-row]')].map(r=>r.firstElementChild.children[1].querySelector('span').textContent).filter(l=>l==='Bench points'||l==='Free-throw attempts')`),['Bench points']);
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}

@@ -97,10 +97,9 @@ export function advancedStats(p: Player, team?: Player): AdvancedStats {
 
 /**
  * A side-by-side team statistic; null where there is nothing to show. `decimals` fixes how many the value shows,
- * `detail` is small text beside each side's value (made/attempted), `note` small text under the label, `hint` an
- * explanation behind an asterisk on the label. `better` marks the
- * side with the higher or lower value, `display` replaces the shown values, and a `shared` row is one game-wide value (`home`)
- * shown under the label without a share bar.
+ * `detail` is small text beside each side's value (made/attempted), `note` and `hint` are explanations behind an
+ * asterisk on the label. `better` marks the side with the higher or lower value, `display` replaces the shown values,
+ * and a `shared` row is one game-wide value (`home`) shown beside its label without a share bar.
  */
 export type StatRow = {
   label: string;

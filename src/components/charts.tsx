@@ -60,46 +60,56 @@ const Better = ({ className }: { className: string }) => (
 /**
  * Team statistics side by side, one line each, with a thin share bar under it; a null value shows "—". The feed
  * Comparison rows fit as they are. A `better` row marks the leading side with a dot, a `detail` (made/attempted) sits
- * beside its value, and a `hint` row explains itself behind an asterisk; a `shared` row shows its one value under the
- * label, without a bar.
+ * beside its value, and a `hint` or `note` row explains itself behind an asterisk; `shared` rows show their one value
+ * beside the label, without a bar, and neighbouring ones share a line.
  */
 export function Compare({ rows }: { rows: StatRow[] }) {
   if (!rows.length) return <Empty text="Comparison data will appear when available." />;
   const detail = "text-[0.7rem] font-semibold text-base-content/60";
   return (
-    <div className="grid gap-2">
-      {rows.map((r) => {
+    <div className="grid gap-1">
+      {rows.map((r, i) => {
         const [home, away] = [r.home ?? 0, r.away ?? 0];
         const share = home + away ? (home / (home + away)) * 100 : 50;
         const show = (v: number | null) => (v === null ? "—" : r.decimals === undefined ? v : v.toFixed(r.decimals));
-        if (r.shared)
+        if (r.shared) {
+          // A run of shared rows is one line, drawn at its first row.
+          if (rows[i - 1]?.shared) return null;
+          const run = rows.slice(i, rows.findIndex((x, j) => j > i && !x.shared) >>> 0);
           return (
-            <div key={r.label} className="text-center" data-testid="shared-row">
-              <span className="text-xs font-semibold text-base-content/70">{r.label}</span>{" "}
-              <strong className="text-sm font-black tabular-nums">{show(r.home)}</strong>
+            <div key={r.label} className="h-[23px] text-center leading-[23px]" data-testid="shared-row">
+              {run.map((s, j) => (
+                <span key={s.label}>
+                  {j > 0 && <span className="text-xs text-base-content/60"> · </span>}
+                  <span className="text-xs font-semibold text-base-content/70">{s.label}</span>{" "}
+                  <strong className="text-sm/[1.125rem] font-black tabular-nums">{s.home ?? "—"}</strong>
+                </span>
+              ))}
             </div>
           );
+        }
         const best = betterSide(r);
         return (
           <div key={r.label} className="relative" data-testid="compare-row">
-            <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-2">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 leading-[1.125rem]">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums">
-                <strong className="text-sm font-black text-primary">{r.display?.[0] ?? show(r.home)}</strong>
+                <strong className="text-sm/[1.125rem] font-black text-primary">{r.display?.[0] ?? show(r.home)}</strong>
                 {r.detail && <span className={detail}>{r.detail[0]}</span>}
                 {best === 0 && <Better className="self-center text-primary" />}
               </div>
-              <div className="max-w-48 text-center leading-tight">
-                <span className="text-xs font-semibold text-base-content/70">{r.label}</span>
-                {r.hint && <Hint text={r.hint} mark="*" label={`About ${r.label}`} />}
-                {r.note && <span className={`block ${detail}`}>{r.note}</span>}
+              <div className="text-center">
+                <span className="text-xs/[1.125rem] font-semibold text-base-content/70">{r.label}</span>
+                {(r.hint || r.note) && (
+                  <Hint text={[r.hint, r.note].filter(Boolean).join(" ")} mark="*" label={`About ${r.label}`} />
+                )}
               </div>
               <div className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-1.5 tabular-nums">
                 {best === 1 && <Better className="self-center text-secondary" />}
                 {r.detail && <span className={detail}>{r.detail[1]}</span>}
-                <strong className="text-sm font-black text-secondary">{r.display?.[1] ?? show(r.away)}</strong>
+                <strong className="text-sm/[1.125rem] font-black text-secondary">{r.display?.[1] ?? show(r.away)}</strong>
               </div>
             </div>
-            <div className="mt-0.5 flex h-1 gap-1 overflow-hidden rounded-full">
+            <div className="flex h-[3px] gap-1 overflow-hidden rounded-full">
               <i className="rounded-full bg-primary" style={{ width: `${share}%` }} />
               <i className="flex-1 rounded-full bg-secondary" />
             </div>

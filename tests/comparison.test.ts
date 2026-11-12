@@ -4,7 +4,7 @@ import {readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../server/recordings.ts';
 import {normalize} from '../server/adapters.ts';
-import {comparisonGroups} from '../src/lib/comparison.ts';
+import {comparisonGroups,longestDroughts} from '../src/lib/comparison.ts';
 import type {Comparison,Header,Play,Player,Shot,TeamBox} from '../shared/model.ts';
 const dir=fileURLToPath(new URL('../data/',import.meta.url));
 const games=readdirSync(dir).filter(f=>f.endsWith('.json.gz')).map(f=>{
@@ -64,6 +64,31 @@ test('biggest run and its score span match the Comparison feed in every recorded
   assert.deepEqual([lead.home,lead.away],[g.comparison.maxLeadA,g.comparison.maxLeadB],`game ${g.game} lead`);
   assert.ok(find(g.data,'Lead changes').shared&&find(g.data,'Lead changes').away===null);
  }
+});
+
+test('scoring droughts, best periods, three-point attempt rate, PIR, and timeouts',()=>{
+ let n=0;
+ const play=(period:string,clock:string,score:[number,number]|null):Play=>({id:String(++n),order:n,period,clock,team:'',player:'',playerId:'',description:'',type:'',score});
+ // Home scores at 1:00 and 9:00 (an 8:00 wait); away only at 2:00, then nothing to the 10:00 mark (8:00 as well).
+ const plays=[play('Q1','09:00',[2,0]),play('Q1','08:00',[2,3]),play('Q1','07:00',null),play('Q1','01:00',[4,3])];
+ assert.deepEqual(longestDroughts(plays,600),[480,480]);
+ assert.deepEqual(longestDroughts(plays,540),[480,420],'live: the wait runs to the latest play');
+ assert.deepEqual(longestDroughts([],0),[0,0]);
+ // Game 66: Partizan's best period was Q1 (31), Zvezda's Q4 (25); the droughts are shown as game time.
+ const g=games.find(x=>x.game==='66')!,d=g.data;
+ const best=find(d,'Best period');
+ assert.deepEqual([best.home,best.away,best.detail],[31,25,['Q1','Q4']]);
+ const drought=find(d,'Longest scoring drought');
+ assert.deepEqual([drought.home,drought.away,drought.display,drought.better],[295,270,['4:55','4:30'],'low']);
+ const t=g.inputs.box[0].totals,[,threeA]=made(t.three),[,twoA]=made(t.two);
+ assert.equal(find(d,'Three-point attempt rate').home,Math.round(1000*threeA/(twoA+threeA))/10);
+ assert.equal(find(d,'PIR').home,t.pir);
+ assert.deepEqual([find(d,'Timeouts taken').home,find(d,'Timeouts taken').away],g.inputs.header.timeouts);
+ // Every figure appears once, and the three columns carry the same number of lines (the points bars count as two).
+ const labels=d.groups.flatMap(x=>x.rows).map(r=>r.label);
+ assert.equal(new Set(labels).size,labels.length);
+ const lines=(i:number)=>d.groups[i].rows.filter((r,j,rows)=>!(r.shared&&rows[j-1]?.shared)).length;
+ assert.deepEqual([2+lines(0)+lines(2),lines(1)+lines(3),lines(4)+lines(5)],[15,15,15]);
 });
 
 test('no data, and zero denominators, give nothing to show',()=>{

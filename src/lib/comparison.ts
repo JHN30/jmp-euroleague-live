@@ -1,7 +1,8 @@
 import type { Comparison, Header, Play, Player, Shot, TeamBox } from "../../shared/model.ts";
 import { shots, TEAM_FOULS_HINT, totals, type StatGroup, type StatRow } from "./boxstats.ts";
-import { gameFlow, type FlowMoment } from "./flow.ts";
+import { elapsedSeconds, gameFlow, type FlowMoment } from "./flow.ts";
 import { gameTime } from "./format.ts";
+import { periodColumns } from "./quarters.ts";
 import { hasLocation, shotZone } from "./zones.ts";
 
 /** One team's points by shot type, for the stacked bar. */
@@ -44,6 +45,40 @@ function runSpan(run: FlowMoment | null) {
 }
 
 /**
+ * Each team's longest stretch of game time without scoring, in seconds: from the tip to its first points, between its
+ * scoring plays, and from its last points to `end`.
+ */
+export function longestDroughts(plays: Play[], end: number): [number, number] {
+  const longest: [number, number] = [0, 0],
+    since: [number, number] = [0, 0];
+  let prev: [number, number] = [0, 0];
+  for (const play of plays) {
+    const seconds = elapsedSeconds(play);
+    if (!play.score || seconds === undefined) continue;
+    for (const side of [0, 1] as const) {
+      if (play.score[side] <= prev[side]) continue;
+      longest[side] = Math.max(longest[side], seconds - since[side]);
+      since[side] = seconds;
+    }
+    prev = play.score;
+  }
+  return [Math.max(longest[0], end - since[0]), Math.max(longest[1], end - since[1])];
+}
+
+/** Each team's highest-scoring period: its points and the period's label; null before any period has points. */
+function bestPeriods(box: TeamBox[]) {
+  const columns = periodColumns(box);
+  return box.slice(0, 2).map((t) => {
+    let best: { points: number; label: string } | null = null;
+    for (const { key, label } of columns) {
+      const points = t.quarters[key] ?? 0;
+      if (points > (best?.points ?? 0)) best = { points, label };
+    }
+    return best;
+  });
+}
+
+/**
  * The Team comparison tab's groups, from box score totals and starter flags, Header's team fouls, made twos located in
  * the paint, the shooting graphic feed's rows, and the game flow. Starters vs bench leaves the team turnovers out of
  * both units (the Comparison feed adds them to the bench). Possessions = FGA + 0.44·FTA − OREB + TOV.
@@ -82,6 +117,8 @@ export function comparisonGroups({ box, header, plays, points, feed, final }: In
     sides.map((t) => t.players.filter((p) => p.starter === starter).reduce((s, p) => s + value(p), 0)) as [number, number];
 
   const flow = gameFlow(plays, final);
+  const droughts = longestDroughts(plays, flow.end);
+  const periods = bestPeriods(box);
   const fouls = header.fouls;
   const split = both((p, t) => ({ two: 2 * t.twoMade, three: 3 * t.threes, ft: t.ftm, total: p.points }));
 
@@ -98,7 +135,6 @@ export function comparisonGroups({ box, header, plays, points, feed, final }: In
           row("Fast-break points", fromFeed("Fast-break points"), { better: "high" }),
           row("Second-chance points", fromFeed("Second-chance points"), { better: "high" }),
           row("Points off turnovers", fromFeed("Points off turnovers"), { better: "high" }),
-          row("Bench points", unit(false, (p) => p.points), { better: "high" }),
         ],
       },
       {
@@ -128,10 +164,15 @@ export function comparisonGroups({ box, header, plays, points, feed, final }: In
           pct("Two-pointers %", (_, p) => shots(p.two)),
           pct("Three-pointers %", (_, p) => shots(p.three)),
           pct("Free throws %", (_, p) => shots(p.ft)),
+          row("Three-point attempt rate", both((p, t) => div(shots(p.three).attempted, t.fga)), {
+            decimals: 1,
+            note: "Share of field-goal attempts taken from three",
+          }),
+          row("PIR", both((p) => p.pir), { better: "high" }),
         ],
       },
       {
-        title: "Rebounds and ball control",
+        title: "Rebounds, ball control, and fouls",
         rows: [
           row("Offensive rebounds", both((p) => p.offRebounds), { better: "high" }),
           row("Defensive rebounds", both((p) => p.defRebounds), { better: "high" }),
@@ -142,6 +183,8 @@ export function comparisonGroups({ box, header, plays, points, feed, final }: In
           row("Steals", both((p) => p.steals), { better: "high" }),
           row("Turnovers", both((p) => p.turnovers), { better: "low" }),
           row("Blocks", both((p) => p.blocks), { better: "high" }),
+          row("Fouls committed", both((p) => p.foulsCommitted), { better: "low" }),
+          ...(fouls[0] !== null || fouls[1] !== null ? [row("Team fouls", fouls, { better: "low", hint: TEAM_FOULS_HINT })] : []),
         ],
       },
       {
@@ -178,9 +221,16 @@ export function comparisonGroups({ box, header, plays, points, feed, final }: In
           }),
           row("Lead changes", [flow.changes, null], { shared: true }),
           row("Ties", [flow.ties, null], { shared: true }),
-          row("Fouls committed", both((p) => p.foulsCommitted), { better: "low" }),
-          ...(fouls[0] !== null || fouls[1] !== null ? [row("Team fouls", fouls, { better: "low", hint: TEAM_FOULS_HINT })] : []),
-          row("Free-throw attempts", both((_, t) => t.fta), { better: "high" }),
+          row("Longest scoring drought", droughts, {
+            better: "low",
+            display: [gameTime(droughts[0]), gameTime(droughts[1])],
+            note: "The longest stretch of game time without a point",
+          }),
+          row("Best period", [periods[0]?.points ?? null, periods[1]?.points ?? null], {
+            better: "high",
+            detail: [periods[0]?.label ?? "", periods[1]?.label ?? ""],
+          }),
+          row("Timeouts taken", header.timeouts),
         ],
       },
     ],
