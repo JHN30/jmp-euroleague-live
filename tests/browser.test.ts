@@ -304,19 +304,18 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-period]')].map(d=>d.textContent.slice(0,2))`),['OT','Q4','Q3','Q2','Q1']);
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=pbp-tag]').length`)>0);
   assert.equal(await browser.evaluate<string>(text('[data-testid=pbp-count]')),String(texts.length));
-  // "Key moments only" lists moments, disables "Scoring only", and resets on game change.
-  const checkbox=(label:string)=>'[...document.querySelectorAll("label")].find(l=>l.textContent.includes('+JSON.stringify(label)+')).querySelector("input")';
-  await browser.evaluate(checkbox('Key moments only')+'.click(),true');
+  // The Show chips: "Key moments" lists moments, "Scoring" only scoring rows, one choice at a time.
+  const show=(label:string)=>browser.evaluate(`[...document.querySelectorAll('[data-testid=pbp-shows] button')].find(b=>b.textContent===${JSON.stringify(label)}).click(),true`);
+  await show('Key moments');
   const momentTexts=await waitFor<string[]>(browser,rowTexts,v=>v.length>0&&!v.some(t=>/ in for /.test(t)),5000,'only key moments');
   assert.ok(momentTexts.length<texts.length&&momentTexts.includes('End of game'));
-  assert.equal(await browser.evaluate<boolean>(checkbox('Scoring only')+'.disabled'),true);
   assert.equal(await browser.evaluate<string>(text('[data-testid=pbp-count]')),String(momentTexts.length));
-  await browser.evaluate(checkbox('Key moments only')+'.click(),true');
-  await waitFor<string[]>(browser,rowTexts,v=>v.some(t=>/ in for /.test(t)),5000,'all events again');
-  // Scoring only: every row is a scoring row.
-  await browser.evaluate(checkbox('Scoring only')+'.click(),true');
+  assert.equal(await browser.evaluate<string>(text('[data-testid=pbp-total]')),`of ${texts.length}`);
+  await show('Scoring');
   await waitFor<boolean>(browser,`[...document.querySelectorAll('[data-testid=pbp-row]')].every(r=>r.dataset.level==='score')`,v=>v,5000,'scoring rows only');
-  await browser.evaluate(checkbox('Scoring only')+'.click(),true');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-shows] [aria-pressed=true]')].map(b=>b.textContent)`),['Scoring']);
+  await show('All');
+  await waitFor<string[]>(browser,rowTexts,v=>v.some(t=>/ in for /.test(t)),5000,'all events again');
   // Game flow and Rotations, then the team comparison and shooting views.
   const tabView=`document.querySelector('#game-view')?.textContent??''`;
   await tab(browser,'Game flow');
@@ -557,6 +556,97 @@ test('the Game flow tab shows one summary strip, time leading, and a fixed-heigh
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Pregame').click(),true`);
   await waitFor<string[]>(browser,values,v=>v.length===6&&v.every(x=>x==='—'),10000,'empty strip before tip-off');
   assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=lead-tracker]')&&document.querySelector('[data-testid=game-flow]').textContent.includes('The lead tracker starts at tip-off.')`),true);
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('the Play-by-play tab: one-line rows, team sides, a toolbar that stays in view, filters that combine, and the order switch',{skip,timeout:120000},async()=>{
+ const server=await startServer(['--no-log','--no-record','--games','66,86']);
+ const browser=await launchBrowser(chrome!);
+ const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
+ const size=(width:number,height:number,mobile=false)=>browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+ const rows=`[...document.querySelectorAll('#game-view [data-testid=pbp-row]')]`;
+ const texts=`${rows}.map(r=>r.querySelector('[data-testid=pbp-text]').textContent)`;
+ const count=`document.querySelector('[data-testid=pbp-count]').textContent+(document.querySelector('[data-testid=pbp-total]')?' '+document.querySelector('[data-testid=pbp-total]').textContent:'')`;
+ const chip=(group:string,label:string)=>browser.evaluate(`[...document.querySelectorAll('[data-testid=pbp-${group}] button')].find(b=>b.textContent===${JSON.stringify(label)}).click(),true`);
+ const search=(value:string)=>browser.evaluate(`(()=>{const i=document.querySelector('[data-testid=pbp-search]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,${JSON.stringify(value)});i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+ // Visible team chips (shown below lg only).
+ const chips=`[...document.querySelectorAll('#game-view [data-testid=pbp-chip]')].filter(e=>e.getBoundingClientRect().width>0).length`;
+ // The tallest row (named for a failure message) and period heading, rows on one line, and the tab's height.
+ const fit=`(()=>{const h=${rows}.map(r=>r.getBoundingClientRect().height),p=[...document.querySelectorAll('[data-testid=pbp-period]')].map(d=>d.getBoundingClientRect().height);return {tall:${rows}[h.indexOf(Math.max(...h))]?.textContent??'',rows:h.length,max:Math.max(...h),oneLine:h.filter(x=>x<=28).length,period:Math.max(...p),tab:Math.round(document.querySelector('#game-view').getBoundingClientRect().height)}})()`;
+ type Fit={tall:string;rows:number;max:number;oneLine:number;period:number;tab:number};
+ try{
+  await size(1600,900);
+  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+  await tab(browser,'Play-by-play');
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
+  await waitFor<string>(browser,count,v=>v==='403',10000,'all 403 rows of game 66');
+  // One line per row at 1600 x 900 (28 px), and at 1366 x 768 for rows that fit; the whole tab within its budget.
+  const wide=await waitFor<Fit>(browser,fit,v=>v.rows===403,5000,'rows at 1600 px');
+  assert.ok(wide.max<=28&&wide.period<=28&&wide.tab<=12000,JSON.stringify(wide));
+  await size(1366,768);
+  const narrow=await waitFor<Fit>(browser,fit,v=>v.tab<=13000,5000,'the tab within 13,000 px at 1366 px');
+  assert.ok(narrow.oneLine>=narrow.rows*0.9,JSON.stringify(narrow));
+  await size(1600,900);
+  await waitFor<Fit>(browser,fit,v=>v.max<=28,5000,'one-line rows again');
+  // Team sides: home sentences end left of the centre, away sentences start right of it, game events span it; no chips.
+  const sides=await browser.evaluate<Record<string,boolean>>(`(()=>{const c=document.querySelector('#game-view').getBoundingClientRect(),mid=c.left+c.width/2,ok={home:true,away:true,game:true};
+   for(const r of ${rows}){const t=r.querySelector('[data-testid=pbp-text]').getBoundingClientRect(),s=r.dataset.side;
+    if(s==='home'&&!(t.right<mid-40))ok.home=false;if(s==='away'&&!(t.left>mid+40))ok.away=false;if(s==='game'&&!(t.left<mid&&t.right>mid))ok.game=false;}
+   return ok})()`);
+  assert.deepEqual(sides,{home:true,away:true,game:true});
+  assert.equal(await browser.evaluate<number>(chips),0,'no team chips beside the sides');
+  // A scoring row's centre: clock, score, and the points added.
+  assert.match(await browser.evaluate<string>(`${rows}.find(r=>r.dataset.level==='score').querySelector('[data-testid=pbp-centre]').textContent`),/^\S+ \d+:\d\d\d+–\d+\+[123]$/);
+  // The toolbar sticks under the site header, and the heading of the period being read under the toolbar.
+  await browser.evaluate(`window.scrollTo(0,6000),true`);
+  const stuck=await waitFor<{bar:number;barBottom:number;period:string}>(browser,`(()=>{const b=document.querySelector('[data-testid=pbp-toolbar]').getBoundingClientRect(),d=[...document.querySelectorAll('[data-testid=pbp-period]')].find(d=>Math.abs(d.getBoundingClientRect().top-b.bottom)<2);return {bar:Math.round(b.top),barBottom:b.bottom,period:d?.textContent.slice(0,2)??''}})()`,v=>v.bar===57&&v.period!=='',5000,'sticky toolbar and period heading');
+  const reading=await browser.evaluate<string>(`${rows}.find(r=>r.getBoundingClientRect().top>${stuck.barBottom}+28)?.querySelector('time').textContent??''`);
+  assert.ok(reading.startsWith(stuck.period),`the stuck heading ${stuck.period} names the period being read (${reading})`);
+  await browser.evaluate(`window.scrollTo(0,0),true`);
+  // Period, Show, and team combine; the count reads "N of 403".
+  await chip('periods','Q4');await chip('shows','Scoring');await chip('teams','PAR');
+  const q4=await waitFor<string>(browser,count,v=>/^\d+ of 403$/.test(v)&&Number(v.split(' ')[0])<40,5000,'Q4 PAR baskets');
+  assert.equal(await browser.evaluate<boolean>(`${rows}.every(r=>r.dataset.level==='score'&&r.dataset.side==='home'&&r.querySelector('time').textContent.startsWith('Q4'))`),true);
+  assert.equal(Number(q4.split(' ')[0]),await browser.evaluate<number>(`${rows}.length`));
+  for(const [group,label] of [['periods','All'],['shows','All'],['teams','Both']])await chip(group,label);
+  await waitFor<string>(browser,count,v=>v==='403',5000,'every row again');
+  // Show kinds.
+  for(const [label,pattern] of [['Shots',/(hits|misses|makes) a|blocks|is blocked/],['Fouls',/foul|technical/i],['Turnovers',/steal|turns it over|turnover/i]] as const){
+   await chip('shows',label);
+   const shown=await waitFor<string[]>(browser,texts,v=>v.length>0&&v.length<403,5000,label);
+   assert.ok(shown.every(t=>pattern.test(t)),`${label}: ${shown.find(t=>!pattern.test(t))}`);
+  }
+  await chip('shows','All');
+  // The away team keeps its rows and the game events.
+  await chip('teams','CZV');
+  await waitFor<boolean>(browser,`${rows}.length<403&&${rows}.every(r=>r.dataset.side!=='home')&&${rows}.some(r=>r.dataset.side==='game')`,v=>v,5000,'CZV rows and game events');
+  await chip('teams','Both');
+  // Search, ignoring case, over sentence and detail.
+  await search('PAJOLA');
+  const pajola=await waitFor<string[]>(browser,texts,v=>v.length>0&&v.length<100,5000,'rows naming Pajola');
+  assert.ok(pajola.every(t=>/pajola/i.test(t)));
+  await search('timeout');
+  assert.ok((await waitFor<string[]>(browser,texts,v=>v.length>0&&v.every(t=>/timeout/i.test(t)),5000,'timeouts')).length>=5);
+  await search('');
+  // Oldest first starts at the tip-off, its period headings in order; order is not a filter.
+  await chip('order','Oldest first');
+  await waitFor<string>(browser,`${texts}[0]`,v=>v==='Start of Q1',5000,'the list from the tip-off');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-period]')].map(d=>d.textContent.slice(0,2))`),['Q1','Q2','Q3','Q4','OT']);
+  assert.equal(await browser.evaluate<string>(count),'403');
+  // Choices are labelled groups of pressed buttons, and the search box is labelled.
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-toolbar] [role=group]')].map(g=>g.getAttribute('aria-label'))`),['Period','Show','Team','Order']);
+  assert.ok(await browser.evaluate<string>(`document.querySelector('[data-testid=pbp-search]').getAttribute('aria-label')`));
+  // Below lg one column with team chips, and no sideways scroll at 390 px.
+  await size(390,844,true);
+await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
+  assert.ok(await browser.evaluate<number>(chips)>100,'team chips');
+  await size(1600,900);
+  // Another game resets every choice.
+  await chip('shows','Fouls');await search('foul');
+  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:86"]').click(),true`);
+  await waitFor<boolean>(browser,`!document.querySelector('[data-testid=pbp-total]')&&document.querySelector('[data-testid=pbp-search]')?.value===''&&document.querySelector('[data-testid=pbp-order] [aria-pressed=true]')?.textContent==='Newest first'`,v=>v,10000,'choices reset on another game');
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}

@@ -3,7 +3,7 @@ import type { GameState, Shot } from "../../shared/model.ts";
 import { FIT_SCREEN_WIDTH } from "../lib/court.ts";
 import { playerName } from "../lib/events.ts";
 import { areaRows, chartShots, selectShots, shooters, shootingFigures, shotPeriods, type Shooter } from "../lib/shots.ts";
-import { toggleClass } from "../lib/styles.ts";
+import { switchClass, toggleClass } from "../lib/styles.ts";
 import { sideCodes } from "../lib/teams.ts";
 import { countWithoutLocation, hasLocation, isFieldGoal, summarizeZones } from "../lib/zones.ts";
 import { Compare } from "./charts.tsx";
@@ -18,7 +18,6 @@ export type ShootingTabView = (typeof shootingViews)[number];
 type Players = [string | null, string | null];
 type Choice = { key: string; period: string | null; players: Players };
 
-const switchClass = "tab-strip tab-level-2 border-b-0";
 const tones = ["text-primary", "text-secondary"] as const;
 
 /** One team's shooters, each a button that shows only that player's shots on the team's court. */

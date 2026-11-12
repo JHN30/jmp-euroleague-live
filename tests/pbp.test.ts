@@ -6,7 +6,7 @@ import {loadRecording} from '../server/recordings.ts';
 import {normalize} from '../server/adapters.ts';
 import {gameCounts} from '../src/lib/events.ts';
 import {keyMoments} from '../src/lib/moments.ts';
-import {pbpRows,periodDividers,shortClock,type Part,type PbpRow} from '../src/lib/pbp.ts';
+import {filterPbpRows,pbpRows,periodDividers,shortClock,type Part,type PbpRow} from '../src/lib/pbp.ts';
 import type {Header,Play} from '../shared/model.ts';
 const dir=fileURLToPath(new URL('../data/',import.meta.url));
 const games=readdirSync(dir).filter(f=>f.endsWith('.json.gz')).map(f=>{
@@ -81,4 +81,38 @@ test('a one-period list still numbers timeouts by the game total',()=>{
  const row=pbpRows(ot,[],gameCounts(g.plays)).find(r=>r.plays[0].type==='TOUT'&&r.team==='RED')!;
  assert.equal(row.detail,'3rd timeout');
  assert.equal(pbpRows(ot,[]).find(r=>r.plays[0].type==='TOUT'&&r.team==='RED')!.detail,'1st timeout','counted from the list it gets when no counts are passed');
+});
+
+test('play-by-play filters keep rows by kind, team, and search, on game 66',()=>{
+ const g=games.find(x=>x.game==='66')!;
+ assert.deepEqual(filterPbpRows(g.rows,{}),g.rows,'no choice keeps every row');
+ const types=(rows:PbpRow[])=>new Set(rows.flatMap(r=>r.plays.map(p=>p.type)));
+ const shots=filterPbpRows(g.rows,{show:'Shots'}),fouls=filterPbpRows(g.rows,{show:'Fouls'}),tos=filterPbpRows(g.rows,{show:'Turnovers'});
+ for(const [rows,allowed] of [[shots,['2FGM','2FGA','3FGM','3FGA','FTM','FTA','AG','FV','AS']],[fouls,['CM','OF','CMU_DI','CMU_FL','CMT1','CMT2','RV','B','C']],[tos,['TO','ST']]] as const){
+  assert.ok(rows.length>0);
+  for(const t of types(rows))assert.ok((allowed as readonly string[]).includes(t),`unexpected ${t}`);
+ }
+ assert.ok(types(shots).has('FTM')&&types(shots).has('FV'),'free throws and blocks are shots');
+ assert.ok(types(fouls).has('C')||g.rows.every(r=>r.plays.every(p=>p.type!=='C')),'coach fouls are fouls');
+ // The three kinds and every other row partition the game: no play lost, none twice.
+ const picked=new Set([...shots,...fouls,...tos]);
+ assert.equal(picked.size,shots.length+fouls.length+tos.length,'no row in two kinds');
+ const rest=g.rows.filter(r=>!picked.has(r));
+ assert.equal([...picked,...rest].flatMap(r=>r.plays).length,g.plays.length);
+ assert.ok(rest.every(r=>!r.plays.some(p=>['2FGM','3FGM','FTM','CM','TO','ST'].includes(p.type))));
+ assert.deepEqual(filterPbpRows(g.rows,{show:'Scoring'}),g.rows.filter(r=>r.level==='score'));
+ // A team keeps its rows and the game events.
+ const home=filterPbpRows(g.rows,{team:g.header.homeCode});
+ assert.ok(home.every(r=>r.team===g.header.homeCode||r.team===''));
+ assert.ok(home.some(r=>r.level==='game')&&home.some(r=>r.team===g.header.homeCode));
+ assert.equal(home.length+filterPbpRows(g.rows,{team:g.header.awayCode}).length-g.rows.filter(r=>r.team==='').length,g.rows.length);
+ // Search ignores case and reads the detail too.
+ const lakic=filterPbpRows(g.rows,{search:'  lAkIc '});
+ assert.ok(lakic.length>0&&lakic.every(r=>/lakic/i.test(text(r.parts))));
+ const out=filterPbpRows(g.rows,{search:'Fouled Out'});
+ assert.ok(out.length>0&&out.every(r=>r.detail.includes('fouled out')&&!/fouled out/i.test(text(r.parts))),'found by detail alone');
+ assert.ok(filterPbpRows(g.rows,{search:'TIMEOUT'}).some(r=>r.plays[0].type==='TOUT'));
+ // Choices combine.
+ const both=filterPbpRows(g.rows,{show:'Scoring',team:g.header.homeCode,search:'three'});
+ assert.ok(both.length>0&&both.every(r=>r.level==='score'&&r.team===g.header.homeCode&&/three/.test(text(r.parts))));
 });

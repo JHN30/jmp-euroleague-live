@@ -21,6 +21,7 @@ import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
 import { GameStrip } from "./components/GameStrip.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
 import type { DetailView } from "./lib/detail.ts";
+import { NO_PBP_FILTER, type PbpFilter } from "./lib/pbp.ts";
 import { alertClass, focusRing } from "./lib/styles.ts";
 import { serviceMessage } from "./lib/status.ts";
 
@@ -51,9 +52,7 @@ export function App() {
   const [team, setTeam] = useState(0);
   const [boxView, setBoxView] = useState<BoxView>("Traditional");
   const [shooting, setShooting] = useState<ShootingTabView>("Zones");
-  const [period, setPeriod] = useState("All periods");
-  const [scoring, setScoring] = useState(false);
-  const [moments, setMoments] = useState(false);
+  const [pbpFilter, setPbpFilter] = useState<PbpFilter>(NO_PBP_FILTER);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -63,8 +62,7 @@ export function App() {
 
   useEffect(() => {
     setTeam(0);
-    setPeriod("All periods");
-    setMoments(false);
+    setPbpFilter(NO_PBP_FILTER);
   }, [key]);
 
   const view = tab;
@@ -161,12 +159,8 @@ export function App() {
                   <PlayByPlayTab
                     revealed={revealed}
                     game={game}
-                    period={period}
-                    onPeriod={setPeriod}
-                    scoring={scoring}
-                    onScoring={setScoring}
-                    moments={moments}
-                    onMoments={setMoments}
+                    filter={pbpFilter}
+                    onFilter={setPbpFilter}
                   />
                 )}
                 {view === "Source health" && <SourceHealthTab game={game} reference={reference} now={now} />}

@@ -248,7 +248,7 @@ export function pbpRows(plays: Play[], moments: Moment[], counts = gameCounts(pl
   return rows;
 }
 
-/** A key moment (for "Key moments only") as a readable row; its texts already carry TV codes. */
+/** A key moment (for the "Key moments" choice) as a readable row; its texts already carry TV codes. */
 export function momentPbpRow(m: Moment): PbpRow {
   return {
     id: m.id,
@@ -288,3 +288,37 @@ export function periodDividers(plays: Play[]): PeriodDivider[] {
   }
   return [...byPeriod.values()];
 }
+
+/** The play-by-play's Show choices, one at a time. "Key moments" rows come from `momentPbpRow`, so here it keeps all. */
+export const PBP_SHOWS = ["All", "Key moments", "Scoring", "Shots", "Fouls", "Turnovers"] as const;
+export type PbpShow = (typeof PBP_SHOWS)[number];
+const shotTypes = new Set([...madeFieldGoal, ...missedFieldGoal, "FTM", "FTA", "AG", "FV"]);
+const foulTypes = new Set([...fouls, "RV", "B", "C"]);
+const turnoverTypes = new Set(["TO", "ST"]);
+const kindOf: Partial<Record<PbpShow, (r: PbpRow) => boolean>> = {
+  Scoring: (r) => r.level === "score",
+  Shots: (r) => r.plays.some((p) => shotTypes.has(p.type)),
+  Fouls: (r) => r.plays.some((p) => foulTypes.has(p.type)),
+  Turnovers: (r) => r.plays.some((p) => turnoverTypes.has(p.type)),
+};
+/** A row's readable text, for search: its sentence and detail. */
+export const pbpText = (r: PbpRow) => `${r.parts.map((p) => (typeof p === "string" ? p : p.name)).join("")} ${r.detail}`;
+
+/**
+ * Rows kept by a Show choice, a team (club code; empty for both, and game events with no team always stay), and a
+ * search over sentence and detail, ignoring case. No choice keeps every row.
+ */
+export function filterPbpRows(rows: PbpRow[], { show = "All", team = "", search = "" }: { show?: PbpShow; team?: string; search?: string }) {
+  const kind = kindOf[show];
+  const needle = search.trim().toLowerCase();
+  return rows.filter(
+    (r) =>
+      (!kind || kind(r)) &&
+      (!team || r.team === "" || r.team === team) &&
+      (!needle || pbpText(r).toLowerCase().includes(needle)),
+  );
+}
+
+/** The Play-by-play tab's choices: a period (null for all), Show, team (club code, empty for both), search, and order. */
+export type PbpFilter = { period: string | null; show: PbpShow; team: string; search: string; oldest: boolean };
+export const NO_PBP_FILTER: PbpFilter = { period: null, show: "All", team: "", search: "", oldest: false };
