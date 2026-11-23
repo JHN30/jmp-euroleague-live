@@ -114,8 +114,9 @@ Permanent statistics, play-by-play, and shots are later handed to the warehouse 
   `package.json`, both ESM, plus `shared/` for the types both use. A root npm workspace
   runs them together. Package versions follow the main JMP project.
 - **Server:** Node.js 22.12+ in TypeScript, today run directly with `tsx`. From build-plan
-  30 it is compiled with `tsc` to `backend/dist` and started with `node dist/index.js`,
-  with nodemon in development.
+  30 all TypeScript uses TypeScript 7, and the backend is compiled with `tsc` to
+  `backend/dist` and started from there, with nodemon in development (no automatic restart
+  in `--live` runs).
 - **Express** (matching the production app), with Server-Sent Events for real-time state
   delivery.
 - **Database (from build-plan 32):** Postgres through `pg` and Drizzle ORM
@@ -129,7 +130,8 @@ Permanent statistics, play-by-play, and shots are later handed to the warehouse 
 - **Styling:** Tailwind v4 (`@tailwindcss/vite`) with the production dark-theme tokens
   (build-plan 12). From build-plan 31, daisyUI with the main project's `index.css` and
   `dark-euroleague` theme, so both apps look the same.
-- **Linting (from build-plan 30):** ESLint with the React hooks and refresh plugins.
+- **Linting (from build-plan 30):** oxlint with React hooks and refresh rules. ESLint's
+  TypeScript parser (`typescript-eslint`) does not support TypeScript 7 yet.
 - **Tests:** Node's built-in `node:test`, a mocked upstream, and a dependency-free headless
   Chrome driver.
 - **Package manager:** npm.

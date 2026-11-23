@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 9d4831f187d74f36a3ec01799a9832e15eba39d85b357cda0d5f5e80799bfd44 -->
+<!-- blueprint:source-hash 1f50198d3274ef7d5ed158003e6dac493a55608edd28eda5a2d90ebed74a4e2e -->
 
 > The JMP live EuroLeague service: one server polls the official live feed and pushes game state over Server-Sent Events. A separate app from the main JMP repository for now, hosted on its own and consumed by the main app later; its page is the proving ground for presentation.
 
@@ -61,7 +61,7 @@ Next, in build-plan order:
 
 19. **Faster concurrent polling** - toward a 5 s interval across 6 to 10 games without being blocked.
 29. **Backend and frontend folders** - `server/`, `scripts/`, `data/` into `backend/`; `src/`, `index.html`, Vite config into `frontend/`; each with its own ESM `package.json`; `shared/` imported by both; a root npm workspace runs them; `npm run dev` starts the backend API on 3001 and a separate Vite dev server proxying `/api`, with the same options; tests stay one root suite; behavior, options, and test results unchanged.
-30. **Tooling alignment** - Vite 8, `@vitejs/plugin-react` 6, TypeScript 7, ESLint (React hooks and refresh plugins); backend compiled with `tsc` to `backend/dist` and started with `node dist/index.js`, nodemon in dev, replacing `tsx` at runtime. Other main-project libraries are added by the feature that first uses them.
+30. **Tooling alignment** - Vite 8, `@vitejs/plugin-react` 6, TypeScript 7 for all TypeScript; oxlint with React hooks and refresh rules (typescript-eslint does not support TS 7); backend compiled with `tsc` to `backend/dist` and started from there, replacing `tsx` at runtime; nodemon in dev except in `--live` runs; the dev launcher exits non-zero when the page server fails (F-04). Other main-project libraries are added by the feature that first uses them.
 31. **Production theme** - daisyUI with the main project's current `index.css` (`dark-euroleague`; the user supplies a fresh copy when this starts); existing tokens and classes mapped without collisions with daisyUI component classes; layout preserved.
 32. **Database foundation** - `pg`, `drizzle-orm`, `drizzle-kit`, `dotenv`; `DATABASE_URL` from `backend/.env` (Neon hosted, local Postgres for dev and tests); everything in the `live` schema; drizzle-kit limited by `schemaFilter`, generated reviewed migrations, never `push`; playback and database-free tests still run without a database; `/healthz` makes no database calls.
 33. **Live data tables** - endpoint rows keyed by season and game, written only on change, one transaction per game; live viewers keep reading memory over SSE.
@@ -135,12 +135,12 @@ From the v2 games endpoint (`data[]`, 380 regular-season games), observed rather
 ## Tech stack
 
 - **Layout (from 29)** - `backend/` and `frontend/` ESM packages plus `shared/`, run together by a root npm workspace; versions follow the main JMP project
-- **Node.js 22.12+ / TypeScript** - server run with `tsx` today; from 30 compiled with `tsc` to `backend/dist`, nodemon in dev
+- **Node.js 22.12+ / TypeScript** - server run with `tsx` today; from 30 TypeScript 7, compiled with `tsc` to `backend/dist`, nodemon in dev (not in `--live` runs)
 - **Express 5 + Server-Sent Events** - REST `/api/games` and timelines, plus a native `EventSource` stream per live game
 - **Postgres (from 32)** - `pg` + Drizzle ORM (`drizzle-orm`, `drizzle-kit`), `dotenv`; Neon hosted, local Postgres for dev and tests
 - **React 19 + Vite** - Vite 7 middleware in the server today; from 29 a separate Vite dev server proxies `/api`; Vite 8 and `@vitejs/plugin-react` 6 from 30. TanStack Query, Zustand, React Router, Motion, Chart.js, Tabler icons, and fonts arrive with the feature that first needs them
 - **Tailwind v4** (`@tailwindcss/vite`) with production tokens; **daisyUI** with the main project's `dark-euroleague` theme from 31
-- **ESLint** from 30
+- **oxlint** from 30 (React hooks and refresh rules)
 - **`node:test`** - mocked upstream and a dependency-free headless Chrome driver
 - **npm**
 - **Hosting** - one Render web service, then behind Cloudflare

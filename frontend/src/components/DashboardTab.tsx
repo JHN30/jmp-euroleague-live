@@ -152,6 +152,7 @@ export function DashboardTab({
       grid.current
         ?.querySelector<HTMLElement>(`[data-testid=detail-open][data-from="${CSS.escape(restoreFocus)}"]`)
         ?.focus({ preventScroll: true });
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs once when the dashboard opens; later renders must not move focus
   }, []);
   // On a desktop, a scroll that stops with at least 90% of the dashboard in view settles it back into place with a short
   // glide. Chrome cancels a smooth scrollBy that starts as a wheel scroll ends, so the glide is drawn here in instant

@@ -1,11 +1,16 @@
 # Coding Standards
 
 > Conventions for the JMP Live EuroLeague demo: a Node.js + Express server pushing Server-Sent Events and a
-> React 19 + Vite frontend, all TypeScript. These describe what the code does today.
+> React 19 + Vite frontend, all TypeScript (TypeScript 7). These describe what the code does today.
 
 ## TypeScript
 
-- `strict` mode (see `tsconfig.json`); `npm run typecheck` must stay clean
+- `strict` mode (see `tsconfig.json`); `npm run typecheck` (TypeScript 7) and `npm run lint` (oxlint, frontend) must stay
+  clean. A lint rule is disabled inline only with `oxlint-disable-next-line <rule> -- <reason>` when following it would
+  change behavior
+- The backend is compiled by `backend/tsconfig.json` (`rewriteRelativeImportExtensions`) to `backend/dist/`; the entry
+  is `backend/dist/backend/src/index.js` because `shared/` is compiled with it. Tests, the offline scripts, and dev
+  still run the sources through `tsx`
 - ES modules everywhere (`"type": "module"`); relative imports include the `.ts`/`.tsx`
   extension (`allowImportingTsExtensions`)
 - No `any`; use `unknown` at untrusted boundaries (upstream JSON, event stream payloads) and

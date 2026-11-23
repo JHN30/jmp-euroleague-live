@@ -12,16 +12,17 @@
   ],
   "scripts": {
     "dev": "node --import tsx dev.ts",
-    "build": "tsc --noEmit && npm run build -w frontend",
+    "build": "tsc --noEmit && npm run build -w backend && npm run build -w frontend",
     "start": "npm run start -w backend --",
     "test": "node --import tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
+    "lint": "npm run lint -w frontend",
     "inventory": "npm run inventory -w backend --",
     "record": "npm run record -w backend --"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "tsx": "^4.20.0",
-    "typescript": "^5.9.0"
+    "tsx": "^4.23.13",
+    "typescript": "^7.0.2"
   }
 }

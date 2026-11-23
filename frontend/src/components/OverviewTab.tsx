@@ -58,6 +58,7 @@ function GamePanel({ game, h, plays }: { game: GameState; h: Header; plays: Play
           [
             "Status",
             <span
+              key="status"
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wider ${statusTone[s.tone]}`}
               data-testid="overview-status"
             >
@@ -75,7 +76,7 @@ function GamePanel({ game, h, plays }: { game: GameState; h: Header; plays: Play
           ["Arena", readable(h.venue)],
           [
             "Attendance",
-            <span className="block" data-testid="overview-crowd">
+            <span key="attendance" className="block" data-testid="overview-crowd">
               {people.text}
               {people.share !== null && (
                 <span className="mt-1 block h-1 max-w-60 overflow-hidden rounded-full bg-base-300" aria-hidden="true">

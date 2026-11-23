@@ -7,7 +7,7 @@
 > finding is `open` or `fixed`, then archives resolved findings with the work
 > and resets this file.
 
-### F-04 [P3] open - The dev launcher exits 0 on Linux/macOS when the page server fails to start
+### F-04 [P3] fixed - The dev launcher exits 0 on Linux/macOS when the page server fails to start
 
 **File:** dev.ts:48
 **Found:** 2026-11-23 by /audit independent (scope: current; lens: quality)
@@ -19,7 +19,7 @@ a forced termination (code null, signal set), so the same failure exits 1. Low i
 the exit status is wrong on the platforms the hosted service and CI would use.
 **Suggested fix:** Remember the failure (for example `process.exitCode = 1` in the catch) and let the exit handler keep
 it: `process.exit(code || process.exitCode || (signal ? 1 : 0))`. Nothing current is lost.
-**Resolution:**
+**Resolution:** fixed in feature 30 step 5 - `dev.ts` sets `process.exitCode = 1` when the page server fails and the backend exit handler uses `code || process.exitCode || (signal ? 1 : 0)`; a scratch launcher with a failing page server exited 1 on Windows (the backend under nodemon was stopped with its process tree).
 
 ### F-05 [P3] unverified - `npm ls` crashes on the installed tree in this checkout
 
@@ -36,4 +36,4 @@ should not exist. It may also be an npm 11.6.0 defect independent of this change
 `npm install`) to see whether the crash follows Vite's cache folder.
 **Suggested fix:** If it does, set `cacheDir: "../node_modules/.vite"` in `frontend/vite.config.ts` so the cache stays
 in the root `node_modules`, as before the move; otherwise mark this invalid.
-**Resolution:**
+**Resolution:** not reproduced in feature 30: `npm ls --workspaces --depth=0` exits 0 before and after the Vite 8 upgrade (step 1). Left `unverified` for `/audit` to settle.

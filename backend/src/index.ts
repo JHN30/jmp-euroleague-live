@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
-import { mkdirSync, openSync, writeSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { loadRecordings, recordingFiles } from "./recordings.ts";
 import { GameStore } from "./state.ts";
@@ -15,7 +15,16 @@ import { LIST_AFTER_MS, LIST_BEFORE_MS } from "./fixtures.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
 import { MAX_GAMES, parseOptions, usage } from "./options.ts";
-const root = fileURLToPath(new URL("../", import.meta.url));
+// The backend package folder (data/, logs/, recordings/, and ../frontend/dist are relative to it), found the same way
+// when run from source (backend/src) and from the compiled build (backend/dist/backend/src).
+const packageRoot = (start: string): string => {
+  for (let dir = start; ; dir = dirname(dir)) {
+    const pkg = join(dir, "package.json");
+    if (existsSync(pkg) && (JSON.parse(readFileSync(pkg, "utf8")) as { name?: string }).name === "backend") return dir;
+    if (dirname(dir) === dir) throw Error("backend/package.json not found above " + start);
+  }
+};
+const root = packageRoot(dirname(fileURLToPath(import.meta.url)));
 const options = parseOptions(process.argv.slice(2), process.env);
 // --help prints the options and exits before any file, server, or upstream request is opened.
 if (options.help) {

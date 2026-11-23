@@ -327,15 +327,17 @@ checks do not make the Blueprint unusable.
 - Dev server (finished game playback from `backend/data/`, no event stream): `npm run dev` starts the backend API on
   3001 and the Vite page server (open its `Local:` address, normally http://127.0.0.1:5173; `/api` is proxied) and
   plays game 66 only; `npm run dev -- --games 86` (or `86,87,88`) picks recordings, `--games all` lists every one in
-  game order; only the chosen files are read, and an unknown code stops startup listing the available games
+  game order; only the chosen files are read, and an unknown code stops startup listing the available games.
+  Outside `--live`, nodemon restarts the backend when `backend/src/` or `shared/` changes; `--live` runs never restart
 - Dev server, live games: `npm run dev -- --live --season E2026 --games 54 --interval 10`
   (server arguments go after `--`; writes `backend/logs/` and `backend/recordings/` unless `--no-log` /
   `--no-record`)
 - Every server option with its default and range: `npm run dev -- --help` (README "Command-line options" has the same
   table). Output options for live runs: `--record-dir <path>` (default `recordings`, relative to `backend/`),
   `--resource-interval <seconds>` (1 to 3600, default 60)
-- Build (typecheck + Vite build to `frontend/dist/`): `npm run build`
-- Production server (requires a build; one port serves the page and the API): `npm start`, live:
+- Build (typecheck, backend compiled with `tsc` to `backend/dist/`, Vite build to `frontend/dist/`): `npm run build`
+- Production server (requires a build; the compiled backend on plain Node, one port serves the page and the API):
+  `npm start`, live:
   `npm start -- --live --season E2026 --games 54 --interval 10`
 - Hosting settings (any mode; local defaults unchanged): `--host <ip>` (default `127.0.0.1`),
   `--port <n>` then the `PORT` env var then 3001, `--public-origin <https://…>` (event streams are
@@ -352,7 +354,7 @@ checks do not make the Blueprint unusable.
   `--auto`. Try it locally: `npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record`
 - Unattended (hosted) command: `npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - One game on a host (debug): `npm start -- --live --season E2026 --games <code> --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
-- Typecheck: `npm run typecheck`
+- Typecheck: `npm run typecheck` (TypeScript 7)
 - Convert live recordings into playback games (writes `backend/data/<season>-<game>.json.gz`; offline; folder paths
   are relative to `backend/`): `npm run record -- recordings/monitor-E2026-86-live-only [more folders]`
 - Endpoint data inventory (regenerates `docs/data-inventory.md`; offline; folder paths are relative to `backend/`):
@@ -361,7 +363,8 @@ checks do not make the Blueprint unusable.
 - Test: `npm test` (run `npm run build` first; includes the headless browser tests)
 - Browser tests: `node --import tsx --test tests/browser.test.ts` (skips without Chrome,
   Edge, or Chromium)
-- Lint: none configured
+- Lint: `npm run lint` (oxlint over `frontend/`, config `frontend/.oxlintrc.json`; hooks, exhaustive-deps, and refresh
+  rules are errors, React Compiler rules are warnings)
 - Verify: none configured (no combined script or CI yet)
 
 Testing is opt-in. If this project does not already have a unit test runner, run

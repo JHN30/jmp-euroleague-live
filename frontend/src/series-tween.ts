@@ -35,6 +35,7 @@ export function useSeriesTween(series: Series | undefined, resetKey: string, ena
     });
     return () => cancelAnimationFrame(frame);
     // The series is read when `key` changes, so a new object with the same numbers does not restart the animation.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- `series` is read through `key`, so equal numbers in a new object do not restart the tween
   }, [key, resetKey, enabled]);
   return enabled ? (drawn ?? series) : series;
 }

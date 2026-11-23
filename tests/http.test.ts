@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadRecordings } from "../backend/src/recordings.ts";
 import { setTimeout as delay } from "node:timers/promises";
-import { root, startServer, type RunningServer } from "./support/server.ts";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { randomPort, root, startServer, type RunningServer } from "./support/server.ts";
 import { follow, openStream } from "./support/events.ts";
 import { apiProxy } from "../frontend/dev-server.ts";
 import { originCheck } from "../backend/src/routes/events.ts";
@@ -29,6 +31,43 @@ const raw = (server: RunningServer, path: string, headers: Record<string, string
 
 const built = existsSync(join(root, "frontend/dist/index.html"));
 const timeline = "/api/games/E2026/66/timeline";
+const compiled = join(root, "backend/dist/backend/src/index.js");
+
+test("compiled backend: plain node runs backend/dist and serves the API and the built page with the same data paths", {
+  skip: !(built && existsSync(compiled)) && "run npm run build first",
+  timeout: 30000,
+}, async () => {
+  const port = randomPort();
+  // No --import tsx: the build must run on its own, and resolve data/ and ../frontend/dist from the backend folder.
+  const child = spawn(process.execPath, [compiled, "--production", "--no-log", "--no-record", "--port", String(port)], {
+    cwd: root,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout.on("data", (d) => (output += d));
+  child.stderr.on("data", (d) => (output += d));
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    for (let i = 0; ; i++) {
+      try {
+        if ((await fetch(`${base}/healthz`)).ok) break;
+      } catch {}
+      if (child.exitCode !== null || i > 100) throw Error(`compiled backend did not start:\n${output}`);
+      await delay(100);
+    }
+    assert.deepEqual(await (await fetch(`${base}/healthz`)).json(), { ok: true });
+    const games = (await (await fetch(`${base}/api/games`)).json()) as { key: string }[];
+    assert.deepEqual(games.map((g) => g.key), ["E2026:66"]);
+    const page = await fetch(`${base}/`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /\/assets\/index-[^"]+\.js/);
+    assert.match(output, /JMP Live · PLAYBACK · production/);
+  } finally {
+    const exit = once(child, "exit");
+    child.kill("SIGTERM");
+    await exit;
+  }
+});
 
 test("playback timeline: cacheable, gzip on request, ETag revalidation, 400 and 404", { timeout: 30000 }, async () => {
   const server = await startServer(["--no-log", "--no-record", "--production"]);

@@ -12,7 +12,7 @@ import { TeamShooting } from "./TeamShooting.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 import { ZoneCourt } from "./ZoneCourt.tsx";
 
-export const shootingViews = ["Zones", "Chart"] as const;
+const shootingViews = ["Zones", "Chart"] as const;
 export type ShootingTabView = (typeof shootingViews)[number];
 
 type Players = [string | null, string | null];
