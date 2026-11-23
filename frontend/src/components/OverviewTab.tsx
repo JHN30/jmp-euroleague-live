@@ -135,7 +135,7 @@ function PeriodTable({ box, codes, period }: { box: TeamBox[]; codes: [string, s
                   {periodPlayed(box, key, n, period) ? (t.quarters[key] ?? "–") : dash}
                 </td>
               ))}
-              <td className={`${cell} ${line} font-black`}>{t.totals.points}</td>
+              <td className={`${cell} ${line} font-extrabold`}>{t.totals.points}</td>
             </tr>
           ))}
           <tr className="text-xs text-base-content/70" data-testid="running-scores">
@@ -179,7 +179,7 @@ function TeamsPanel({ h }: { h: Header }) {
       <div className="grid gap-3 sm:grid-cols-2">
         {teams.map((t, i) => (
           <div key={i} className={`min-w-0 border-l-4 pl-3 ${t.edge}`} data-testid="overview-team">
-            <p className="text-sm font-black">
+            <p className="text-sm font-extrabold">
               <span className={t.text}>{readable(t.name)}</span>{" "}
               <span className="text-xs font-bold text-base-content/65">{t.code}</span>
             </p>

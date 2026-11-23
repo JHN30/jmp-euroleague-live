@@ -65,7 +65,7 @@ function PeriodScores({
                 {periodPlayed(box, key, n, current) ? (t.quarters[key] ?? "–") : <span className="text-base-content/60">–</span>}
               </td>
             ))}
-            <td className={`${cell} font-black`} data-testid="period-total">
+            <td className={`${cell} font-extrabold`} data-testid="period-total">
               {t.totals.points}
             </td>
             <td className={`${cell} border-l border-base-300`} data-testid="team-fouls">
@@ -94,7 +94,7 @@ function Team({ side, code, name, compact }: { side: "home" | "away"; code?: str
       className={`flex min-w-0 flex-col items-center gap-2 text-center sm:gap-4 ${home ? "sm:flex-row sm:text-left" : "sm:flex-row-reverse sm:text-right"} ${compact ? "lg:flex-col lg:gap-1 lg:text-center" : ""}`}
     >
       <div
-        className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-black tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-10 lg:text-sm 2xl:size-14 2xl:text-base" : ""} ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
+        className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-extrabold tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-10 lg:text-sm 2xl:size-14 2xl:text-base" : ""} ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
       >
         {code || (home ? "A" : "B")}
       </div>
@@ -204,7 +204,7 @@ export function Scoreboard({
         <Team side="home" code={codes?.[0]} name={names?.[0]} compact={fill} />
         <div className="text-center" data-testid="score">
           <strong
-            className={`block whitespace-nowrap text-4xl font-black leading-none tracking-tight tabular-nums sm:text-6xl ${fill ? "lg:text-5xl 2xl:text-6xl" : ""}`}
+            className={`block whitespace-nowrap stat-value text-4xl leading-none tracking-tight sm:text-6xl ${fill ? "lg:text-5xl 2xl:text-6xl" : ""}`}
           >
             <TeamScore value={score?.[0]} gain={homeGain} side="home" />
             <span className="px-1.5 text-2xl font-normal text-base-content/40 sm:px-3 sm:text-4xl">:</span>

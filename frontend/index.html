@@ -6,6 +6,13 @@
     <meta name="theme-color" content="#040a10" />
     <link rel="icon" href="data:," />
     <title>JMP Live · EuroLeague</title>
+    <script>
+      // Applies a stored theme choice before the page draws (see src/lib/theme.ts); otherwise the dark default.
+      try {
+        var theme = localStorage.getItem("jmp-live-theme");
+        if (theme === "dark-euroleague" || theme === "light-euroleague") document.documentElement.dataset.theme = theme;
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

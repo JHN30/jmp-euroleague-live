@@ -35,7 +35,7 @@ export function Tabs({
           key={t}
           id={tabId(t)}
           role="tab"
-          className="tab focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          className="strip-tab focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           aria-selected={current === t}
           aria-controls="game-view"
           onClick={() => onChange(t)}

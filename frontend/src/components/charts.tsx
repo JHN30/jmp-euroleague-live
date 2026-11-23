@@ -36,7 +36,7 @@ export function QuarterTable({ box }: { box: GameState["data"]["boxscore"] }) {
                   {t.quarters[key] ?? "—"}
                 </td>
               ))}
-              <td className={`${tdClass} font-black`}>{t.totals.points}</td>
+              <td className={`${tdClass} font-extrabold`}>{t.totals.points}</td>
             </tr>
           ))}
         </tbody>
@@ -82,7 +82,7 @@ export function Compare({ rows }: { rows: StatRow[] }) {
                 <span key={s.label}>
                   {j > 0 && <span className="text-xs text-base-content/60"> · </span>}
                   <span className="text-xs font-semibold text-base-content/70">{s.label}</span>{" "}
-                  <strong className="text-sm/[1.125rem] font-black tabular-nums">{s.home ?? "—"}</strong>
+                  <strong className="text-sm/[1.125rem] font-extrabold tabular-nums">{s.home ?? "—"}</strong>
                 </span>
               ))}
             </div>
@@ -93,7 +93,7 @@ export function Compare({ rows }: { rows: StatRow[] }) {
           <div key={r.label} className="relative" data-testid="compare-row">
             <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 leading-[1.125rem]">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums">
-                <strong className="text-sm/[1.125rem] font-black text-primary">{r.display?.[0] ?? show(r.home)}</strong>
+                <strong className="text-sm/[1.125rem] font-extrabold text-primary">{r.display?.[0] ?? show(r.home)}</strong>
                 {r.detail && <span className={detail}>{r.detail[0]}</span>}
                 {best === 0 && <Better className="self-center text-primary" />}
               </div>
@@ -106,7 +106,7 @@ export function Compare({ rows }: { rows: StatRow[] }) {
               <div className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-1.5 tabular-nums">
                 {best === 1 && <Better className="self-center text-secondary" />}
                 {r.detail && <span className={detail}>{r.detail[1]}</span>}
-                <strong className="text-sm/[1.125rem] font-black text-secondary">{r.display?.[1] ?? show(r.away)}</strong>
+                <strong className="text-sm/[1.125rem] font-extrabold text-secondary">{r.display?.[1] ?? show(r.away)}</strong>
               </div>
             </div>
             <div className="flex h-[3px] gap-1 overflow-hidden rounded-full">

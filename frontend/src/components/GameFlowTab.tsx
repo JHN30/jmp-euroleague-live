@@ -23,7 +23,7 @@ function Cell({ label, title, value, mark, detail }: { label: ReactNode; title: 
         {label}
       </p>
       <div className="mt-1 flex items-center gap-1.5">
-        <p className="text-2xl font-black leading-none tabular-nums" data-testid="flow-value">
+        <p className="stat-value text-2xl" data-testid="flow-value">
           {value}
         </p>
         {mark}

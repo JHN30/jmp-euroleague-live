@@ -62,7 +62,7 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
         {Array.from({ length: Math.floor(last / minuteStep) + 1 }, (_, i) => i * minuteStep).map(m =>
           <text key={m} x={x(m)} y={height - 6} textAnchor="middle">{m}</text>)}
         {periods.map(p => <g key={p.label} data-testid="evolution-period">
-          {p.from > 0 && <line className="divider" x1={x(p.from)} x2={x(p.from)} y1="16" y2={height - 30} />}
+          {p.from > 0 && <line className="period-divider" x1={x(p.from)} x2={x(p.from)} y1="16" y2={height - 30} />}
           <text x={x(p.from) + 4} y="12">{p.label}</text>
         </g>)}
         {(["home", "away"] as const).map(side => <g key={side} clipPath={`url(#${id}-${side})`}>

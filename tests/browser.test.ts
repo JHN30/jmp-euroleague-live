@@ -1049,3 +1049,40 @@ test('the Shooting tab fits one screen with a centre column, and its period and 
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
+test('the header toggle switches between the dark and light themes, and the choice survives a reload',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ const theme=`document.documentElement.dataset.theme??''`;
+ const shell=`getComputedStyle(document.querySelector('.app-shell')).backgroundColor`;
+ const toggle=`document.querySelector('[data-testid=theme-toggle]')`;
+ const ready=async()=>waitFor<boolean>(browser,`!window.reloading&&!!${toggle}&&!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'the page and its theme toggle');
+ // A flag on the old page, so a reload is only ready once the new page has rendered.
+ const reload=async()=>{await browser.evaluate(`window.reloading=true`);await browser.send('Page.reload');await ready();};
+ try{
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await ready();
+  // Nothing stored: the dark default, with no attribute, and the toggle offers light.
+  assert.equal(await browser.evaluate<string>(theme),'');
+  assert.equal(await browser.evaluate<string>(`${toggle}.getAttribute('aria-label')`),'Switch to light theme');
+  const dark=await browser.evaluate<string>(shell);
+  await browser.evaluate(`${toggle}.click(),true`);
+  await waitFor<string>(browser,theme,v=>v==='light-euroleague',5000,'the light theme');
+  assert.notEqual(await browser.evaluate<string>(shell),dark,'the page colour changes');
+  assert.equal(await browser.evaluate<string>(`${toggle}.getAttribute('aria-label')`),'Switch to dark theme');
+  assert.equal(await browser.evaluate<string>(`localStorage.getItem('jmp-live-theme')`),'light-euroleague');
+  // The stored choice is applied before the app runs.
+  await reload();
+  assert.equal(await browser.evaluate<string>(theme),'light-euroleague');
+  assert.equal(await browser.evaluate<string>(`${toggle}.getAttribute('aria-label')`),'Switch to dark theme');
+  // Back to dark, and an unknown stored value is the dark default.
+  await browser.evaluate(`${toggle}.click(),true`);
+  await waitFor<string>(browser,theme,v=>v==='dark-euroleague',5000,'the dark theme');
+  assert.equal(await browser.evaluate<string>(shell),dark);
+  await browser.evaluate(`localStorage.setItem('jmp-live-theme','sepia'),true`);
+  await reload();
+  assert.equal(await browser.evaluate<string>(theme),'');
+  assert.equal(await browser.evaluate<string>(shell),dark);
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});

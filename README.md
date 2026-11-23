@@ -154,6 +154,9 @@ A game selector appears when multiple games are configured. Each page holds one 
 - Evolution score chart, quarter totals, Comparison and ShootingGraphic breakdowns.
 - Per-endpoint status: last check, last valid response, meaningful change time, error, and staleness.
 - Points normalization and capture counts. A court plot is deferred until its coordinate transform is verified.
+- The main JMP app's look: Tailwind with daisyUI and its two themes, dark (the default) and light, switched with the
+  header's sun/moon button and remembered in the browser (`jmp-live-theme`), plus its Inter and Barlow Condensed type.
+  `reference/production-index.css` is a copy of the main app's stylesheet, kept as a design reference.
 - Compressed recording fixture covering all **8,617 observations / 823 snapshots**, including pregame empty bodies, independent update delays, finalizing, and confirmed final.
 
 ## Runtime behavior

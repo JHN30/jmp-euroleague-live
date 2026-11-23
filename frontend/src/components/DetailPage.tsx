@@ -129,7 +129,7 @@ export function DetailPage({
         >
           ← Dashboard
         </button>
-        <h2 ref={heading} tabIndex={-1} className="text-xl font-black tracking-tight outline-none" data-testid="detail-title">
+        <h2 ref={heading} tabIndex={-1} className="panel-title outline-none" data-testid="detail-title">
           {detailViews[view]}
         </h2>
       </div>

@@ -9,7 +9,7 @@ function Cell({ leader, best }: { leader: Leader | null; best: boolean }) {
     <td className={`${tdClass} whitespace-normal !text-left align-top`}>
       {leader ? (
         <>
-          <span className={`mr-2 tabular-nums ${best ? "font-black text-primary" : "font-semibold"}`}>{leader.value}</span>
+          <span className={`mr-2 tabular-nums ${best ? "font-extrabold text-primary" : "font-semibold"}`}>{leader.value}</span>
           <span className="text-base-content/80">{leader.players.map((p) => p.name).join(", ")}</span>
         </>
       ) : (

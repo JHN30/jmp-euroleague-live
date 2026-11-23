@@ -112,7 +112,7 @@ function PlayerRow({
   const cell = total ? `${compactTdClass} border-t-2 border-t-base-300 font-bold` : compactTdClass;
   const tone = (c: Column, value: string | number) => {
     if (!total && c.leader && value === leaders[c.leader]) return `font-bold ${sideText[side]}`;
-    if (c.strong) return "font-black text-primary";
+    if (c.strong) return "font-extrabold text-primary";
     return isZero(value) || value === "DNP" ? "text-base-content/45" : "";
   };
   return (

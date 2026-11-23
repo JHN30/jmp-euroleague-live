@@ -31,7 +31,7 @@ export const statusTone: Record<StatusTone, string> = {
 };
 
 /** A button in a pressed-state switch (Box score views, Shooting views). */
-export const toggleClass = "tab focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
+export const toggleClass = "strip-tab focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary";
 
 /** A row of pressed-state chips (Shooting and Play-by-play filters): the level 2 tab strip without its rule. */
 export const switchClass = "tab-strip tab-level-2 border-b-0";

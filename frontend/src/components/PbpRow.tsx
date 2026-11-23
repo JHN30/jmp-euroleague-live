@@ -53,7 +53,7 @@ export function PbpRow({ row, header, fresh = false }: { row: Row; header?: Head
         )}
         <p
           className={`min-w-0 ${
-            row.level === "game" ? "text-sm font-bold" : quiet ? "text-[0.8rem] text-base-content/70" : "text-sm text-base-content"
+            row.level === "game" ? "text-sm font-bold" : quiet ? "text-xs tracking-[-0.01em] text-base-content/70" : "text-sm text-base-content"
           }`}
           data-testid="pbp-text"
         >
@@ -91,7 +91,7 @@ export function PbpRow({ row, header, fresh = false }: { row: Row; header?: Head
         <span className="order-3 whitespace-nowrap text-right tabular-nums">
           {scored ? (
             <>
-              <strong className="text-sm font-black">
+              <strong className="text-sm font-extrabold">
                 <span className={side === "home" ? tones.home.text : ""}>{scored[0]}</span>–
                 <span className={side === "away" ? tones.away.text : ""}>{scored[1]}</span>
               </strong>

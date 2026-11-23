@@ -20,7 +20,7 @@ function StatValue({ value }: { value: number | null }) {
     if (seen !== null && value !== null) setBumps(bumps + 1);
   }
   return (
-    <b key={bumps} className={`text-lg font-black leading-tight tabular-nums${bumps ? " stat-bump" : ""}`}>
+    <b key={bumps} className={`stat-value text-lg leading-tight${bumps ? " stat-bump" : ""}`}>
       {value ?? <span title="No leader yet">—</span>}
     </b>
   );

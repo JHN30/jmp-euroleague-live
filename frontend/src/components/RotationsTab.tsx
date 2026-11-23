@@ -148,7 +148,7 @@ function TeamPanel({
     <Panel>
       <div className="relative mb-1.5 flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="flex min-w-0 items-center gap-2 text-sm font-bold tracking-tight">
-          <span className={`font-black ${tones[side]}`}>{code}</span>
+          <span className={`font-extrabold ${tones[side]}`}>{code}</span>
           <span className="truncate">{name}</span>
           <Hint text={LEGEND} label="About this chart" />
         </h3>

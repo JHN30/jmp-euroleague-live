@@ -81,7 +81,7 @@ function ZoneLabel({ row, animate, settled, large }: { row: ZoneRow; animate: bo
       <text y={backcourt ? 0 : big ? -14 : -10} className={`fill-base-content ${big ? "text-[58px] font-semibold" : "text-[38px]"}`} style={outline}>
         {made}/{attempts}
       </text>
-      <text y={backcourt ? 40 : big ? 52 : 34} className={`fill-base-content font-black ${big ? "text-[68px]" : "text-[44px]"}`} style={outline}>
+      <text y={backcourt ? 40 : big ? 52 : 34} className={`fill-base-content stat-value ${big ? "text-[68px]" : "text-[44px]"}`} style={outline}>
         {share}%
       </text>
     </g>

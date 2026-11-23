@@ -47,7 +47,7 @@ export function EventRow({
         </div>
       </div>
       <div className="flex flex-col items-end">
-        <strong className="text-sm font-black tabular-nums">{row.score?.join("–") ?? ""}</strong>
+        <strong className="text-sm font-extrabold tabular-nums">{row.score?.join("–") ?? ""}</strong>
         {/* `w-min` breaks the label at its spaces, so it is never wider than the score above it. */}
         {!!row.tags?.length && (
           <span

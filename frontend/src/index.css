@@ -1,12 +1,26 @@
 @import "tailwindcss";
+/* daisyUI's stat component is left out: its .stat-value sits in the utilities layer and would override the production
+   .stat-value type role below (weight 800 instead of 700, a 2rem size, nowrap). The demo uses no daisyUI stat. */
+@plugin "daisyui" {
+  exclude: stat;
+}
 
-/* Dark theme tokens from the production app (reference/production-index.css, dark-euroleague). Same names, so
-   utilities such as bg-base-100 and text-primary move between the two projects unchanged. */
-@theme {
-  --color-base-100: oklch(14% 0.018 250);
-  --color-base-200: oklch(18% 0.02 250);
-  --color-base-300: oklch(24% 0.024 250);
-  --color-base-content: oklch(95% 0.014 90);
+/* The main JMP app's themes, copied verbatim from its index.css (reference/production-index.css): dark-euroleague, the
+   default, and light-euroleague, chosen with the header's theme toggle (data-theme on <html>, see lib/theme.ts). daisyUI
+   provides the token utilities (bg-base-100, text-primary, rounded-box, ...) from them. */
+
+@plugin "daisyui/theme" {
+  name: "dark-euroleague";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+
+  /* daisyUI's order: panels (base-100) lightest, the page, header and insets (base-200) darker, borders and tracks
+     (base-300) lighter than the panels so they stay visible. */
+  --color-base-100: oklch(20.5% 0.02 250);
+  --color-base-200: oklch(15.5% 0.018 250);
+  --color-base-300: oklch(27% 0.024 250);
+  --color-base-content: oklch(95% 0.008 250);
   --color-primary: oklch(70% 0.22 42);
   --color-primary-content: oklch(18% 0.05 42);
   --color-secondary: oklch(72% 0.15 210);
@@ -14,7 +28,7 @@
   --color-accent: oklch(72% 0.16 166);
   --color-accent-content: oklch(18% 0.04 166);
   --color-neutral: oklch(22% 0.02 250);
-  --color-neutral-content: oklch(95% 0.014 90);
+  --color-neutral-content: oklch(95% 0.008 250);
   --color-info: oklch(72% 0.16 230);
   --color-info-content: oklch(18% 0.04 230);
   --color-success: oklch(68% 0.17 150);
@@ -25,20 +39,81 @@
   --color-error-content: oklch(16% 0.05 25);
   --color-rank-leader: oklch(84% 0.17 88);
   --color-rank-leader-content: oklch(22% 0.05 88);
+  /* The strength of the page's glows (.app-shell::before). */
+  --glow-primary: 24%;
+  --glow-accent: 16%;
 
+  --radius-selector: 0.5rem;
   --radius-field: 0.375rem;
   --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
 
-  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+@plugin "daisyui/theme" {
+  name: "light-euroleague";
+  color-scheme: light;
+
+  --color-base-100: oklch(99% 0.006 250);
+  --color-base-200: oklch(96% 0.008 250);
+  --color-base-300: oklch(91% 0.012 250);
+  --color-base-content: oklch(20% 0.02 250);
+  --color-primary: oklch(56% 0.19 42);
+  --color-primary-content: oklch(99% 0.006 250);
+  --color-secondary: oklch(52% 0.12 222);
+  --color-secondary-content: oklch(99% 0.006 250);
+  --color-accent: oklch(58% 0.16 174);
+  --color-accent-content: oklch(99% 0.006 250);
+  --color-neutral: oklch(90% 0.01 250);
+  --color-neutral-content: oklch(20% 0.02 250);
+  --color-info: oklch(52% 0.14 230);
+  --color-info-content: oklch(99% 0.006 250);
+  --color-success: oklch(48% 0.13 150);
+  --color-success-content: oklch(99% 0.006 250);
+  --color-warning: oklch(55% 0.16 78);
+  --color-warning-content: oklch(99% 0.006 250);
+  --color-error: oklch(50% 0.19 25);
+  --color-error-content: oklch(99% 0.006 250);
+  --color-rank-leader: oklch(58% 0.15 85);
+  --color-rank-leader-content: oklch(99% 0.006 250);
+  /* Softer than the dark theme's: at full strength the orange glow tints the light page pink. */
+  --glow-primary: 11%;
+  --glow-accent: 10%;
+
+  --radius-selector: 0.5rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+/* The display face (Barlow Condensed) gives the titles, section headings and big numbers a scoreboard feel; Inter carries
+   everything else. `font-display` is also a utility for a one-off. */
+@theme {
+  --font-display: "Barlow Condensed", "Arial Narrow", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  font-family:
+    "Inter Variable",
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  --weight-display: 700;
 }
 
 @layer base {
-  :root {
-    color-scheme: dark;
-    font-synthesis: none;
-    --weight-display: 900;
-  }
-
   html {
     scrollbar-gutter: stable;
   }
@@ -48,8 +123,6 @@
     min-height: 100vh;
     margin: 0;
     font-variant-numeric: tabular-nums;
-    color: var(--color-base-content);
-    background-color: var(--color-base-200);
   }
 
   button,
@@ -57,6 +130,7 @@
     cursor: pointer;
   }
 
+  /* theme-aware scrollbars */
   * {
     scrollbar-color: var(--color-base-300) transparent;
     scrollbar-width: thin;
@@ -73,23 +147,54 @@
     border-radius: 999px;
     border: 2px solid var(--color-base-200);
   }
+  *::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--color-base-content) 35%, var(--color-base-300));
+  }
 }
 
-/* Patterns from the production stylesheet that need gradients, color-mix, or pseudo-elements. Everything else is
-   written as utilities in the components. */
+/* Production's shared classes with its values. They sit in the components layer here (production leaves most unlayered), so
+   a utility at a call site still wins, as the demo's components expect. Demo-only patterns follow: gradients, color-mix,
+   pseudo-elements, and animations; everything else is written as utilities in the components. */
 @layer components {
+
   .app-shell {
     min-height: 100vh;
+    color: var(--color-base-content);
     background-color: var(--color-base-200);
+    /* Keeps the glow layer below above the page colour and behind every page's content. */
+    isolation: isolate;
+  }
+
+  /* The page's glows: orange at the top left, emerald at the top right and a faint cyan below the bottom edge. They sit on a
+     layer fixed to the window, so they stay at the edges of a long page as it scrolls, and each fades out in eased steps rather
+     than one linear ramp, which left a visible edge. A pseudo-element rather than background-attachment: fixed, which iOS
+     ignores and which repaints on every scroll. */
+  .app-shell::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
     background-image:
-      radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--color-primary) 24%, transparent), transparent 34rem),
-      radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 28rem),
-      linear-gradient(135deg, color-mix(in srgb, var(--color-base-content) 7%, transparent) 1px, transparent 1px);
-    background-size:
-      auto,
-      auto,
-      30px 30px;
-    background-repeat: no-repeat, no-repeat, repeat;
+      radial-gradient(
+        ellipse 48rem 34rem at 0% 0%,
+        color-mix(in srgb, var(--color-primary) var(--glow-primary), transparent) 0%,
+        color-mix(in srgb, var(--color-primary) calc(var(--glow-primary) * 0.55), transparent) 35%,
+        color-mix(in srgb, var(--color-primary) calc(var(--glow-primary) * 0.18), transparent) 65%,
+        transparent 100%
+      ),
+      radial-gradient(
+        ellipse 44rem 32rem at 100% 8%,
+        color-mix(in srgb, var(--color-accent) var(--glow-accent), transparent) 0%,
+        color-mix(in srgb, var(--color-accent) calc(var(--glow-accent) * 0.55), transparent) 35%,
+        color-mix(in srgb, var(--color-accent) calc(var(--glow-accent) * 0.18), transparent) 65%,
+        transparent 100%
+      ),
+      radial-gradient(
+        ellipse 50rem 30rem at 50% 115%,
+        color-mix(in srgb, var(--color-secondary) calc(var(--glow-accent) * 0.6), transparent) 0%,
+        transparent 70%
+      );
   }
 
   .panel {
@@ -98,20 +203,82 @@
     border-radius: var(--radius-box);
   }
 
-  .eyebrow {
-    color: var(--color-primary);
-    font-size: 0.75rem;
-    font-weight: 900;
-    letter-spacing: 0.18em;
+  .muted {
+    color: color-mix(in srgb, var(--color-base-content) 66%, transparent);
+  }
+
+  /* Type roles: one class per role, used everywhere that role appears. They sit in the components layer so a utility at a call
+     site (a size step, a colour, a margin) still wins over them.
+       .page-title   the page's one title (PageHeader's h1, a hero's name)
+       .panel-title  a section or panel heading (PanelHeader)
+       .subhead      a smaller heading inside a panel
+       .eyebrow      an uppercase kicker above a title, in the primary colour
+       .micro-label  an uppercase label over a value or a group, dimmed
+       .stat-value   a standalone big number; its size is one of three steps at the call site:
+                     text-3xl / text-3xl sm:text-4xl / text-3xl sm:text-5xl */
+  .page-title {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: var(--weight-display);
+    line-height: 1.05;
+    letter-spacing: 0.005em;
+  }
+
+  @media (min-width: 40rem) {
+    .page-title {
+      font-size: 2.25rem;
+    }
+  }
+
+  .panel-title {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: var(--weight-display);
+    line-height: 1.15;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
   }
 
+  .subhead {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .eyebrow,
   .micro-label {
     font-size: 0.75rem;
-    font-weight: 900;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+  }
+
+  .eyebrow {
+    color: var(--color-primary);
+  }
+
+  .micro-label {
     color: color-mix(in srgb, var(--color-base-content) 60%, transparent);
+  }
+
+  .stat-value {
+    font-family: var(--font-display);
+    font-weight: var(--weight-display);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Freezes a table's first column during horizontal scroll (production data-table-sticky). */
+  .data-table-sticky th:first-child,
+  .data-table-sticky td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--color-base-100);
+    box-shadow: 1px 0 0 var(--color-base-300);
+  }
+  .data-table-sticky thead th:first-child {
+    z-index: 2;
   }
 
   /* Tab strips: level 1 is the game view navigation, level 2 a choice inside a panel. The chosen tab carries an
@@ -125,7 +292,7 @@
   .tab-strip::-webkit-scrollbar {
     display: none;
   }
-  .tab-strip .tab {
+  .tab-strip .strip-tab {
     position: relative;
     flex: none;
     display: inline-flex;
@@ -138,12 +305,12 @@
     color: color-mix(in srgb, var(--color-base-content) 65%, transparent);
     transition: color 0.2s ease;
   }
-  .tab-strip .tab:hover,
-  .tab-strip .tab[aria-selected="true"],
-  .tab-strip .tab[aria-pressed="true"] {
+  .tab-strip .strip-tab:hover,
+  .tab-strip .strip-tab[aria-selected="true"],
+  .tab-strip .strip-tab[aria-pressed="true"] {
     color: var(--color-base-content);
   }
-  .tab-strip .tab::after {
+  .tab-strip .strip-tab::after {
     content: "";
     position: absolute;
     inset-inline: var(--tab-pad);
@@ -154,8 +321,8 @@
     transform: scaleX(0);
     transition: transform 0.25s ease;
   }
-  .tab-strip .tab[aria-selected="true"]::after,
-  .tab-strip .tab[aria-pressed="true"]::after {
+  .tab-strip .strip-tab[aria-selected="true"]::after,
+  .tab-strip .strip-tab[aria-pressed="true"]::after {
     transform: scaleX(1);
   }
   .tab-level-1 {
@@ -175,16 +342,6 @@
       --tab-text: 1rem;
       --tab-pad: 0.9rem;
     }
-  }
-
-  /* Freezes a table's first column during horizontal scroll (production data-table-sticky). */
-  .data-table-sticky th:first-child,
-  .data-table-sticky td:first-child {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    background-color: var(--color-base-100);
-    box-shadow: 1px 0 0 var(--color-base-300);
   }
 
   /* Small charts drawn as inline SVG. */
@@ -253,7 +410,7 @@
     fill: var(--color-secondary);
   }
   /* Score evolution: period boundaries and names, each team's biggest lead, and the score at each line's end. */
-  .viz-svg .divider {
+  .viz-svg .period-divider {
     stroke: var(--color-base-content);
     stroke-opacity: 0.18;
     stroke-width: 1;

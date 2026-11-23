@@ -19,7 +19,7 @@ export function TeamShooting({ game, side, figures }: { game: GameState; side: 0
     figures ?? (totals && { two: shots(totals.two), three: shots(totals.three), efg: advancedStats(totals).efgPct });
   return (
     <div className="mb-2 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 tabular-nums" data-testid="team-shooting">
-      <span className={`text-sm font-black ${tones[side]}`} title={h ? readable(side ? h.away : h.home) : undefined}>
+      <span className={`text-sm font-extrabold ${tones[side]}`} title={h ? readable(side ? h.away : h.home) : undefined}>
         {sideCodes(h)[side]}
       </span>
       {shown && (

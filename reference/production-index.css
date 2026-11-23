@@ -7,10 +7,12 @@
   prefersdark: true;
   color-scheme: dark;
 
-  --color-base-100: oklch(14% 0.018 250);
-  --color-base-200: oklch(18% 0.02 250);
-  --color-base-300: oklch(24% 0.024 250);
-  --color-base-content: oklch(95% 0.014 90);
+  /* daisyUI's order: panels (base-100) lightest, the page, header and insets (base-200) darker, borders and tracks
+     (base-300) lighter than the panels so they stay visible. */
+  --color-base-100: oklch(20.5% 0.02 250);
+  --color-base-200: oklch(15.5% 0.018 250);
+  --color-base-300: oklch(27% 0.024 250);
+  --color-base-content: oklch(95% 0.008 250);
   --color-primary: oklch(70% 0.22 42);
   --color-primary-content: oklch(18% 0.05 42);
   --color-secondary: oklch(72% 0.15 210);
@@ -18,7 +20,7 @@
   --color-accent: oklch(72% 0.16 166);
   --color-accent-content: oklch(18% 0.04 166);
   --color-neutral: oklch(22% 0.02 250);
-  --color-neutral-content: oklch(95% 0.014 90);
+  --color-neutral-content: oklch(95% 0.008 250);
   --color-info: oklch(72% 0.16 230);
   --color-info-content: oklch(18% 0.04 230);
   --color-success: oklch(68% 0.17 150);
@@ -29,6 +31,9 @@
   --color-error-content: oklch(16% 0.05 25);
   --color-rank-leader: oklch(84% 0.17 88);
   --color-rank-leader-content: oklch(22% 0.05 88);
+  /* The strength of the page's glows (.app-shell::before). */
+  --glow-primary: 24%;
+  --glow-accent: 16%;
 
   --radius-selector: 0.5rem;
   --radius-field: 0.375rem;
@@ -50,7 +55,7 @@
   --color-base-content: oklch(20% 0.02 250);
   --color-primary: oklch(56% 0.19 42);
   --color-primary-content: oklch(99% 0.006 250);
-  --color-secondary: oklch(28% 0.032 250);
+  --color-secondary: oklch(52% 0.12 222);
   --color-secondary-content: oklch(99% 0.006 250);
   --color-accent: oklch(58% 0.16 174);
   --color-accent-content: oklch(99% 0.006 250);
@@ -66,6 +71,9 @@
   --color-error-content: oklch(99% 0.006 250);
   --color-rank-leader: oklch(58% 0.15 85);
   --color-rank-leader-content: oklch(99% 0.006 250);
+  /* Softer than the dark theme's: at full strength the orange glow tints the light page pink. */
+  --glow-primary: 11%;
+  --glow-accent: 10%;
 
   --radius-selector: 0.5rem;
   --radius-field: 0.375rem;
@@ -77,8 +85,15 @@
   --noise: 0;
 }
 
+/* The display face (Barlow Condensed) gives the titles, section headings and big numbers a scoreboard feel; Inter carries
+   everything else. `font-display` is also a utility for a one-off. */
+@theme {
+  --font-display: "Barlow Condensed", "Arial Narrow", ui-sans-serif, system-ui, sans-serif;
+}
+
 :root {
   font-family:
+    "Inter Variable",
     Inter,
     ui-sans-serif,
     system-ui,
@@ -87,7 +102,7 @@
     "Segoe UI",
     sans-serif;
   font-synthesis: none;
-  --weight-display: 900;
+  --weight-display: 700;
 }
 
 html {
@@ -109,15 +124,40 @@ button {
   min-height: 100vh;
   color: var(--color-base-content);
   background-color: var(--color-base-200);
+  /* Keeps the glow layer below above the page colour and behind every page's content. */
+  isolation: isolate;
+}
+
+/* The page's glows: orange at the top left, emerald at the top right and a faint cyan below the bottom edge. They sit on a
+   layer fixed to the window, so they stay at the edges of a long page as it scrolls, and each fades out in eased steps rather
+   than one linear ramp, which left a visible edge. A pseudo-element rather than background-attachment: fixed, which iOS
+   ignores and which repaints on every scroll. */
+.app-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background-image:
-    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--color-primary) 24%, transparent), transparent 34rem),
-    radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 28rem),
-    linear-gradient(135deg, color-mix(in srgb, var(--color-base-content) 7%, transparent) 1px, transparent 1px);
-  background-size:
-    auto,
-    auto,
-    30px 30px;
-  background-repeat: no-repeat, no-repeat, repeat;
+    radial-gradient(
+      ellipse 48rem 34rem at 0% 0%,
+      color-mix(in srgb, var(--color-primary) var(--glow-primary), transparent) 0%,
+      color-mix(in srgb, var(--color-primary) calc(var(--glow-primary) * 0.55), transparent) 35%,
+      color-mix(in srgb, var(--color-primary) calc(var(--glow-primary) * 0.18), transparent) 65%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 44rem 32rem at 100% 8%,
+      color-mix(in srgb, var(--color-accent) var(--glow-accent), transparent) 0%,
+      color-mix(in srgb, var(--color-accent) calc(var(--glow-accent) * 0.55), transparent) 35%,
+      color-mix(in srgb, var(--color-accent) calc(var(--glow-accent) * 0.18), transparent) 65%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 50rem 30rem at 50% 115%,
+      color-mix(in srgb, var(--color-secondary) calc(var(--glow-accent) * 0.6), transparent) 0%,
+      transparent 70%
+    );
 }
 
 /* Breakpoints: three layouts. Mobile (320 to 639px) is the unprefixed style, tablet starts at
@@ -265,20 +305,67 @@ button {
   }
 }
 
-.eyebrow {
-  color: var(--color-primary);
-  font-size: 0.75rem;
-  font-weight: 900;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
+/* Type roles: one class per role, used everywhere that role appears. They sit in the components layer so a utility at a call
+   site (a size step, a colour, a margin) still wins over them.
+     .page-title   the page's one title (PageHeader's h1, a hero's name)
+     .panel-title  a section or panel heading (PanelHeader)
+     .subhead      a smaller heading inside a panel
+     .eyebrow      an uppercase kicker above a title, in the primary colour
+     .micro-label  an uppercase label over a value or a group, dimmed
+     .stat-value   a standalone big number; its size is one of three steps at the call site:
+                   text-3xl / text-3xl sm:text-4xl / text-3xl sm:text-5xl */
+@layer components {
+  .page-title {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: var(--weight-display);
+    line-height: 1.05;
+    letter-spacing: 0.005em;
+  }
 
-.micro-label {
-  font-size: 0.75rem;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: color-mix(in srgb, var(--color-base-content) 60%, transparent);
+  @media (min-width: 40rem) {
+    .page-title {
+      font-size: 2.25rem;
+    }
+  }
+
+  .panel-title {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: var(--weight-display);
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .subhead {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .eyebrow,
+  .micro-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .eyebrow {
+    color: var(--color-primary);
+  }
+
+  .micro-label {
+    color: color-mix(in srgb, var(--color-base-content) 60%, transparent);
+  }
+
+  .stat-value {
+    font-family: var(--font-display);
+    font-weight: var(--weight-display);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 /* Three-step opacity hierarchy: 60 for micro-labels (see .micro-label), 65
@@ -299,6 +386,12 @@ button {
   background: var(--color-base-100);
   border: 1px solid var(--color-base-300);
   border-radius: var(--radius-box);
+}
+
+/* A player's career trend bar for a season with few games: striped, so it reads as a guide rather than a figure to compare. */
+.trend-bar-small {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 45%, transparent) 0 4px, transparent 4px 8px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 45%, transparent);
 }
 
 /* theme-aware scrollbars */
@@ -330,10 +423,22 @@ button {
   margin-bottom: 1rem;
 }
 
-.panel-title {
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+/* The game page's compact section heading: from lg the kicker sits before the title on one line. */
+@media (min-width: 64rem) {
+  .panel-header-compact {
+    margin-bottom: 0.5rem;
+  }
+
+  .panel-header-compact > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.75rem;
+  }
+
+  .panel-header-compact .eyebrow {
+    margin-bottom: 0;
+  }
 }
 
 .panel-link {
@@ -398,28 +503,29 @@ button {
   opacity: 1;
 }
 
-/* W/L form pill track */
+/* W/L form track (a row of result badges) */
 .form-track {
   display: inline-flex;
   gap: 0.2rem;
 }
-.form-pill {
-  width: 1.3rem;
-  height: 1.3rem;
-  border-radius: 0.3rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.68rem;
-  font-weight: 800;
+
+/* A game's result (lib/ResultBadge.jsx), on every page: tinted like the stat badges, over daisyUI's badge sizing. */
+.result-badge {
+  border: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
-.form-pill.w {
+.result-badge-win {
   background: color-mix(in srgb, var(--color-success) 18%, transparent);
   color: var(--color-success);
 }
-.form-pill.l {
+.result-badge-loss {
   background: color-mix(in srgb, var(--color-error) 18%, transparent);
   color: var(--color-error);
+}
+.result-badge-none {
+  background: color-mix(in srgb, var(--color-base-content) 10%, transparent);
+  color: color-mix(in srgb, var(--color-base-content) 70%, transparent);
 }
 
 /* standings tier group headers */
@@ -510,7 +616,9 @@ button {
   width: 1.75rem;
   height: 1.75rem;
 }
-/* The Overview table: tight stat cells and slightly smaller numbers on a phone, so four stats fit at rest. */
+/* The Overview table: tight stat cells and slightly smaller numbers on a phone, so four stats fit at rest. The table is
+   squeezed to its narrowest width inside the scroll box, so the stat cells never wrap: a record such as 7-3 would otherwise
+   break after its hyphen and double every row's height. */
 .standings-table thead th,
 .standings-table tbody tr:not(.tier-row) td {
   padding-inline: 0.25rem;
@@ -518,6 +626,7 @@ button {
 .standings-table thead th:nth-child(n + 3),
 .standings-table tbody tr:not(.tier-row) td:nth-child(n + 3) {
   font-size: 0.75rem;
+  white-space: nowrap;
 }
 /* The first stat column (wins, as GP is hidden here) keeps a little air next to the pinned edge. */
 .standings-table thead th:nth-child(4),
@@ -713,6 +822,21 @@ button {
   border-bottom: 1px solid var(--color-base-300);
 }
 
+/* What scrolls under the bar is blurred, so the rows showing through its 8% transparency don't read. The fill stays at 92%:
+   a browser that does not blur some layers (headless Chromium leaves a scrolling table sharp) then looks as before. The blur
+   sits on a layer behind the bar's content, not on the bar: a backdrop-filter on the bar would make it the containing block
+   of the phone menu's fixed scrim, which would then cover only the bar. */
+@supports (backdrop-filter: blur(1px)) {
+  .app-nav::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+}
+
 /* The phone menu on a screen under 37rem (592px) tall: ten rows and the season footer give a few pixels, so the menu fits without
    scrolling. On a taller screen the rows keep their 44px; the footer's controls keep 44px everywhere. */
 @media (max-height: 37rem) {
@@ -724,6 +848,17 @@ button {
   }
   .site-menu-footer .eyebrow {
     margin-bottom: 0.25rem;
+  }
+}
+
+/* The Shooting tab's filter box: from xl, where its selects fit one row, it stays under the nav while the courts and the
+   tables it filters scroll by. Below the nav's z-index (30), above the page content. */
+@media (min-width: 80rem) {
+  .shooting-filters {
+    position: sticky;
+    top: var(--app-nav-height);
+    z-index: 20;
+    box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--color-base-content) 25%, transparent);
   }
 }
 
@@ -761,46 +896,18 @@ button {
     }
   }
 }
-/* Below sm the upcoming games are a swipe row that bleeds out to the panel edge (the panel pads
-   1rem there), so the neighbouring cards peek out to the border. The scroll padding keeps the
-   first and last card on the panel's content edge, in line with the heading; the cards in between
-   rest centred, and each swipe locks one card in. */
+/* Below sm the upcoming games stack (the first five, the rest behind a button, as in Latest scores); from sm they fill a grid. */
 .games-row {
   display: flex;
+  flex-direction: column;
   gap: 0.6rem;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  margin-inline: -1rem;
-  padding: 0.25rem 1rem;
-  scroll-padding-inline: 1rem;
-}
-.games-row > .match-card {
-  flex: 0 0 85%;
-  scroll-snap-align: center;
-  scroll-snap-stop: always;
 }
 @media (min-width: 40rem) {
   .games-row {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-    overflow-x: visible;
-    scroll-snap-type: none;
-    margin-inline: 0;
     padding: 0.25rem 0;
-    scroll-padding-inline: 0;
   }
-  .games-row > .match-card {
-    flex: none;
-    scroll-snap-align: none;
-    scroll-snap-stop: normal;
-  }
-}
-.games-row:focus-visible,
-.leaders-row:focus-visible,
-.season-leaders-grid:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
 }
 .match-card {
   display: block;
@@ -825,6 +932,16 @@ button {
 }
 .match-card:hover {
   border-color: var(--color-primary);
+}
+/* Upcoming games' Game of the round: one card per round, highlighted in place, in the primary colour. */
+.match-card.match-card-featured {
+  border-color: color-mix(in oklab, var(--color-primary) 60%, transparent);
+  background: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-200));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-primary) 35%, transparent);
+}
+.match-card-featured-label {
+  color: var(--color-primary);
+  font-weight: 700;
 }
 .match-card-head {
   display: flex;
@@ -855,6 +972,7 @@ button {
   font-weight: 600;
 }
 .game-team .score {
+  font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-display);
   font-size: 0.95rem;
@@ -873,7 +991,9 @@ button {
 .status-chip.final {
   background: var(--color-base-300);
 }
+/* Upcoming games' tip-off time, a step smaller than the Final chip. */
 .status-chip.upcoming {
+  font-size: 0.6rem;
   background: color-mix(in srgb, var(--color-primary) 16%, transparent);
   color: var(--color-primary);
 }
@@ -904,8 +1024,31 @@ button {
 .fixture-box {
   container-type: inline-size;
 }
+/* A round's games under one heading per calendar day. */
+.fixture-days {
+  display: grid;
+  gap: 1.5rem;
+}
+.fixture-day-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.fixture-day-count {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  color: color-mix(in srgb, var(--color-base-content) 60%, transparent);
+}
 .fixture-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 @container (min-width: 40rem) {
@@ -913,12 +1056,13 @@ button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* A Games page card sits on the page, not inside a panel, so it takes the panel surface (base-100); base-200 is for fills inside a panel. */
 .fixture-card {
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
   padding: 1rem;
-  background: var(--color-base-200);
+  background: var(--color-base-100);
   border: 1px solid var(--color-base-300);
   border-radius: var(--radius-field);
   text-decoration: none;
@@ -966,6 +1110,59 @@ button {
   align-items: center;
   gap: 0.35rem;
 }
+/* A played game's top scorer of each side, under its club. */
+.fixture-scorer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.fixture-scorer-photo {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 9999px;
+}
+.fixture-scorer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fixture-scorer-points {
+  flex: none;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+/* A game still to play: each club's recent form under it, and the arena on a line of its own. */
+.fixture-form {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.3rem;
+}
+/* Five badges have to fit a club's column also with two cards side by side (768px), so they are compact at every width. The Compare page's
+   upcoming games (`compact-form`) use the same size. */
+.fixture-form .flex,
+.compact-form .flex {
+  gap: 0.125rem;
+}
+.fixture-form .badge,
+.compact-form .badge {
+  padding-inline: 0.2rem;
+  font-size: 0.6rem;
+}
+.fixture-venue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 0.72rem;
+  color: color-mix(in srgb, var(--color-base-content) 65%, transparent);
+}
 .fixture-date {
   font-size: 0.72rem;
   font-weight: 700;
@@ -975,6 +1172,7 @@ button {
   white-space: nowrap;
 }
 .fixture-time {
+  font-family: var(--font-display);
   font-size: 1.6rem;
   line-height: 1;
   font-weight: var(--weight-display);
@@ -986,6 +1184,7 @@ button {
   overflow: hidden;
   border: 1px solid var(--color-base-300);
   border-radius: var(--radius-field);
+  font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
   font-size: 1.35rem;
   font-weight: var(--weight-display);
@@ -1019,6 +1218,12 @@ button {
     padding-inline: 0.5rem;
     font-size: 0.8125rem;
   }
+  .fixture-days {
+    gap: 1rem;
+  }
+  .fixture-day-heading {
+    margin-bottom: 0.4rem;
+  }
   .fixture-card {
     gap: 0.4rem;
     padding: 0.65rem;
@@ -1039,6 +1244,24 @@ button {
   }
   .fixture-center {
     gap: 0.2rem;
+  }
+  .fixture-scorer {
+    gap: 0.2rem;
+    margin-top: 0.15rem;
+    font-size: 0.68rem;
+  }
+  .fixture-scorer-photo {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  .fixture-form {
+    margin-top: 0.15rem;
+  }
+  .fixture-venue {
+    font-size: 0.68rem;
+  }
+  .fixture-time {
+    font-size: 1.4rem;
   }
   .fixture-date {
     max-width: 5rem;
@@ -1064,110 +1287,41 @@ button {
 }
 
 /* Per-stat leader cards (dashboard) */
-/* Same swipe row below sm; two columns from sm; the sideways-scrolling row from lg. The Season overview's
-   leaders grid shares everything but the lg row: it stays two columns, and goes to three from xl. */
+/* Home's leader cards and the Season overview's sit two by two below sm like Home's team cards (photo on top, below). From sm
+   two columns; Home's become one row from lg, the overview's three columns from lg and six from 2xl (see the compact cards). */
 .leaders-row,
 .season-leaders-grid {
-  display: flex;
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  margin-inline: -1rem;
-  padding: 0.25rem 1rem;
-  scroll-padding-inline: 1rem;
-}
-.leaders-row .kpi-chip,
-.season-leaders-grid .kpi-chip {
-  flex: 0 0 85%;
-  scroll-snap-align: center;
-  scroll-snap-stop: always;
 }
 @media (min-width: 40rem) {
-  .leaders-row,
-  .season-leaders-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .leaders-row {
     gap: 1rem;
-    overflow-x: visible;
-    scroll-snap-type: none;
-    margin-inline: 0;
     padding: 0.25rem 0;
-    scroll-padding-inline: 0;
   }
-  .leaders-row .kpi-chip,
-  .season-leaders-grid .kpi-chip {
-    scroll-snap-align: none;
-    scroll-snap-stop: normal;
+  .season-leaders-grid {
+    gap: 1rem;
   }
 }
 @media (min-width: 64rem) {
+  /* The scrolling row clips what leaves it, so it has room at the sides for a chip that grows on hover (cardHover); the
+     negative margin keeps the chips lined up with the page. */
   .leaders-row {
     display: flex;
     overflow-x: auto;
+    padding-inline: 0.375rem;
+    margin-inline: -0.375rem;
   }
   .leaders-row .kpi-chip {
     flex: 1 1 0;
     min-width: 15rem;
   }
 }
-@media (min-width: 40rem) {
-  .season-leaders-grid {
-    padding-block: 0;
-  }
-}
-@media (min-width: 80rem) {
-  .season-leaders-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
 
-/* League leader recent-form trend (dashboard) */
-.leader-trend {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-.leader-trend-row {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.75rem;
-}
-.leader-trend-stat {
-  flex: none;
-  text-align: left;
-}
-.leader-trend-stat .value {
-  font-size: 1.4rem;
-  font-weight: var(--weight-display);
-  color: var(--color-primary);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  display: block;
-}
-.leader-trend-stat .label {
-  font-size: 0.64rem;
-  opacity: 0.7;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-top: 0.3rem;
-  display: block;
-}
-.leader-trend-caption {
-  font-size: 0.78rem;
-  color: var(--color-base-content);
-  opacity: 0.7;
-  line-height: 1.4;
-}
-.leader-trend svg {
-  min-width: 0;
-  height: auto;
-  width: 100%;
-}
+/* A chart's framed well (Head-to-head). */
 .chart-well {
+  position: relative;
   flex: 1;
   min-width: 0;
   border: 1px solid var(--color-base-300);
@@ -1175,104 +1329,52 @@ button {
   background: color-mix(in srgb, var(--color-base-100) 60%, transparent);
   padding: 0.5rem;
 }
-.leader-trend-baseline {
-  stroke: currentColor;
-  opacity: 0.3;
-  stroke-width: 1;
+
+/* Home's Form board: one column of clubs on a phone (the first eight, the rest behind a button), newspaper columns from sm,
+   read top to bottom. Its five-game ribbon is a fixed short strip, wider bars than the Standings page's season ribbon. */
+.form-board {
+  --win-4: var(--color-success);
+  --loss-4: var(--color-error);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
-.leader-trend-average {
-  stroke: var(--color-primary);
-  opacity: 0.8;
-  stroke-width: 1.25;
-  stroke-dasharray: 5 4;
+.form-board-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 1.75rem;
 }
-/* The scale (left), the opponents (below) and the average label sit over the stretched SVG as HTML text, so they are not distorted. */
-.leader-trend-plot {
-  display: grid;
-  grid-template-columns: 1.75rem minmax(0, 1fr);
-  column-gap: 0.25rem;
-  flex: 1;
+.form-board .results-ribbon {
+  width: 6rem;
   min-width: 0;
-}
-.trend-yaxis {
-  position: relative;
   flex: none;
-  width: 1.75rem;
-  margin-block: 0.5rem;
-  font-size: 0.625rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  opacity: 0.7;
-  text-align: right;
+  gap: 2px;
 }
-.trend-yaxis span {
-  position: absolute;
-  right: 0;
-  transform: translateY(-50%);
+.form-board .ribbon-dot {
+  flex: 1 1 0;
+  width: auto;
 }
-.chart-well {
-  position: relative;
-}
-.trend-overlay {
-  position: absolute;
-  inset: 0.5rem;
-  pointer-events: none;
-}
-.trend-average-label {
-  position: absolute;
-  right: 0;
-  transform: translateY(-115%);
-  padding-inline: 0.25rem;
-  border-radius: 0.25rem;
-  background: color-mix(in srgb, var(--color-base-100) 80%, transparent);
-  color: var(--color-primary);
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-.trend-average-label.is-below {
-  transform: translateY(15%);
-}
-.trend-xaxis {
-  position: relative;
-  grid-column: 2;
-  height: 1rem;
-  margin: 0.2rem 0.5rem 0;
-  font-size: 0.625rem;
-  font-weight: 600;
-  line-height: 1;
-  opacity: 0.7;
-}
-.trend-xaxis span {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-.leader-trend-area {
-  fill: color-mix(in srgb, var(--color-primary) 14%, transparent);
-}
-.leader-trend-line {
-  fill: none;
-  stroke: var(--color-primary);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.leader-trend-point {
-  fill: var(--color-primary);
-  stroke: var(--color-base-100);
-  stroke-width: 1.5;
+.form-board-extra {
+  display: none;
 }
 @media (min-width: 40rem) {
-  .leader-trend-row {
-    flex-direction: row;
-    align-items: center;
-    gap: 1.5rem;
+  .form-board {
+    display: block;
+    columns: 2 17rem;
+    column-gap: 2rem;
   }
-  .leader-trend-stat {
-    text-align: right;
+  .form-board > * {
+    break-inside: avoid;
+    margin-bottom: 0.25rem;
+  }
+  .form-board-extra {
+    display: flex;
+  }
+}
+@media (min-width: 64rem) {
+  .form-board {
+    columns: 3 17rem;
   }
 }
 
@@ -1305,33 +1407,8 @@ button {
 .kpi-strip-5 > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
-/* Head-to-head's four plain cards sit two by two until there is room for four across (lg); the chips are compact below sm. */
-.kpi-strip.kpi-strip-quad {
-  grid-auto-flow: row;
-  grid-auto-columns: auto;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  overflow-x: visible;
-  padding-bottom: 0;
-}
-.kpi-strip-quad .kpi-chip {
-  padding: 0.9rem 0.85rem;
-}
-.kpi-strip-quad .kpi-chip .value {
-  line-height: 1.1;
-  overflow-wrap: break-word;
-}
-@media (min-width: 40rem) {
-  .kpi-strip-quad .kpi-chip {
-    padding: 0.9rem 1.1rem;
-  }
-}
 @media (min-width: 64rem) {
-  .kpi-strip.kpi-strip-quad {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-@media (min-width: 64rem) {
-  .kpi-strip:not(.kpi-strip-4):not(.kpi-strip-5):not(.kpi-strip-quad) {
+  .kpi-strip:not(.kpi-strip-4):not(.kpi-strip-5) {
     grid-auto-flow: row;
     grid-auto-columns: auto;
     grid-template-columns: repeat(5, 1fr);
@@ -1377,9 +1454,9 @@ button {
   margin: -0.9rem -0.4rem -0.9rem 0;
 }
 .kpi-chip .value {
+  font-family: var(--font-display);
   font-size: 1.4rem;
   font-weight: var(--weight-display);
-  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--color-base-content);
   line-height: 1;
@@ -1470,6 +1547,23 @@ button {
 .team-leaders-grid .kpi-chip .value {
   font-size: 1.7rem;
 }
+/* From lg the four leaders are one row (TeamPage), so each card is shorter: tighter padding and a smaller photo. */
+@media (min-width: 64rem) {
+  .team-leaders-grid .kpi-chip {
+    padding: 0.85rem 1rem;
+  }
+  .team-leaders-grid .kpi-chip-image {
+    height: 5.25rem;
+    max-width: 5rem;
+    margin: -0.85rem -0.5rem -0.85rem 0;
+  }
+  .team-leaders-grid .kpi-chip .name {
+    font-size: 0.9rem;
+  }
+  .team-leaders-grid .kpi-chip .value {
+    font-size: 1.45rem;
+  }
+}
 
 /* Home's four KPI cards and the Season overview's two hero cards: compact and stacked below sm (crest on top, cards about 140px wide so club
    names wrap by whole words), the tall photo card from sm up. */
@@ -1512,6 +1606,19 @@ button {
     font-size: 1.7rem;
   }
 }
+/* From lg Home's team cards are compact: a small crest beside the text instead of the tall one. */
+@media (min-width: 64rem) {
+  .kpi-strip-4 .kpi-chip {
+    align-items: center;
+    padding: 0.9rem 1.1rem;
+  }
+  .kpi-strip-4 .kpi-chip-image {
+    height: 3.5rem;
+    max-width: 3.5rem;
+    align-self: center;
+    margin: 0;
+  }
+}
 
 /* Standings' KPI cards: compact and stacked below sm (crest on top); from sm the standard small card (crest beside the text),
    which is what the plain .kpi-chip rules already give. */
@@ -1543,18 +1650,34 @@ button {
   }
 }
 
-/* Home's leader cards: a smaller photo below sm so the player name fits beside it, the tall card from sm up. */
+/* Leader cards. Below sm Home's and the Season overview's are compact and stacked like Home's team cards (photo on top); the
+   tall card from sm up. */
 .leaders-row .kpi-chip,
 .season-leaders-grid .kpi-chip {
-  padding: 1rem;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.9rem 0.85rem;
 }
 .leaders-row .kpi-chip-image,
 .season-leaders-grid .kpi-chip-image {
-  height: 6rem;
-  max-width: 5.5rem;
-  margin: -1rem -0.5rem -1rem 0;
+  height: 3.5rem;
+  max-width: 3rem;
+  align-self: flex-start;
+  margin: 0;
 }
 @media (min-width: 40rem) {
+  .leaders-row .kpi-chip,
+  .season-leaders-grid .kpi-chip {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .leaders-row .kpi-chip-image,
+  .season-leaders-grid .kpi-chip-image {
+    align-self: flex-end;
+  }
   .leaders-row .kpi-chip,
   .season-leaders-grid .kpi-chip {
     padding: 1.5rem 1.35rem;
@@ -1572,6 +1695,44 @@ button {
   .leaders-row .kpi-chip .value,
   .season-leaders-grid .kpi-chip .value {
     font-size: 1.7rem;
+  }
+}
+
+/* The Season overview's leader and season-high cards are the compact kind: a smaller photo and less padding than Home's, three
+   to a row from lg and all six in one row from 2xl, so the two panels stay short. */
+.season-leaders-grid .kpi-chip {
+  padding: 0.7rem 0.75rem;
+  gap: 0.4rem;
+}
+.season-leaders-grid .kpi-chip-image {
+  height: 2.75rem;
+  max-width: 2.5rem;
+}
+@media (min-width: 40rem) {
+  .season-leaders-grid .kpi-chip {
+    padding: 0.85rem 1rem;
+    gap: 0.5rem;
+  }
+  .season-leaders-grid .kpi-chip-image {
+    height: 5.25rem;
+    max-width: 5rem;
+    margin: -0.85rem -0.5rem -0.85rem 0;
+  }
+  .season-leaders-grid .kpi-chip .name {
+    font-size: 0.9rem;
+  }
+  .season-leaders-grid .kpi-chip .value {
+    font-size: 1.4rem;
+  }
+}
+@media (min-width: 64rem) {
+  .season-leaders-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 96rem) {
+  .season-leaders-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
@@ -1621,6 +1782,66 @@ button {
   --tab-line: 2px;
   --tab-height: 2rem;
 }
+
+/* The header's section tabs (from sm). Each tab fills the row's height, so the current page's orange underline sits on the
+   header's bottom edge and grows in like the strips above. Other tabs are dimmer (65% keeps 4.5:1 in both themes) and
+   brighten on hover with a faint underline. From lg the current label is bold; every tab reserves its bold width with a
+   hidden bold copy, so switching pages moves no tab. Below lg the ten tabs fill the row and bold would not fit.
+   The row reaches 1px past the nav, over the header's bottom border, so the underline covers that grey line. */
+.site-tabs {
+  align-self: flex-start;
+  height: calc(100% + 1px);
+}
+.site-tabs .tab {
+  height: 100%;
+  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+  transition: color 0.2s ease;
+}
+.site-tabs .tab::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.25rem;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-primary);
+  transform: scaleX(0);
+  transition:
+    transform 0.25s ease,
+    opacity 0.2s ease;
+}
+.site-tabs .tab:hover {
+  color: var(--color-base-content);
+}
+.site-tabs .tab:not(.tab-active):hover::after {
+  opacity: 0.35;
+  transform: scaleX(1);
+}
+.site-tabs .tab-active,
+.site-tabs .tab-active:hover {
+  color: var(--color-primary);
+}
+.site-tabs .tab-active::after {
+  transform: scaleX(1);
+}
+@media (min-width: 64rem) {
+  .site-tabs .tab {
+    flex-direction: column;
+  }
+  .site-tabs .tab::before {
+    content: attr(data-label);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 700;
+  }
+  .site-tabs .tab-active {
+    font-weight: 700;
+  }
+  .site-tabs .tab::after {
+    inset-inline: 0.5rem;
+  }
+}
 /* A strip with more tabs than a narrow screen holds (the game page's seven) stays one row below lg and scrolls on its own;
    the scroll bar is hidden, the next tab peeking out at the edge is the hint. Below sm the tabs are a little smaller. */
 @media (max-width: 63.999rem) {
@@ -1657,33 +1878,6 @@ button {
     padding-inline: 0.375rem;
     white-space: nowrap;
   }
-}
-
-/* stat chip - the statistic picker on a Leaders board; the lowest rung under the tab strips, filled so the choice stands out */
-.stat-chip {
-  min-height: 2.25rem;
-  padding: 0.35rem 0.9rem;
-  border: 1px solid var(--color-base-300);
-  border-radius: var(--radius-field);
-  background: var(--color-base-100);
-  color: var(--color-base-content);
-  font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-.stat-chip:hover {
-  border-color: var(--color-primary);
-}
-.stat-chip[aria-pressed="true"] {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: var(--color-primary-content);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--color-primary) 40%, transparent);
 }
 
 /* in-row stat bar visualization (statistics leaderboards) */
@@ -2283,15 +2477,16 @@ button {
   padding: 0.55rem 0.25rem;
   grid-template-columns: 2rem minmax(0, 1fr) 4.5rem;
 }
-@media (min-width: 640px) {
+@media (min-width: 40rem) {
   .board-row {
     gap: 0.75rem;
     padding: 0.55rem 0.5rem;
     grid-template-columns: 4.25rem minmax(0, 1fr) repeat(var(--extra, 0), 3.5rem) 9.5rem;
   }
 }
-@media (min-width: 1024px) {
+@media (min-width: 64rem) {
   .board-row {
+    padding: 0.3rem 0.5rem;
     grid-template-columns: 4.25rem minmax(0, 1fr) repeat(var(--extra, 0), 3.5rem) 14rem;
   }
 }
@@ -2310,7 +2505,7 @@ button {
   display: flex;
   align-items: center;
 }
-@media (min-width: 1024px) {
+@media (min-width: 64rem) {
   .bk-out::after {
     content: "";
     position: absolute;

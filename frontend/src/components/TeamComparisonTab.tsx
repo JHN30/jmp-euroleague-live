@@ -28,7 +28,7 @@ function PointsBars({ split, codes }: { split: [PointsSplit, PointsSplit]; codes
     <div className="mb-2 grid gap-1.5" data-testid="points-split">
       {split.map((s, side) => (
         <div key={side} className="grid grid-cols-[2.25rem_1fr_1.75rem] items-center gap-2">
-          <span className={`text-sm/5 font-black ${side ? "text-secondary" : "text-primary"}`}>{codes[side]}</span>
+          <span className={`text-sm/5 font-extrabold ${side ? "text-secondary" : "text-primary"}`}>{codes[side]}</span>
           <div className="flex h-5 gap-0.5 overflow-hidden rounded-field" style={{ width: `${(s.total / top) * 100}%` }}>
             {parts.map(([k, label], i) => (
               // The text wraps below the 1 px spacer, out of sight, when the part is narrower than it.
@@ -45,7 +45,7 @@ function PointsBars({ split, codes }: { split: [PointsSplit, PointsSplit]; codes
               </span>
             ))}
           </div>
-          <strong className="text-right text-sm/5 font-black tabular-nums">{s.total}</strong>
+          <strong className="text-right text-sm/5 font-extrabold tabular-nums">{s.total}</strong>
         </div>
       ))}
     </div>
@@ -82,8 +82,8 @@ export function TeamComparisonTab({ game }: { game: GameState }) {
     <div className="grid gap-2" data-testid="team-comparison">
       {h && (
         <h2 className="px-1 text-sm/5 font-bold tracking-tight">
-          <span className="font-black text-primary">{h.tvCodes[0]}</span> vs{" "}
-          <span className="font-black text-secondary">{h.tvCodes[1]}</span>
+          <span className="font-extrabold text-primary">{h.tvCodes[0]}</span> vs{" "}
+          <span className="font-extrabold text-secondary">{h.tvCodes[1]}</span>
         </h2>
       )}
       {data && h ? (

@@ -50,13 +50,13 @@ An npm workspace with two packages, `backend/` and `frontend/`; the root holds t
 - `shared/model.ts` - types and endpoint list shared with the client
 - `frontend/dev-server.ts` - `startPage`: the Vite dev server with the `/api` proxy, used by `dev.ts` and the tests
 - `frontend/vite.config.ts` - Vite config and the `/api` proxy (port 3001 when run alone)
-- `frontend/src/main.tsx` - entry only (mounts `<App/>` in StrictMode, imports `index.css`)
+- `frontend/src/main.tsx` - entry only (mounts `<App/>` in StrictMode, imports the fonts and `index.css`)
 - `frontend/src/App.tsx` - layout, tab state, composition
 - `frontend/src/feed.ts` - the `useGameFeed` hook: the game list and an `EventSource` per live game (connection, snapshots, recovery)
 - `frontend/src/components/` - one file per view or piece (`Scoreboard`, `OverviewTab`, `SourceHealthTab`, `charts`, `ui`, ...)
-- `frontend/src/lib/` - pure helpers (`format.ts`) and shared utility class strings (`styles.ts`)
-- `frontend/src/index.css` - Tailwind import, `@theme` tokens, base and component layer
-- `reference/production-index.css` - the production stylesheet, a design reference only (never imported)
+- `frontend/src/lib/` - pure helpers (`format.ts`, `theme.ts`) and shared utility class strings (`styles.ts`)
+- `frontend/src/index.css` - Tailwind and daisyUI, the production themes, base and component layer
+- `reference/production-index.css` - the main app's current stylesheet, a design reference only (never imported)
 - `tests/` - `*.test.ts` plus `tests/support/` helpers (mock upstream, server spawner with the dev page server,
   browser driver)
 - `backend/data/` - bundled recording fixture
@@ -103,14 +103,21 @@ An npm workspace with two packages, `backend/` and `frontend/`; the root holds t
 
 ## Styling
 
-- Tailwind v4 through `@tailwindcss/vite`, no daisyUI. Follow the production look in
-  `reference/production-index.css`.
-- Use the production token names from `@theme` in `frontend/src/index.css` (`bg-base-100`,
-  `border-base-300`, `text-primary`, `text-secondary`, `rounded-box`, `rounded-field`, ...).
-  Home team is `primary` (orange), away team is `secondary` (cyan).
+- Tailwind v4 through `@tailwindcss/vite` with daisyUI 5 and the main app's two themes, copied verbatim from
+  `reference/production-index.css`: `dark-euroleague` (the default) and `light-euroleague`. The header's toggle sets
+  `data-theme` on `<html>` and stores it under `jmp-live-theme` (`lib/theme.ts`; `index.html` applies it before paint).
+  Never hard-code a colour: every colour comes from a theme token, so both themes work.
+- Use the theme's token utilities (`bg-base-100`, `border-base-300`, `text-primary`, `text-secondary`, `rounded-box`,
+  `rounded-field`, ...). Panels (`base-100`) are lighter than the page (`base-200`). Home team is `primary` (orange),
+  away team is `secondary` (cyan).
+- Type follows production: Inter Variable for text, Barlow Condensed 700 (`font-display`) through the type roles
+  `page-title`, `panel-title`, `subhead`, `eyebrow`, `micro-label`, and `stat-value` (a big number; its size is a
+  utility at the call site). No `font-black`.
+- Never give an element a daisyUI component class name for a demo pattern: the tab strips' buttons are `strip-tab`, not
+  `tab`. daisyUI's stat component is excluded so production's `stat-value` role applies.
 - Prefer utilities. Add to the `@layer components` block only for pseudo-elements, gradients,
-  `color-mix`, or rules shared across many elements (`app-shell`, `panel`, `eyebrow`,
-  `micro-label`, `tab-strip`, `data-table-sticky`, `viz-svg`).
+  `color-mix`, or rules shared across many elements (`app-shell`, `panel`, the type roles,
+  `tab-strip`, `data-table-sticky`, `viz-svg`).
 - Readable text never below 60% opacity (`text-base-content/60`); 65 for secondary, 70 for body.
 - Mobile first with three layouts: base, `sm` (40rem), `lg` (64rem). Page gutter
   `p-3 sm:p-5 lg:p-8`, panels `p-4 sm:p-5`. No horizontal page scroll at 390px; wide tables
