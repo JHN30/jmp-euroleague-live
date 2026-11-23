@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {detailFromHash,detailViews,hashFor,type DetailView} from '../src/lib/detail.ts';
+import {detailFromHash,detailViews,hashFor,type DetailView} from '../frontend/src/lib/detail.ts';
 
 test('every view round-trips through its hash',()=>{
  const names=Object.keys(detailViews) as DetailView[];

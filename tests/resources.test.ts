@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ResourceMonitor, formatBytes, formatDuration, type ResourceSample, type Sampler } from "../server/resources.ts";
+import { ResourceMonitor, formatBytes, formatDuration, type ResourceSample, type Sampler } from "../backend/src/resources.ts";
 
 const start = Date.parse("2026-10-16T17:00:00Z");
 
@@ -79,7 +79,7 @@ test("the recorder counts exactly the bytes and snapshots it writes", async () =
   const { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const { Recorder } = await import("../server/recorder.ts");
+  const { Recorder } = await import("../backend/src/recorder.ts");
   const dir = mkdtempSync(join(tmpdir(), "jmp-recorder-"));
   try {
     const seen: [number, boolean][] = [];

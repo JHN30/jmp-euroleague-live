@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {GameStore} from '../server/state.ts';
-import {COURT,CORNER_THREE_MAX_Y,DEEP_THREE_DISTANCE,FLOOR_TRANSFORM,toScreen} from '../src/lib/court.ts';
-import {SHOT_ZONES,classifyShotZone as z,countWithoutLocation,hasLocation,isFieldGoal,shotZone,summarizeZones} from '../src/lib/zones.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {GameStore} from '../backend/src/state.ts';
+import {COURT,CORNER_THREE_MAX_Y,DEEP_THREE_DISTANCE,FLOOR_TRANSFORM,toScreen} from '../frontend/src/lib/court.ts';
+import {SHOT_ZONES,classifyShotZone as z,countWithoutLocation,hasLocation,isFieldGoal,shotZone,summarizeZones} from '../frontend/src/lib/zones.ts';
 import type {Shot} from '../shared/model.ts';
 const shot=(action:string,x:number|null,y:number|null):Shot=>({id:'1',team:'AAA',player:'P',action,x,y,minute:1,clock:'09:00',points:0});
 const polar=(deg:number,r:number,side=1):[number,number]=>[side*r*Math.cos(deg*Math.PI/180),r*Math.sin(deg*Math.PI/180)];
@@ -43,7 +43,7 @@ test('summary counts attempts and makes per zone, one row per zone',()=>{
  assert.equal(rows.reduce((n,r)=>n+r.attempts,0),3);
 });
 test('the recorded game: located field goals all land in a zone, threes never in mid-range',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const fgs=store.state.data.points!.filter(isFieldGoal);
  const located=fgs.filter(hasLocation);

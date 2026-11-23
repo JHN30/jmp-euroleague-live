@@ -4,7 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import type {GameListing,GameState,ServiceStatus} from '../shared/model.ts';
 import {follow,openStream,type Stream} from './support/events.ts';
 import {startServer} from './support/server.ts';
-import {OPEN_BEFORE_MS} from '../server/schedule.ts';
+import {OPEN_BEFORE_MS} from '../backend/src/schedule.ts';
 // Fetch log line: timestamp, game, endpoint, HTTP status, duration, bytes, outcome, next delay.
 const fetchLine=/^\d{4}-\d\d-\d\dT[\d:.]+Z E2026:48\s+(\w+)\s+HTTP (\d{3}|---)\s+\d+ms\s+\d+B (baseline|changed|unchanged|empty|error|blocked)\s+next (\d+\.\d)s/gm;
 const scheduleLine=/^\d{4}-\d\d-\d\dT[\d:.]+Z schedule E2026 HTTP (\d{3}|---) \d+ms/gm;

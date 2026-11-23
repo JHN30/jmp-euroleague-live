@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { Poller } from "../server/live.ts";
-import { loadRecording } from "../server/recordings.ts";
-import { GameStore } from "../server/state.ts";
-import { OPEN_BEFORE_MS } from "../server/schedule.ts";
+import { Poller } from "../backend/src/live.ts";
+import { loadRecording } from "../backend/src/recordings.ts";
+import { GameStore } from "../backend/src/state.ts";
+import { OPEN_BEFORE_MS } from "../backend/src/schedule.ts";
 
 const MINUTE = 60_000,
   HOUR = 60 * MINUTE;
-const recording = loadRecording(fileURLToPath(new URL("../data/E2026-66.json.gz", import.meta.url)));
+const recording = loadRecording(fileURLToPath(new URL("../backend/data/E2026-66.json.gz", import.meta.url)));
 // The last recorded header: the game is over, so a store holding it is final.
 const finalHeader = JSON.stringify(recording.events.filter((e) => e.endpoint === "header" && e.data !== undefined).at(-1)!.data);
 const scheduleBody = (starts: Record<number, number>) =>

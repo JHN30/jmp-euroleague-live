@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {blendSeries,canAnimateSeries,countUpValue} from '../src/lib/tween.ts';
+import {blendSeries,canAnimateSeries,countUpValue} from '../frontend/src/lib/tween.ts';
 
 test('a count-up starts at the old value and ends exactly on the new one',()=>{
  assert.equal(countUpValue(3,10,0),3);

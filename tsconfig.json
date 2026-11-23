@@ -13,5 +13,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "server", "shared", "scripts", "tests", "vite.config.ts"]
+  "include": ["dev.ts", "backend/src", "backend/scripts", "frontend/src", "frontend/vite.config.ts", "frontend/dev-server.ts", "shared", "tests"]
 }

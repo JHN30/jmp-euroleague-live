@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { eventsRouter, originCheck, type StreamWindow } from "../server/routes/events.ts";
-import { GameStore } from "../server/state.ts";
+import { eventsRouter, originCheck, type StreamWindow } from "../backend/src/routes/events.ts";
+import { GameStore } from "../backend/src/state.ts";
 import type { GameListing, GameState, ServiceStatus, StreamEnd } from "../shared/model.ts";
 import { openStream } from "./support/events.ts";
 

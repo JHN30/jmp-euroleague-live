@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LIST_AFTER_MS, LIST_BEFORE_MS, planCollection, planDiscovery, type PlannedGame } from "../server/fixtures.ts";
-import { OPEN_BEFORE_MS } from "../server/schedule.ts";
+import { LIST_AFTER_MS, LIST_BEFORE_MS, planCollection, planDiscovery, type PlannedGame } from "../backend/src/fixtures.ts";
+import { OPEN_BEFORE_MS } from "../backend/src/schedule.ts";
 
 const HOUR = 3_600_000,
   NOW = Date.parse("2026-11-12T19:00:00.000Z");

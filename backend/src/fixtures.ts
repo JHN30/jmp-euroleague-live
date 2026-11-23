@@ -1,0 +1,100 @@
+import type { CollectionState } from "../../shared/model.ts";
+
+/** One game as the planner sees it. Times are epoch ms; `start`/`opensAt` are null when the start is unknown. */
+export type PlannedGame = {
+  key: string;
+  game: number;
+  state: CollectionState;
+  start: number | null;
+  opensAt: number | null;
+  openedAt: number | null;
+  /** The phase is final: the game is in (or past) its correction window. */
+  final: boolean;
+};
+
+export type CollectionPlan = {
+  /** Scheduled games that start collecting now. */
+  open: string[];
+  /** Excluded games that get a freed slot now. */
+  admit: string[];
+  /** Due games newly left without a slot. */
+  exclude: string[];
+  /** Collecting games past their maximum tracking time without a final. */
+  expire: string[];
+  /** Excluded games no longer due (a refreshed schedule moved their opening later): back to scheduled. */
+  release: string[];
+};
+
+/**
+ * The collection transitions for this moment. Pure: no I/O, logging, or clock. Expiry runs first and frees its slots;
+ * collecting games keep theirs; free slots go to due games by start (unknown starts first), then by game code.
+ */
+export function planCollection({
+  games,
+  now,
+  limit,
+  maxTrackingMs,
+}: {
+  games: PlannedGame[];
+  now: number;
+  limit: number;
+  maxTrackingMs: number | null;
+}): CollectionPlan {
+  const expire =
+    maxTrackingMs === null
+      ? []
+      : games.filter((g) => {
+          const from = g.start ?? g.openedAt;
+          return g.state === "collecting" && !g.final && from !== null && now >= from + maxTrackingMs;
+        });
+  const expiring = new Set(expire.map((g) => g.key));
+  const collecting = games.filter((g) => g.state === "collecting" && !expiring.has(g.key)).length;
+  const isDue = (g: PlannedGame) => g.opensAt === null || now >= g.opensAt;
+  const due = games
+    .filter((g) => (g.state === "scheduled" || g.state === "excluded") && isDue(g))
+    .sort((a, b) => (a.start ?? -Infinity) - (b.start ?? -Infinity) || a.game - b.game);
+  const slots = Math.max(0, limit - collecting);
+  const admitted = due.slice(0, slots),
+    left = due.slice(slots);
+  return {
+    open: admitted.filter((g) => g.state === "scheduled").map((g) => g.key),
+    admit: admitted.filter((g) => g.state === "excluded").map((g) => g.key),
+    exclude: left.filter((g) => g.state === "scheduled").map((g) => g.key),
+    expire: expire.map((g) => g.key),
+    release: games.filter((g) => g.state === "excluded" && !isDue(g)).map((g) => g.key),
+  };
+}
+
+/** `--auto` lists games that started at most 12 h ago or start within 24 h (bounds inclusive). */
+export const LIST_BEFORE_MS = 12 * 3_600_000,
+  LIST_AFTER_MS = 24 * 3_600_000;
+
+/** One listed game as discovery sees it; `busy` while a burst for it is in flight. */
+export type ListedGame = { key: string; game: number; state: CollectionState; busy: boolean };
+
+/**
+ * Which games `--auto` adds and removes at this moment. Pure: no I/O, logging, or clock. The window only adds: a
+ * collecting game stays listed wherever its start is, and a game with a burst in flight waits for it to settle. Any other
+ * listed game leaves once its cached start is outside the window or it is no longer in the schedule.
+ */
+export function planDiscovery({
+  starts,
+  listed,
+  now,
+}: {
+  starts: Map<number, number>;
+  listed: ListedGame[];
+  now: number;
+}): { add: number[]; remove: string[] } {
+  const inWindow = (start: number | undefined) =>
+    start !== undefined && start >= now - LIST_BEFORE_MS && start <= now + LIST_AFTER_MS;
+  const present = new Set(listed.map((g) => g.game));
+  const add: number[] = [];
+  for (const [game, start] of starts) if (!present.has(game) && inWindow(start)) add.push(game);
+  return {
+    add: add.sort((a, b) => a - b),
+    remove: listed
+      .filter((g) => g.state !== "collecting" && !g.busy && !inWindow(starts.get(g.game)))
+      .map((g) => g.key),
+  };
+}

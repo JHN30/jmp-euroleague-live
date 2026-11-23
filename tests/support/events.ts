@@ -1,6 +1,6 @@
 // Reads a Server-Sent Events stream with fetch, as the page's EventSource does (Node 22 has no stable EventSource).
 import type {GameState,GameUpdate} from '../../shared/model.ts';
-import {applyUpdate} from '../../src/lib/changes.ts';
+import {applyUpdate} from '../../frontend/src/lib/changes.ts';
 export type SseEvent={event:string;data:unknown};
 export type Stream={status:number;events:SseEvent[];on:<T>(event:string,fn:(data:T)=>void)=>void;next:<T>(event:string,ms?:number)=>Promise<T>;first:<T>(event:string,ms?:number)=>Promise<T>;ended:Promise<void>;close:()=>void};
 const parse=(block:string):SseEvent|null=>{

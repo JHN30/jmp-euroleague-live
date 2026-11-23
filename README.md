@@ -11,18 +11,20 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:3001**. The default is **finished game playback** of one recording from `data/`, game 66; only that file is read at startup. `npm run dev -- --games 86` plays game 86 instead, `--games 86,87,88` offers those three in the `Game` selector, and `--games all` lists every recording in `data/` (game 48 first). Add more games with `npm run record`, below. A game code with no recording stops startup with the list of available ones. The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no event stream, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so in playback Source health shows the data checks and service state but no endpoint table. The Dashboard is the main screen; each of its panels has a `Details` button that opens a full view (Game summary, Score evolution, Players, Plays, or Shooting) at `#/dashboard/<view>`, so the browser's Back button and a reload keep working.
+`npm run dev` starts two servers, as the main JMP project does: the backend API on **3001** and the Vite dev server for the page, which proxies `/api` to the backend. Open the page at the `Local:` address Vite prints, normally **http://127.0.0.1:5173** (http://localhost:3001 itself answers only `/api` and `/healthz` in dev). Ctrl+C stops both. The default is **finished game playback** of one recording from `backend/data/`, game 66; only that file is read at startup. `npm run dev -- --games 86` plays game 86 instead, `--games 86,87,88` offers those three in the `Game` selector, and `--games all` lists every recording in `backend/data/`, ordered by game number. Add more games with `npm run record`, below. A game code with no recording stops startup with the list of available ones. The browser downloads the game's compact timeline once from `/api/games/E2026/48/timeline` (about 47 kB gzipped, cached for an hour and revalidated by ETag) and plays it locally: no event stream, no EuroLeague requests, and each viewer has their own Play, timeline, speed, Pregame, Tip-off, and Final state controls. It opens paused at an in-game moment. The timeline carries game data only, so in playback Source health shows the data checks and service state but no endpoint table. The Dashboard is the main screen; each of its panels has a `Details` button that opens a full view (Game summary, Score evolution, Players, Plays, or Shooting) at `#/dashboard/<view>`, so the browser's Back button and a reload keep working.
 
 Every server option is listed by `npm run dev -- --help` and in [Command-line options](#command-line-options).
 
-For a build intended for a local game test:
+For a build intended for a local game test (one server: the backend serves the built page from `frontend/dist/` and the API on http://localhost:3001):
 
 ```powershell
 npm run build
 npm start
 ```
 
-`npm test` runs data/pipeline tests, real local event stream transport tests, and headless-browser tests of the React app. Run `npm run build` first: the transport test and the restart browser test use the compiled frontend. Live-mode tests spawn the real server with `tests/support/mock-upstream.ts`, which answers the seven endpoints from the recording, so no test contacts EuroLeague. Browser tests use an installed Chrome, Edge, or Chromium (or `CHROME_PATH`) and are skipped when none is found.
+The code is an npm workspace with two packages, `backend/` and `frontend/` (see [Layout](#layout)); run every command from the repository root.
+
+`npm test` runs data/pipeline tests, real local event stream transport tests, and headless-browser tests of the React app. Run `npm run build` first: the transport test and the restart browser test use the compiled frontend; the other browser tests open the page through the Vite dev server and its `/api` proxy, as `npm run dev` does. Live-mode tests spawn the real server with `tests/support/mock-upstream.ts`, which answers the seven endpoints from the recording, so no test contacts EuroLeague. Browser tests use an installed Chrome, Edge, or Chromium (or `CHROME_PATH`) and are skipped when none is found.
 
 ## Follow an actual game
 
@@ -57,10 +59,10 @@ Every option also works as `--name=value`. Server options go after `--` (`npm ru
 
 | Option | Value | Default | Rules | Applies to |
 |---|---|---|---|---|
-| *(none)* | | playback | Recorded games from `data/` (see `--games`), no upstream requests | — |
+| *(none)* | | playback | Recorded games from `backend/data/` (see `--games`), no upstream requests | — |
 | `--live` | | off | Poll `live.euroleague.net` | live |
 | `--auto` | | off | Discover games from the schedule; needs `--live`; not with `--games` | live |
-| `--production` | | off | Serve the built frontend from `dist/`; `npm start` sets it | all |
+| `--production` | | off | Serve the built frontend from `frontend/dist/` on the same port; `npm start` sets it | all |
 | `--season` | code | `E2026` | `E` plus 4 digits | all |
 | `--games` | `a,b,…` | live: `48`; playback: `66` | 1 to 4 digits each, at most 12 games; playback also takes `all` (every recording) | live without `--auto`, playback |
 | `--interval` | seconds | `30` | at least 3; supplementary endpoints every 2× | live |
@@ -70,9 +72,9 @@ Every option also works as `--name=value`. Server options go after `--` (`npm ru
 | `--port` | number | `PORT`, then `3001` | 1 to 65535; `--port` wins over the `PORT` env var | all |
 | `PORT` (env var) | number | `3001` | 1 to 65535; an invalid value stops startup | all |
 | `--public-origin` | origin | none | `http(s)://host[:port]` with no path, query, or credentials | all |
-| `--no-log` | | log on | No file under `logs/`; the terminal output is unchanged | live |
+| `--no-log` | | log on | No file under `backend/logs/`; the terminal output is unchanged | live |
 | `--no-record` | | record on | No per-game recording folders | live |
-| `--record-dir` | path | `recordings` | Parent folder for recordings | live |
+| `--record-dir` | path | `recordings` | Parent folder for recordings, relative to `backend/` | live |
 | `--resource-interval` | seconds | `60` | whole seconds, 1 to 3600 | live |
 | `--help`, `-h` | | | Print the options and exit without starting | all |
 
@@ -92,7 +94,7 @@ With `--auto` the server finds its own games in the season schedule instead of `
 - **Stopped:** a final game after its 10-minute correction window, and a game with no final 6 hours after its start (`--max-tracking` changes this), shown as "Stopped · no final". Finished and stopped games leave the list 12 hours after their start.
 - **Schedule:** read at startup, then every `--schedule-refresh` minutes for the whole run. A failed read keeps the last good schedule and retries after 60 s, doubling up to 1 h.
 - **Page states:** "Reading the season schedule…" until the first read finishes; "No games in the last 12 hours or the next 24 hours." when none are listed (the page checks again every 30 s); a warning "Schedule unavailable (…); retrying at …" after a failed read; and an error "Upstream access restricted: HTTP 429 from <source> at <time>. All polling has stopped until the service is restarted." after a 403/429.
-- **Log file:** `logs/<season>_auto_<UTC start time>.log` unless `--no-log`; recording folders appear only for games that are actually polled.
+- **Log file:** `backend/logs/<season>_auto_<UTC start time>.log` unless `--no-log`; recording folders appear only for games that are actually polled.
 
 ## Running on a host
 
@@ -112,16 +114,16 @@ Deployment to Render (configuration, build, health check wiring) is build-plan f
 
 ### Terminal log
 
-In live mode everything printed to the terminal is also written to `logs/<season>_<games>_<UTC start time>.log` (for example `logs/E2026_54-55_2026-10-16T16-45-00-000Z.log`). Each line is written to disk as it is printed, so the file is complete while the server runs and after Ctrl+C or a crash. The path is printed at startup. `--no-log` turns this off; playback does not write a log. The `logs/` folder is git-ignored.
+In live mode everything printed to the terminal is also written to `backend/logs/<season>_<games>_<UTC start time>.log` (for example `backend/logs/E2026_54-55_2026-10-16T16-45-00-000Z.log`). Each line is written to disk as it is printed, so the file is complete while the server runs and after Ctrl+C or a crash. The path is printed at startup. `--no-log` turns this off; playback does not write a log. The `backend/logs/` folder is git-ignored.
 
 ### Recording
 
-Live mode also records each game in the research-monitor format, in `recordings/monitor-<season>-<game>-live-only/`:
+Live mode also records each game in the research-monitor format, in `backend/recordings/monitor-<season>-<game>-live-only/`:
 
 - `observations.csv`: one row per request with `timestamp,endpoint,http_status,response_ms,changed,first_observation,seconds_since_change,bytes,age,etag,cache_control,error`. `timestamp` is the request start time; endpoints are named `live_header`, `live_boxscore`, and so on.
 - `snapshots/`: the raw response body as `live_<endpoint>-<UTC time>.json` on the first valid JSON response and whenever the raw body changes (sha256), exactly like the monitor. Empty and failed responses get a CSV row only.
 
-Rows and snapshots are written as they happen. Restarting for the same game appends to the same folder; the first response after a restart is a new baseline. `--no-record` turns recording off and `--record-dir <path>` changes the parent folder. `recordings/` is git-ignored. Requests send `Cache-Control: no-cache` and `Pragma: no-cache`, as the monitor did.
+Rows and snapshots are written as they happen. Restarting for the same game appends to the same folder; the first response after a restart is a new baseline. `--no-record` turns recording off and `--record-dir <path>` changes the parent folder (a relative path is relative to `backend/`). `backend/recordings/` is git-ignored. Requests send `Cache-Control: no-cache` and `Pragma: no-cache`, as the monitor did.
 
 Every upstream request prints one line: UTC timestamp, game, endpoint, HTTP status, duration, response bytes, outcome, and the delay until that endpoint is next requested.
 
@@ -171,27 +173,32 @@ Intervals are experimental configuration, **not a statement of upstream permitte
 
 ## Layout
 
+An npm workspace: the root `package.json` lists the `backend` and `frontend` packages, holds the one lockfile, and its scripts delegate to them.
+
 ```text
-server/adapters.ts   Raw live JSON → normalized models
-server/state.ts      Endpoint retention, health, phase derivation
-server/live.ts       Fetching, timeout, centralized scheduler, backoff, start-time gating, --auto discovery
-server/schedule.ts   Season schedule read (game code to UTC start), retry delay
-server/fixtures.ts   Pure planners: collection lifecycle (limit, expiry) and --auto listing window
-server/options.ts    Command line and PORT parsing, validation, --help text
-server/recorder.ts   Per-game observations.csv and raw snapshots for live runs
-server/resources.ts  RESOURCES lines and the shutdown summary
-server/recordings.ts Loading data/ recordings and their tip-off and opening moments
-server/changes.ts    Diffs between game states (live updates and playback frames)
-server/timeline.ts   Recording → compact playback timeline (data changes, list patches for plays and shots)
-server/routes/games.ts  /api/games listing and /api/games/:season/:game/timeline
-server/routes/events.ts /api/games/:season/:game/events (Server-Sent Events for a live game)
-server/index.ts      Express app (Vite in dev, dist/ in production), /healthz and /api/status, logging
-shared/model.ts      Typed state, listing, and timeline contracts
-src/                 React interface (src/playback.ts plays a downloaded timeline; src/feed.ts follows live games over EventSource; src/lib/status.ts turns the service status into alerts and empty-state panels)
-data/E2026-<game>.json.gz  Recordings (gzip JSON): game 66 is the fixture the tests read; others come from `npm run record`
-scripts/record.ts      Live recording folder → data/ playback recording
-scripts/inventory.ts Endpoint data inventory generator (docs/data-inventory.md)
-tests/               Recorded data, failures, OT, and transport checks
+dev.ts                       `npm run dev`: starts the backend and the Vite page server, passes the options on, stops both
+backend/src/adapters.ts      Raw live JSON → normalized models
+backend/src/state.ts         Endpoint retention, health, phase derivation
+backend/src/live.ts          Fetching, timeout, centralized scheduler, backoff, start-time gating, --auto discovery
+backend/src/schedule.ts      Season schedule read (game code to UTC start), retry delay
+backend/src/fixtures.ts      Pure planners: collection lifecycle (limit, expiry) and --auto listing window
+backend/src/options.ts       Command line and PORT parsing, validation, --help text
+backend/src/recorder.ts      Per-game observations.csv and raw snapshots for live runs
+backend/src/resources.ts     RESOURCES lines and the shutdown summary
+backend/src/recordings.ts    Loading backend/data/ recordings and their tip-off and opening moments
+backend/src/changes.ts       Diffs between game states (live updates and playback frames)
+backend/src/timeline.ts      Recording → compact playback timeline (data changes, list patches for plays and shots)
+backend/src/routes/games.ts  /api/games listing and /api/games/:season/:game/timeline
+backend/src/routes/events.ts /api/games/:season/:game/events (Server-Sent Events for a live game)
+backend/src/index.ts         Express app (API only in dev; also frontend/dist/ with --production), /healthz and /api/status, logging
+backend/data/E2026-<game>.json.gz  Recordings (gzip JSON): game 66 is the fixture the tests read; others come from `npm run record`
+backend/scripts/record.ts    Live recording folder → backend/data/ playback recording
+backend/scripts/inventory.ts Endpoint data inventory generator (docs/data-inventory.md)
+frontend/src/                React interface (playback.ts plays a downloaded timeline; feed.ts follows live games over EventSource; lib/status.ts turns the service status into alerts and empty-state panels)
+frontend/dev-server.ts       Vite page server with the /api proxy (used by dev.ts and the tests)
+frontend/vite.config.ts      Vite config; `npm run dev -w frontend` alone proxies /api to port 3001
+shared/model.ts              Typed state, listing, and timeline contracts, imported by both packages
+tests/                       Recorded data, failures, OT, transport, and browser checks
 ```
 
 ## Endpoint data inventory
@@ -202,10 +209,10 @@ tests/               Recorded data, failures, OT, and transport checks
 - every play-by-play code (`PLAYTYPE`) with counts per game and example descriptions;
 - the Points shot actions, zones, and coordinate ranges.
 
-It is generated, never edited by hand. It always includes the bundled game 66 and adds every research-monitor folder you pass, either a `recordings/monitor-…` folder from a live run or an older monitor folder:
+It is generated, never edited by hand. It always includes the bundled game 66 and adds every research-monitor folder you pass, either a `recordings/monitor-…` folder from a live run or an older monitor folder. Folder paths are relative to `backend/`, where the command runs:
 
 ```powershell
-npm run inventory -- ../euroleague-live-test/monitor-E2026-45-live ../euroleague-live-test/monitor-E2026-46-live recordings/monitor-E2026-54-live-only
+npm run inventory -- ../../euroleague-live-test/monitor-E2026-45-live ../../euroleague-live-test/monitor-E2026-46-live recordings/monitor-E2026-54-live-only
 ```
 
 It reads only local files and never contacts EuroLeague. Other feeds (`v2_*`) and empty bodies are counted and skipped; a folder for a game already included is skipped as a duplicate. `--out <file>` writes elsewhere.
@@ -214,15 +221,15 @@ The fixture's events contain `at` (original monitor observation/request-start ti
 
 ## Playing recorded live games
 
-A live run's `recordings/monitor-<season>-<game>-live-only/` folder becomes a playback game with:
+A live run's `backend/recordings/monitor-<season>-<game>-live-only/` folder becomes a playback game with (folder paths are relative to `backend/`):
 
 ```powershell
 npm run record -- recordings/monitor-E2026-86-live-only recordings/monitor-E2026-87-live-only
 ```
 
-Each folder is written to `data/<season>-<game>.json.gz` (one event per `observations.csv` row, with the next saved snapshot attached to every changed or first-observation row). It is offline and reads only the folders you give it. A folder that does not pair up (name, missing files, snapshot counts, invalid JSON) is reported by name and skipped; the others still convert, and the command exits with status 1. Game 48's bundled file is never overwritten. `data/` and `recordings/` are git-ignored, so converted games stay on your machine.
+Each folder is written to `backend/data/<season>-<game>.json.gz` (one event per `observations.csv` row, with the next saved snapshot attached to every changed or first-observation row). It is offline and reads only the folders you give it. A folder that does not pair up (name, missing files, snapshot counts, invalid JSON) is reported by name and skipped; the others still convert, and the command exits with status 1. Game 66's bundled file is never overwritten. `backend/data/` and `backend/recordings/` are git-ignored, so converted games stay on your machine.
 
-Start the server with `--games <code>` for that game, or `--games all` to list every game in `data/`, ordered by game number. Each game's timeline is built the first time it is requested (about two seconds), then cached. A game opens paused 20 minutes after its first play-by-play play; `Tip-off` jumps to that first play.
+Start the server with `--games <code>` for that game, or `--games all` to list every game in `backend/data/`, ordered by game number. Each game's timeline is built the first time it is requested (about two seconds), then cached. A game opens paused 20 minutes after its first play-by-play play; `Tip-off` jumps to that first play.
 
 ## Boundaries and next validation
 

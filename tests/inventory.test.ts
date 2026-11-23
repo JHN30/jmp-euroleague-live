@@ -4,10 +4,10 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {dedupe,fields,fromFolder,fromRecording,plays,readByApp,render,shots} from '../scripts/inventory.ts';
-const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
-const adapters=readFileSync(fileURLToPath(new URL('../server/adapters.ts',import.meta.url)),'utf8');
+import {loadRecording} from '../backend/src/recordings.ts';
+import {dedupe,fields,fromFolder,fromRecording,plays,readByApp,render,shots} from '../backend/scripts/inventory.ts';
+const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
+const adapters=readFileSync(fileURLToPath(new URL('../backend/src/adapters.ts',import.meta.url)),'utf8');
 const bundled=fromRecording(recording,'bundled');
 // A research-monitor folder holding real Header and PlaybyPlay bodies from the recording, a v2 file, and a broken file.
 function folder(name:string){

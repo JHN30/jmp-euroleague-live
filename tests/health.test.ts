@@ -2,11 +2,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {GameStore} from '../server/state.ts';
-import {dataChecks} from '../src/lib/health.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {GameStore} from '../backend/src/state.ts';
+import {dataChecks} from '../frontend/src/lib/health.ts';
 import type {GameState} from '../shared/model.ts';
-const dir=fileURLToPath(new URL('../data/',import.meta.url));
+const dir=fileURLToPath(new URL('../backend/data/',import.meta.url));
 /** Each recorded game as it ended: every observation applied in order. */
 const finals=readdirSync(dir).filter(f=>f.endsWith('.json.gz')).map(f=>{
  const r=loadRecording(dir+f),s=new GameStore(r.season,r.game,'playback');

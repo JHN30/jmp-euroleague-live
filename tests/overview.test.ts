@@ -1,18 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {normalize} from '../server/adapters.ts';
-import {teamStatGroups} from '../src/lib/boxstats.ts';
-import {fullName} from '../src/lib/events.ts';
-import {crowd,headerDate,readable} from '../src/lib/overview.ts';
-import {periodColumns,runningScores} from '../src/lib/quarters.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {normalize} from '../backend/src/adapters.ts';
+import {teamStatGroups} from '../frontend/src/lib/boxstats.ts';
+import {fullName} from '../frontend/src/lib/events.ts';
+import {crowd,headerDate,readable} from '../frontend/src/lib/overview.ts';
+import {periodColumns,runningScores} from '../frontend/src/lib/quarters.ts';
 import type {Header,Player,TeamBox} from '../shared/model.ts';
 const p=(o:Partial<Player>={}):Player=>({id:'',name:'Team total',number:'',minutes:'200:00',starter:false,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
 const team=(quarters:Record<string,number>,totals:Partial<Player>={}):TeamBox=>({name:'T',players:[],totals:p(totals),quarters});
 
 test('Header keeps competition, coaches, referees, attendance once announced, fouls, and timeouts',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
  const headers=recording.events.filter(e=>e.endpoint==='header'&&e.data).map(e=>normalize('header',e.data) as Header);
  const first=headers[0],last=headers.at(-1)!;
  assert.equal(first.attendance,null,'not announced before tip-off');

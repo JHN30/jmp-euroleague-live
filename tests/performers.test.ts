@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {GameStore} from '../server/state.ts';
-import {topPerformers} from '../src/lib/performers.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {GameStore} from '../backend/src/state.ts';
+import {topPerformers} from '../frontend/src/lib/performers.ts';
 import type {Player,TeamBox} from '../shared/model.ts';
 const p=(name:string,o:Partial<Player>={}):Player=>({id:name,name,number:'1',minutes:'10:00',starter:false,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
 const team=(players:Player[],totals:Partial<Player>={}):TeamBox=>({name:'T',players,totals:p('Team total',totals),quarters:{}});
@@ -29,7 +29,7 @@ test('missing box score or players does not throw',()=>{
  for(const box of [undefined,[],[team([])]])for(const c of topPerformers(box as TeamBox[]|undefined))assert.deepEqual(c.teams,[null,null]);
 });
 test('the recorded game leaders equal the maximum of the final box score',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const box=store.state.data.boxscore!;
  const r=topPerformers(box);

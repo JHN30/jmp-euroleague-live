@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash efd36a47b5173fd8ef380822f218ea11a9e0479522aecebedd272a2e9a0302f0 -->
+<!-- blueprint:source-hash 9d4831f187d74f36a3ec01799a9832e15eba39d85b357cda0d5f5e80799bfd44 -->
 
 > The JMP live EuroLeague service: one server polls the official live feed and pushes game state over Server-Sent Events. A separate app from the main JMP repository for now, hosted on its own and consumed by the main app later; its page is the proving ground for presentation.
 
@@ -60,7 +60,7 @@ Shipped, in build-plan order (1 to 9 adopted from existing code):
 Next, in build-plan order:
 
 19. **Faster concurrent polling** - toward a 5 s interval across 6 to 10 games without being blocked.
-29. **Backend and frontend folders** - `server/`, `scripts/`, `data/` into `backend/`; `src/`, `index.html`, Vite config into `frontend/`; each with its own ESM `package.json`; `shared/` imported by both; a root npm workspace runs both from `npm run dev` (backend on 3001, Vite proxying `/api`); tests stay one root suite; behavior, options, and test results unchanged.
+29. **Backend and frontend folders** - `server/`, `scripts/`, `data/` into `backend/`; `src/`, `index.html`, Vite config into `frontend/`; each with its own ESM `package.json`; `shared/` imported by both; a root npm workspace runs them; `npm run dev` starts the backend API on 3001 and a separate Vite dev server proxying `/api`, with the same options; tests stay one root suite; behavior, options, and test results unchanged.
 30. **Tooling alignment** - Vite 8, `@vitejs/plugin-react` 6, TypeScript 7, ESLint (React hooks and refresh plugins); backend compiled with `tsc` to `backend/dist` and started with `node dist/index.js`, nodemon in dev, replacing `tsx` at runtime. Other main-project libraries are added by the feature that first uses them.
 31. **Production theme** - daisyUI with the main project's current `index.css` (`dark-euroleague`; the user supplies a fresh copy when this starts); existing tokens and classes mapped without collisions with daisyUI component classes; layout preserved.
 32. **Database foundation** - `pg`, `drizzle-orm`, `drizzle-kit`, `dotenv`; `DATABASE_URL` from `backend/.env` (Neon hosted, local Postgres for dev and tests); everything in the `live` schema; drizzle-kit limited by `schemaFilter`, generated reviewed migrations, never `push`; playback and database-free tests still run without a database; `/healthz` makes no database calls.
@@ -138,7 +138,7 @@ From the v2 games endpoint (`data[]`, 380 regular-season games), observed rather
 - **Node.js 22.12+ / TypeScript** - server run with `tsx` today; from 30 compiled with `tsc` to `backend/dist`, nodemon in dev
 - **Express 5 + Server-Sent Events** - REST `/api/games` and timelines, plus a native `EventSource` stream per live game
 - **Postgres (from 32)** - `pg` + Drizzle ORM (`drizzle-orm`, `drizzle-kit`), `dotenv`; Neon hosted, local Postgres for dev and tests
-- **React 19 + Vite** - Vite 7 middleware in the server today; from 29 the Vite dev server proxies `/api`; Vite 8 and `@vitejs/plugin-react` 6 from 30. TanStack Query, Zustand, React Router, Motion, Chart.js, Tabler icons, and fonts arrive with the feature that first needs them
+- **React 19 + Vite** - Vite 7 middleware in the server today; from 29 a separate Vite dev server proxies `/api`; Vite 8 and `@vitejs/plugin-react` 6 from 30. TanStack Query, Zustand, React Router, Motion, Chart.js, Tabler icons, and fonts arrive with the feature that first needs them
 - **Tailwind v4** (`@tailwindcss/vite`) with production tokens; **daisyUI** with the main project's `dark-euroleague` theme from 31
 - **ESLint** from 30
 - **`node:test`** - mocked upstream and a dependency-free headless Chrome driver

@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {normalize} from '../server/adapters.ts';
-import {GameStore} from '../server/state.ts';
-import {fetchEndpoint,MAX_IN_FLIGHT,Poller,nextPollDelay} from '../server/live.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {normalize} from '../backend/src/adapters.ts';
+import {GameStore} from '../backend/src/state.ts';
+import {fetchEndpoint,MAX_IN_FLIGHT,Poller,nextPollDelay} from '../backend/src/live.ts';
 import {endpoints,type Endpoint} from '../shared/model.ts';
-const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
 const header=recording.events.find(e=>e.endpoint==='header'&&e.data)!.data as Record<string,unknown>;
 const state=()=>new GameStore('E2026','66','live');
 const at=Date.parse('2026-10-14T15:00:00Z');

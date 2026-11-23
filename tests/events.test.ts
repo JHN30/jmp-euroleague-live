@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {GameStore} from '../server/state.ts';
-import {describe,eventRows,gameCounts,knownCode,ordinal,playerName} from '../src/lib/events.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {GameStore} from '../backend/src/state.ts';
+import {describe,eventRows,gameCounts,knownCode,ordinal,playerName} from '../frontend/src/lib/events.ts';
 import type {Play} from '../shared/model.ts';
 let n=0;
 const play=(type:string,description:string,o:Partial<Play>={}):Play=>({id:`Q2:${++n}`,order:n,period:'Q2',clock:'08:29',team:'BES',player:'NOWELL, JAYLEN',playerId:'',description,type,score:null,...o});
@@ -51,7 +51,7 @@ test('substitutions group by team, period, and clock',()=>{
  assert.equal(interrupted.length,3);
 });
 test('every play of the bundled game reads with a known title',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const plays=store.state.data.playbyplay!.plays;
  assert.ok(plays.length>500);
@@ -63,7 +63,7 @@ test('every play of the bundled game reads with a known title',()=>{
 });
 
 test('timeouts and challenges read the team\'s game total, not the feed\'s per-period or game-wide counter',()=>{
- const dir=fileURLToPath(new URL('../data/',import.meta.url));
+ const dir=fileURLToPath(new URL('../backend/data/',import.meta.url));
  for(const game of ['66','86','87','88','89','90']){
   const r=loadRecording(`${dir}E2026-${game}.json.gz`);
   const store=new GameStore(r.season,r.game,'playback');for(const e of r.events)store.apply(e);

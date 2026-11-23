@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {biggestLeads,currentPeriod,currentRun,currentScore,extendEvolution,extendRun,playMinute,reconcileBox,scoreGains} from '../src/lib/scoring.ts';
+import {biggestLeads,currentPeriod,currentRun,currentScore,extendEvolution,extendRun,playMinute,reconcileBox,scoreGains} from '../frontend/src/lib/scoring.ts';
 import type {Header,Play,TeamBox} from '../shared/model.ts';
 const play=(period:string,clock:string,score:[number,number]|null):Play=>({id:`${period}:${clock}`,order:0,period,clock,team:'',player:'',playerId:'',description:'',type:score?'2FGM':'D',score});
 const box=(h:number,a:number)=>[{totals:{points:h}},{totals:{points:a}}] as unknown as TeamBox[];

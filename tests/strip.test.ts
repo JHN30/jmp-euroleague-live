@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {gameTiles} from '../src/lib/strip.ts';
+import {gameTiles} from '../frontend/src/lib/strip.ts';
 import type {GameListing,Header} from '../shared/model.ts';
 const header=(o:Partial<Header>)=>({homeCode:'HTA',awayCode:'VIR',score:[15,17],period:'Q1',clock:'03:08',elapsed:'06:52',...o}) as Header;
 const g=(game:string,o:Partial<GameListing>):GameListing=>({key:`E2026:${game}`,season:'E2026',game,mode:'live',phase:'waiting',...o});

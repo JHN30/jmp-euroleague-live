@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { GameStore } from "../server/state.ts";
-import { GAME_IN_FLIGHT, MAX_IN_FLIGHT, Poller, describeSchedule } from "../server/live.ts";
+import { GameStore } from "../backend/src/state.ts";
+import { GAME_IN_FLIGHT, MAX_IN_FLIGHT, Poller, describeSchedule } from "../backend/src/live.ts";
 import { endpoints } from "../shared/model.ts";
 
 type Answer = (game: string, signal: AbortSignal, path: string) => Promise<Response>;

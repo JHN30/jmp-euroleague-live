@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {GameStore} from '../server/state.ts';
-import {COURT,plotPosition} from '../src/lib/court.ts';
-import {areaRows,chartShots,selectShots,shooters,shootingFigures,shootingLine,shotPeriod,shotPeriods} from '../src/lib/shots.ts';
-import {hasLocation,isFieldGoal} from '../src/lib/zones.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {GameStore} from '../backend/src/state.ts';
+import {COURT,plotPosition} from '../frontend/src/lib/court.ts';
+import {areaRows,chartShots,selectShots,shooters,shootingFigures,shootingLine,shotPeriod,shotPeriods} from '../frontend/src/lib/shots.ts';
+import {hasLocation,isFieldGoal} from '../frontend/src/lib/zones.ts';
 import type {Shot} from '../shared/model.ts';
 let n=0;
 const shot=(action:string,x:number|null,y:number|null,team='AAA'):Shot=>({id:String(++n),team,player:'NOWELL, JAYLEN',action,x,y,minute:1,clock:'09:00',points:0});
@@ -26,7 +26,7 @@ test('a shot past the half-court line is drawn on the line',()=>{
  assert.equal(m.x,COURT.halfCourtY);assert.equal(m.y,-652);
 });
 test('game 66 coordinates: both teams share one frame, inside the court',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const h=store.state.data.header!;
  const fgs=store.state.data.points!.filter(isFieldGoal).filter(hasLocation);
@@ -73,7 +73,7 @@ test('header figures: 2PT, 3PT, eFG%',()=>{
  assert.equal(shootingFigures([]).efg,'—');
 });
 test('game 66: periods, shooters, areas and header figures agree with the play-by-play and the box score',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const d=store.state.data,h=d.header!;
  const fgs=d.points!.filter(isFieldGoal);

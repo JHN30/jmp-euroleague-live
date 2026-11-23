@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchSchedule } from "../server/schedule.ts";
+import { fetchSchedule } from "../backend/src/schedule.ts";
 
 const json = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
 

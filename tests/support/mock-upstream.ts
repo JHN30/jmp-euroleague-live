@@ -1,4 +1,4 @@
-// Test-only preload (`node --import tsx --import ./tests/support/mock-upstream.ts server/index.ts --live ...`).
+// Test-only preload (`node --import tsx --import ./tests/support/mock-upstream.ts backend/src/index.ts --live ...`).
 // Replaces fetch for live.euroleague.net with the recorded E2026/66 bodies so a real server process polls
 // deterministically without contacting EuroLeague. Every other URL is passed through untouched.
 //  MOCK_UPSTREAM_START    ISO time in the recording to start from (default: an in-game moment).
@@ -12,13 +12,13 @@
 //  MOCK_UPSTREAM_TRACE    set to 1 to print `mock-upstream <host><path>` on stderr for every upstream request.
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {loadRecording} from '../../server/recordings.ts';
+import {loadRecording} from '../../backend/src/recordings.ts';
 import {endpoints,paths,type Endpoint,type RecordingEvent} from '../../shared/model.ts';
 // IPC lets recording tests finish synchronous writes before shutdown, including on Windows.
 if(process.send)process.on('message',message=>{
  if(message==='shutdown'){process.disconnect();process.emit('SIGTERM');}
 });
-const recording=loadRecording(fileURLToPath(new URL('../../data/E2026-66.json.gz',import.meta.url)));
+const recording=loadRecording(fileURLToPath(new URL('../../backend/data/E2026-66.json.gz',import.meta.url)));
 const start=Date.parse(process.env.MOCK_UPSTREAM_START??'2026-10-22T19:06:00Z');
 const pattern=process.env.MOCK_UPSTREAM_PATTERN?.split(',').map(s=>s.trim()).filter(Boolean);
 const latency=Number(process.env.MOCK_UPSTREAM_DELAY_MS??0);

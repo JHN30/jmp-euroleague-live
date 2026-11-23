@@ -2,12 +2,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {normalize} from '../server/adapters.ts';
-import {gameSpan} from '../src/lib/flow.ts';
-import {rotations} from '../src/lib/rotations.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {normalize} from '../backend/src/adapters.ts';
+import {gameSpan} from '../frontend/src/lib/flow.ts';
+import {rotations} from '../frontend/src/lib/rotations.ts';
 import type {Header,Play,Player,TeamBox} from '../shared/model.ts';
-const dir=fileURLToPath(new URL('../data/',import.meta.url));
+const dir=fileURLToPath(new URL('../backend/data/',import.meta.url));
 const games=readdirSync(dir).filter(f=>f.endsWith('.json.gz')).map(f=>{
  const r=loadRecording(dir+f);
  const last=(ep:string)=>normalize(ep as never,r.events.filter(e=>e.endpoint===ep&&e.data).at(-1)!.data);

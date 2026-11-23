@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { leadPoints, leadScale, roundStep } from "../src/lib/lead-chart.ts";
+import { leadPoints, leadScale, roundStep } from "../frontend/src/lib/lead-chart.ts";
 
 test("lead values preserve reported scores, ties and changes of leader", () => {
   const points = leadPoints({ minutes: [0, 1, 2, 3], home: [2, 2, 4, 4], away: [0, 3, 4, 6] });

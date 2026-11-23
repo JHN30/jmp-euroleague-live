@@ -16,8 +16,8 @@
 ## Formatting
 
 - Formatted code going forward: multi-line, 2-space indent, semicolons, double quotes,
-  trailing commas, about 120 columns, matching `server/index.ts`.
-- `server/live.ts`, `server/state.ts`, `server/adapters.ts`, `server/recordings.ts`,
+  trailing commas, about 120 columns, matching `backend/src/index.ts`.
+- `backend/src/live.ts`, `state.ts`, `adapters.ts`, `recordings.ts`,
   and most tests still use a dense one-line style. Reformat a dense file as
   part of the feature that substantially changes it; do not reformat untouched files.
 - No formatter is installed. Adding one (for example Prettier) is a separate,
@@ -25,33 +25,42 @@
 
 ## Project Structure
 
-- `server/index.ts` - entry point: CLI parsing, the Express app (routes, Vite/static serving),
+An npm workspace with two packages, `backend/` and `frontend/`; the root holds the lockfile, `tsconfig.json`,
+`dev.ts`, `shared/`, and `tests/`. Dependencies belong in the package that uses them.
+
+- `dev.ts` - `npm run dev`: parses the options with the backend's `parseOptions`, spawns the backend, starts the Vite
+  page server, and stops both
+- `backend/src/index.ts` - entry point: CLI parsing, the Express app (API routes; `frontend/dist` with `--production`),
   logging, startup
-- `server/live.ts` - upstream fetching, scheduling, backoff, request log lines, start-time gating
-- `server/schedule.ts` - the season schedule read (game code to UTC start)
-- `server/adapters.ts` - raw endpoint JSON to normalized models; throws on unusable data
-- `server/state.ts` - `GameStore`: retention, source health, phase derivation
-- `server/recordings.ts` - loading `data/` recordings and their opening moments
-- `server/routes/games.ts` - the game list and finished-game timelines
-- `server/routes/events.ts` - the per-game event stream (snapshot, updates, game list, ping) while the game is
+- `backend/src/live.ts` - upstream fetching, scheduling, backoff, request log lines, start-time gating
+- `backend/src/schedule.ts` - the season schedule read (game code to UTC start)
+- `backend/src/adapters.ts` - raw endpoint JSON to normalized models; throws on unusable data
+- `backend/src/state.ts` - `GameStore`: retention, source health, phase derivation
+- `backend/src/recordings.ts` - loading `backend/data/` recordings and their opening moments
+- `backend/src/routes/games.ts` - the game list and finished-game timelines
+- `backend/src/routes/events.ts` - the per-game event stream (snapshot, updates, game list, ping) while the game is
   polled; outside that window it sends the state once and `end`
-- `server/recorder.ts` - research-monitor CSV and snapshot recording
+- `backend/src/recorder.ts` - research-monitor CSV and snapshot recording
+- `backend/scripts/` - `record.ts` and `inventory.ts` (offline tools)
 - `shared/model.ts` - types and endpoint list shared with the client
-- `src/main.tsx` - entry only (mounts `<App/>` in StrictMode, imports `index.css`)
-- `src/App.tsx` - layout, tab state, composition
-- `src/feed.ts` - the `useGameFeed` hook: the game list and an `EventSource` per live game (connection, snapshots, recovery)
-- `src/components/` - one file per view or piece (`Scoreboard`, `OverviewTab`, `SourceHealthTab`, `charts`, `ui`, ...)
-- `src/lib/` - pure helpers (`format.ts`) and shared utility class strings (`styles.ts`)
-- `src/index.css` - Tailwind import, `@theme` tokens, base and component layer
+- `frontend/dev-server.ts` - `startPage`: the Vite dev server with the `/api` proxy, used by `dev.ts` and the tests
+- `frontend/vite.config.ts` - Vite config and the `/api` proxy (port 3001 when run alone)
+- `frontend/src/main.tsx` - entry only (mounts `<App/>` in StrictMode, imports `index.css`)
+- `frontend/src/App.tsx` - layout, tab state, composition
+- `frontend/src/feed.ts` - the `useGameFeed` hook: the game list and an `EventSource` per live game (connection, snapshots, recovery)
+- `frontend/src/components/` - one file per view or piece (`Scoreboard`, `OverviewTab`, `SourceHealthTab`, `charts`, `ui`, ...)
+- `frontend/src/lib/` - pure helpers (`format.ts`) and shared utility class strings (`styles.ts`)
+- `frontend/src/index.css` - Tailwind import, `@theme` tokens, base and component layer
 - `reference/production-index.css` - the production stylesheet, a design reference only (never imported)
-- `tests/` - `*.test.ts` plus `tests/support/` helpers (mock upstream, server spawner,
+- `tests/` - `*.test.ts` plus `tests/support/` helpers (mock upstream, server spawner with the dev page server,
   browser driver)
-- `data/` - bundled recording fixture
+- `backend/data/` - bundled recording fixture
 
 ## Server and Data Flow
 
-- HTTP routes are Express routes on the `app` in `server/index.ts`, registered before the Vite/static
-  middleware and the 404 handler. Vite HMR shares the same `http` server. Add middleware
+- HTTP routes are Express routes on the `app` in `backend/src/index.ts`, registered before the static
+  middleware (production only) and the 404 handler. In dev the backend serves only the API; the page comes from the
+  Vite dev server, which proxies `/api` and rewrites only its own `Origin` to the backend's. Add middleware
   only for a current requirement.
 - The server is authoritative. Browsers never call EuroLeague; they receive complete
   `GameState` snapshots for the game room they watch.
@@ -70,17 +79,17 @@
 
 ## CLI and Logging
 
-- New flags or options go into the `flags`/`options` sets in `server/index.ts`. Unknown
+- New flags or options go into `parseOptions` in `backend/src/options.ts`. Unknown
   arguments and missing values are errors, never silent defaults.
 - Server output goes through `log()` (or the `Poller` `log` parameter) so it reaches
   both the terminal and the live log file. Lines start with an ISO UTC timestamp.
 
 ## React
 
-- Function components and hooks, one view per file under `src/components/`.
+- Function components and hooks, one view per file under `frontend/src/components/`.
 - Component files export only components so React fast refresh (`@vitejs/plugin-react`)
-  can hot-swap them; put constants and helpers in `src/lib/`.
-- Pure logic goes in `src/lib/` with no `EventSource` or DOM imports, so `node:test` can import it.
+  can hot-swap them; put constants and helpers in `frontend/src/lib/`.
+- Pure logic goes in `frontend/src/lib/` with no `EventSource` or DOM imports, so `node:test` can import it.
 - `React.StrictMode` is on: every effect must subscribe and unsubscribe symmetrically
   (event streams, DOM listeners, timers).
 - One `EventSource` for the selected live game. Never reload the page to recover state; open
@@ -91,7 +100,7 @@
 
 - Tailwind v4 through `@tailwindcss/vite`, no daisyUI. Follow the production look in
   `reference/production-index.css`.
-- Use the production token names from `@theme` in `src/index.css` (`bg-base-100`,
+- Use the production token names from `@theme` in `frontend/src/index.css` (`bg-base-100`,
   `border-base-300`, `text-primary`, `text-secondary`, `rounded-box`, `rounded-field`, ...).
   Home team is `primary` (orange), away team is `secondary` (cyan).
 - Prefer utilities. Add to the `@layer components` block only for pseudo-elements, gradients,
@@ -117,7 +126,7 @@
 logic-bearing steps** (the opt-in switch is the `Test` command in `AGENTS.md`).
 
 - Run `npm run build` before `npm test`: the transport test and the restart
-  browser test use the compiled `dist/` frontend.
+  browser test use the compiled `frontend/dist/`; the other browser tests open the page through `page()`, which starts the Vite dev server.
 - Test files live in `tests/` (not next to source), named `*.test.ts`.
 - **What to test:** adapters, store/phase logic, scheduling and backoff, CLI behavior,
   logging and recording output, and event stream delivery (read with `tests/support/events.ts`). Use `tests/pipeline.test.ts` for
@@ -126,8 +135,8 @@ logic-bearing steps** (the opt-in switch is the `Test` command in `AGENTS.md`).
   `tests/support/server.ts`, which preloads `tests/support/mock-upstream.ts`
   (`MOCK_UPSTREAM_PATTERN` gives deterministic change/same/empty/HTTP sequences).
 - Spawned live servers pass `--no-log --no-record` (or a temporary `--record-dir`) so
-  tests do not write into `logs/` or `recordings/`.
-- The recording in `data/E2026-66.json.gz` is the main fixture for real payloads; the tests that read every recording expect games 66 and 86 to 90 in `data/`.
+  tests do not write into `backend/logs/` or `backend/recordings/`.
+- The recording in `backend/data/E2026-66.json.gz` is the main fixture for real payloads; the tests that read every recording expect games 66 and 86 to 90 in `backend/data/`.
 - A step that adds in-scope logic ships a passing test in the same diff; `npm test`
   must be green before the step is approved and before `/complete`.
 - An empty suite should fail, not pass, so "no tests ran" never looks like "passed".

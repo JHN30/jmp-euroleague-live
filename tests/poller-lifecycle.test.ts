@@ -2,13 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { Poller } from "../server/live.ts";
-import { loadRecording } from "../server/recordings.ts";
-import { GameStore } from "../server/state.ts";
+import { Poller } from "../backend/src/live.ts";
+import { loadRecording } from "../backend/src/recordings.ts";
+import { GameStore } from "../backend/src/state.ts";
 
 const MINUTE = 60_000,
   HOUR = 60 * MINUTE;
-const recording = loadRecording(fileURLToPath(new URL("../data/E2026-66.json.gz", import.meta.url)));
+const recording = loadRecording(fileURLToPath(new URL("../backend/data/E2026-66.json.gz", import.meta.url)));
 const header = recording.events.find((e) => e.endpoint === "header" && e.data !== undefined)!;
 const scheduleBody = (starts: Record<number, number>) =>
   JSON.stringify({

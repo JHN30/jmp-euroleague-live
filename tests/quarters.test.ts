@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {periodColumns,periodNumber,periodPlayed} from '../src/lib/quarters.ts';
+import {periodColumns,periodNumber,periodPlayed} from '../frontend/src/lib/quarters.ts';
 import type {TeamBox} from '../shared/model.ts';
 const box=(quarters:Record<string,number>)=>({name:'T',players:[],totals:{} as never,quarters}) as TeamBox;
 

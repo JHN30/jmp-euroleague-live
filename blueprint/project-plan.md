@@ -121,9 +121,9 @@ Permanent statistics, play-by-play, and shots are later handed to the warehouse 
 - **Database (from build-plan 32):** Postgres through `pg` and Drizzle ORM
   (`drizzle-orm`, `drizzle-kit`), configured with `dotenv`. It uses Neon when hosted and a
   local Postgres for development and tests.
-- **Frontend:** a React 19 single-page app built with Vite. Vite 7 today, served as
-  middleware in dev; from build-plan 29 the Vite dev server proxies `/api` to the backend,
-  and from 30 it moves to Vite 8. Other main-project libraries (TanStack Query, Zustand,
+- **Frontend:** a React 19 single-page app built with Vite. Today the server hosts Vite as
+  middleware in dev; from build-plan 29, as in the main project, a separate Vite dev server
+  serves the page and proxies `/api` to the backend. From 30 it moves to Vite 8. Other main-project libraries (TanStack Query, Zustand,
   React Router, Motion, Chart.js, Tabler icons, fonts) are added by the feature that first
   needs them.
 - **Styling:** Tailwind v4 (`@tailwindcss/vite`) with the production dark-theme tokens

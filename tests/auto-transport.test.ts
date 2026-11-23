@@ -13,7 +13,7 @@ const args = ["--live", "--auto", "--no-log", "--interval", "3", "--production"]
 // Game 48 started 10 minutes ago (collecting); 49 starts in 2 hours (scheduled). The mock schedule also holds a
 // 2026-10-01 game and a 2027 game, both outside the window.
 const env = { MOCK_SCHEDULE: '{"48":-600,"49":7200}', MOCK_UPSTREAM_PATTERN: "change,same" };
-const logFiles = () => (existsSync(join(root, "logs")) ? readdirSync(join(root, "logs")).length : 0);
+const logFiles = () => (existsSync(join(root, "backend", "logs")) ? readdirSync(join(root, "backend", "logs")).length : 0);
 
 async function until<T>(read: () => Promise<T>, ok: (value: T) => boolean, what: string) {
   for (let i = 0; i < 100; i++) {

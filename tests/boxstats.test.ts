@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {normalize} from '../server/adapters.ts';
-import {advancedStats,boxOrder,columnLeaders,minutesPlayed,teamLine} from '../src/lib/boxstats.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {normalize} from '../backend/src/adapters.ts';
+import {advancedStats,boxOrder,columnLeaders,minutesPlayed,teamLine} from '../frontend/src/lib/boxstats.ts';
 import type {Player,TeamBox} from '../shared/model.ts';
 const p=(o:Partial<Player>={}):Player=>({id:'1',name:'A',number:'1',minutes:'25:00',starter:false,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
 
@@ -30,7 +30,7 @@ test('minutes come from the feed\'s mm:ss text',()=>{
 });
 
 test('the box score adapter keeps offensive and defensive rebounds, blocks against, and fouls',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
  const last=recording.events.filter(e=>e.endpoint==='boxscore'&&e.data).at(-1)!;
  const box=normalize('boxscore',last.data) as TeamBox[];
  for(const team of box)for(const line of [...team.players,team.totals]){

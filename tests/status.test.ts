@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hourMinute, serviceMessage } from "../src/lib/status.ts";
+import { hourMinute, serviceMessage } from "../frontend/src/lib/status.ts";
 import type { ScheduleStatus, ServiceStatus } from "../shared/model.ts";
 
 const schedule = (state: ScheduleStatus["state"], next: string | null = "2026-11-10T19:05:00.000Z"): ScheduleStatus => ({

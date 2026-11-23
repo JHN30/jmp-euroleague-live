@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { Poller } from "../server/live.ts";
-import { OPEN_BEFORE_MS, scheduleRetryDelay } from "../server/schedule.ts";
-import { GameStore } from "../server/state.ts";
+import { Poller } from "../backend/src/live.ts";
+import { OPEN_BEFORE_MS, scheduleRetryDelay } from "../backend/src/schedule.ts";
+import { GameStore } from "../backend/src/state.ts";
 
 const MINUTE = 60_000;
 const scheduleBody = (starts: Record<number, number>) =>

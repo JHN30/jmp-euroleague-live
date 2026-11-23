@@ -8,12 +8,12 @@ import {join} from 'node:path';
 import {findChrome,launchBrowser,waitFor,type Browser} from './support/browser.ts';
 import {startServer,root,randomPort} from './support/server.ts';
 import {fileURLToPath} from 'node:url';
-import {gameMoments,loadRecording,loadRecordings} from '../server/recordings.ts';
-import {GameStore} from '../server/state.ts';
-import {hasLocation,isFieldGoal} from '../src/lib/zones.ts';
-import {advancedStats} from '../src/lib/boxstats.ts';
-import {selectShots,shooters,shootingFigures,shootingLine} from '../src/lib/shots.ts';
-import {playerName} from '../src/lib/events.ts';
+import {gameMoments,loadRecording,loadRecordings} from '../backend/src/recordings.ts';
+import {GameStore} from '../backend/src/state.ts';
+import {hasLocation,isFieldGoal} from '../frontend/src/lib/zones.ts';
+import {advancedStats} from '../frontend/src/lib/boxstats.ts';
+import {selectShots,shooters,shootingFigures,shootingLine} from '../frontend/src/lib/shots.ts';
+import {playerName} from '../frontend/src/lib/events.ts';
 const chrome=findChrome();
 const skip=chrome?false:'Chrome/Edge/Chromium not found (set CHROME_PATH)';
 type Row={checked:string;valid:string;changed:string;next:string};
@@ -40,7 +40,7 @@ test('dev React app updates every tab and Source health from live polling withou
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_UPSTREAM_PATTERN:'change,same'}});
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   const loads=browser.state.navigations;
   // The dashboard is the default view: its header carries the scoreboard.
@@ -81,7 +81,7 @@ test('a game that has not opened shows its start and opening time, and Source he
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":1500}',MOCK_UPSTREAM_PATTERN:'change'}});
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=starts-at]')`,v=>v,30000,'the start time to render');
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=starts-at]').textContent`),/^Starts \w{3},? \d{1,2} \w{3},? \d\d:\d\d/);
   const opens=await browser.evaluate<string>(`document.body.textContent.match(/Polling opens (\\d\\d:\\d\\d:\\d\\d)/)?.[1]??''`);
@@ -113,7 +113,7 @@ test('in pregame the dashboard start time sits under the period line, clear of t
   for(const [width,height] of [[1536,700],[1024,700],[1366,768],[1600,900]]){
    await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
    if(width===1536){
-    await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+    await browser.send('Page.navigate',{url:`${await server.page()}/`});
     await waitFor<number|null>(browser,gap,v=>v!==null,30000,'the start time and period table in pregame');
     assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=dashboard-header]').textContent`),/Pregame/);
     assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=starts-at]').textContent`),/^Starts \w{3},? \d{1,2} \w{3},? \d\d:\d\d/);
@@ -133,7 +133,7 @@ test('a page on a game that has not opened holds no stream, yet the strip keeps 
  const server=await startServer(['--live','--no-log','--no-record','--games','48,49','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":1500}',MOCK_UPSTREAM_PATTERN:'change'}});
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<string>(browser,`document.querySelector('[data-testid=connection]')?.textContent??''`,v=>v.startsWith('Opens'),30000,'game 48 waiting for its opening');
   const loads=browser.state.navigations;
   assert.equal(await browser.evaluate<string|null>(`document.querySelector('[data-testid=game-tile][aria-current=true]')?.dataset.key??null`),'E2026:48');
@@ -152,7 +152,7 @@ test('a finished game downloads once and plays in the browser without an event s
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   const loads=browser.state.navigations;
   const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
@@ -229,7 +229,7 @@ test('a finished game downloads once and plays in the browser without an event s
   await backToDashboard(browser);
   await openDetail(browser,'shooting');
   // Shot zones: one court per team; labelled attempts add up to the located field goals of the recording.
-  const recorded=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+  const recorded=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
   const recordedStore=new GameStore(recorded.season,recorded.game,'playback');for(const e of recorded.events)recordedStore.apply(e);
   const located=recordedStore.state.data.points!.filter(isFieldGoal).filter(hasLocation).length;
   assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=zone-courts] [data-testid=zone-court]").length'),2);
@@ -354,7 +354,7 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('an open page follows a server restart with a different game, without a refresh',{skip:skip||(!existsSync(join(root,'dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
+test('an open page follows a server restart with a different game, without a refresh',{skip:skip||(!existsSync(join(root,'frontend/dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
  // Production mode: no Vite client, which would otherwise reload the page on restart and hide this path.
  const port=randomPort(),args=['--live','--no-log','--no-record','--interval','3','--production'];
  // Both games started 10 minutes ago, so a readable schedule leaves no service alert.
@@ -377,12 +377,12 @@ test('an open page follows a server restart with a different game, without a ref
   assert.equal(browser.state.navigations,loads,'page must not reload');
  }finally{await browser.close();await server.stop();}
 });
-test('Source health in debug mode: one history mark per check, response times, data checks, the service panel, and a badge that counts problems, within 520 px',{skip:skip||(!existsSync(join(root,'dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
+test('Source health in debug mode: one history mark per check, response times, data checks, the service panel, and a badge that counts problems, within 520 px',{skip:skip||(!existsSync(join(root,'frontend/dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--interval','3','--production','--games','48'],{env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:'{"48":-600}'}});
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/?debug`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?debug`});
   await waitFor<boolean>(browser,`!!document.querySelector('#tab-source-health')`,v=>v,30000,'the Source health tab');
   await tab(browser,'Source health');
   const header=`document.querySelector('[data-testid=sources-table] tr[data-endpoint=header]')`;
@@ -413,7 +413,7 @@ test('Source health in debug mode: one history mark per check, response times, d
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-const extra=loadRecordings(join(root,'data')).recordings.filter(r=>r.game!=='66');
+const extra=loadRecordings(join(root,'backend','data')).recordings.filter(r=>r.game!=='66');
 test('playback offers every recorded game, and choosing one opens it paused at its own moment with its own teams',{skip:skip||(!extra.length&&'only game 66 is in data/ (run npm run record)'),timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
@@ -421,7 +421,7 @@ test('playback offers every recorded game, and choosing one opens it paused at i
   const other=extra.at(-1)!;
   const store=new GameStore(other.season,other.game,'playback');for(const e of other.events)store.apply(e);
   const header=store.state.data.header!;
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   // The games strip lists every recorded game as a finished tile, game 66 first and selected.
   const tiles=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=game-tile]')].map(b=>b.dataset.key+'|'+b.textContent+'|'+(b.getAttribute('aria-current')??''))`);
@@ -449,7 +449,7 @@ test('detail views have addresses: a link opens the view, Back leaves it, an unk
  const browser=await launchBrowser(chrome!);
  const title=`document.querySelector('[data-testid=detail-title]')?.textContent??''`;
  try{
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/#/dashboard/shooting`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/#/dashboard/shooting`});
   await waitFor<string>(browser,title,v=>v==='Shooting',30000,'the Shooting view from the address');
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=zone-courts]')&&!document.querySelector('[data-testid=shot-chart]')`),true,'Zones by default');
   assert.equal(await browser.evaluate<string>(`document.querySelector('[role=tab][aria-selected=true]').textContent`),'Dashboard');
@@ -484,7 +484,7 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
  const clipped=`[...document.querySelectorAll('[data-testid=compare-row]')].filter(r=>r.scrollWidth>r.clientWidth+1).length`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Overview');
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=referees]')`,v=>v,10000,'the Overview');
@@ -566,7 +566,7 @@ test('the Game flow tab shows one summary strip, time leading, and a fixed-heigh
  const heights=`(()=>{const r=e=>Math.round(document.querySelector(e).getBoundingClientRect().height);return [r('[data-testid=game-flow]'),r('[data-testid=lead-tracker]')]})()`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Game flow');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
@@ -619,7 +619,7 @@ test('the Play-by-play tab: one-line rows, team sides, a toolbar that stays in v
  type Fit={tall:string;rows:number;max:number;oneLine:number;period:number;tab:number};
  try{
   await size(1600,900);
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Play-by-play');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
@@ -699,7 +699,7 @@ test('the Rotations tab shows both teams on one screen: stints, plus/minus, the 
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Rotations');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
@@ -744,7 +744,7 @@ test('team codes show as TV codes on every tab while plays and shots still attac
  const text=`document.body.innerText`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
   await waitFor<string>(browser,text,v=>/\bCZV\b/.test(v),10000,'CZV on the dashboard');
@@ -777,7 +777,7 @@ test('the box score shows both teams on one desktop screen in both views, one te
  const advanced=['MIN','FG','FG%','eFG%','TS%','USG%','AST/TO','BLKA','FD','PIR'];
  try{
   await size(1600,900);
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
   await tab(browser,'Box score');
@@ -838,7 +838,7 @@ test('on a desktop a stopped scroll with the dashboard nearly in place settles i
  const wheel=(deltaY:number)=>browser.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:720,y:450,deltaX:0,deltaY});
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<number>(browser,`document.querySelector('[data-testid=dashboard]')?${top}:-1`,v=>Math.abs(v-12)<=1,30000,'the dashboard at rest');
   // snapDelta accepts a 1px rest tolerance, including browser scroll rounding.
   // A wheel nudge of 8% either way settles back to rest.
@@ -858,7 +858,7 @@ test('on the narrowest and a wide desktop the longest team names stay whole insi
  const server=await startServer(['--no-log','--no-record','--games','66']);
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   for(const [width,height] of [[1024,672],[1880,900]]){
    await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
    await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard-header] [data-testid=period-scores]')&&innerWidth===${width}`,v=>v,30000,`the dashboard scoreboard at ${width}px`);
@@ -882,7 +882,7 @@ test('an unreadable schedule shows the schedule warning above the game',{skip,ti
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'fail',MOCK_UPSTREAM_PATTERN:'change,same'}});
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   const text=await waitFor<string>(browser,`document.querySelector('[data-testid=service-alert]')?.textContent??''`,v=>v.length>0,30000,'the schedule warning');
   assert.equal(text,'Schedule unavailable (HTTP 503).');
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=service-alert]').className`),/text-warning/);
@@ -893,7 +893,7 @@ test('a 429 on the schedule shows the halt with its status and source, with no g
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'429'}});
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   const text=await waitFor<string>(browser,`document.querySelector('[data-testid=service-alert]')?.textContent??''`,v=>v.length>0,30000,'the halt alert');
   assert.match(text,/^Upstream access restricted: HTTP 429 from schedule E2026 at \d\d:\d\d\. All polling has stopped until the service is restarted\.$/);
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=service-alert]').className`),/text-error/);
@@ -906,7 +906,7 @@ test('--auto with no game in the window shows the no-games panel and no strip',{
  const server=await startServer(['--live','--auto','--no-log','--no-record','--interval','3'],{env:{MOCK_SCHEDULE:'{"60":200000}'}});
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   const text=await waitFor<string>(browser,`document.querySelector('main section.panel')?.textContent??''`,v=>v.startsWith('No games'),30000,'the no-games panel');
   assert.equal(text,'No games in the last 12 hours or the next 24 hours.');
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=game-strip],[data-testid=service-alert]').length`),0);
@@ -922,11 +922,11 @@ test('team column headings keep all detail actions and recording metadata follow
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   // A production build hides Source health; ?debug in the address lists it.
   const tabNames=`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.firstChild.textContent)`;
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
   assert.equal((await browser.evaluate<string[]>(tabNames)).includes('Source health'),false);
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('#tab-source-health')`),false);
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/?debug`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?debug`});
   await waitFor<boolean>(browser,`!!document.querySelector('#tab-source-health')`,v=>v,30000,'the Source health tab in debug mode');
   assert.equal((await browser.evaluate<string[]>(tabNames)).at(-1),'Source health');
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
@@ -966,7 +966,7 @@ test('team column headings keep all detail actions and recording metadata follow
 test('the Shooting tab fits one screen with a centre column, and its period and player filters work in both views',{skip,timeout:120000},async()=>{
  const server=await startServer(['--no-log','--no-record','--games','66,86']);
  const browser=await launchBrowser(chrome!);
- const recorded=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+ const recorded=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recorded.season,recorded.game,'playback');for(const e of recorded.events)store.apply(e);
  const d=store.state.data,h=d.header!;
  const fgs=d.points!.filter(isFieldGoal);
@@ -985,7 +985,7 @@ test('the Shooting tab fits one screen with a centre column, and its period and 
  const click=(selector:string,label:string)=>browser.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>b.textContent===${JSON.stringify(label)}).click(),true`);
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`http://localhost:${server.port}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Shooting');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);

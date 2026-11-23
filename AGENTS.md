@@ -322,17 +322,20 @@ checks do not make the Blueprint unusable.
 
 ## Commands
 
-- Dev server (finished game playback from `data/`, no event stream): `npm run dev` (http://localhost:3001) plays game
-  66 only; `npm run dev -- --games 86` (or `86,87,88`) picks recordings, `--games all` lists every one in game order;
-  only the chosen files are read, and an unknown code stops startup listing the available games
+- Layout: npm workspace, run every command from the root. `backend/` (Express API, `backend/src/`, scripts, and the
+  git-ignored `data/`, `logs/`, `recordings/`), `frontend/` (React page, Vite), `shared/` (types both import), `tests/`
+- Dev server (finished game playback from `backend/data/`, no event stream): `npm run dev` starts the backend API on
+  3001 and the Vite page server (open its `Local:` address, normally http://127.0.0.1:5173; `/api` is proxied) and
+  plays game 66 only; `npm run dev -- --games 86` (or `86,87,88`) picks recordings, `--games all` lists every one in
+  game order; only the chosen files are read, and an unknown code stops startup listing the available games
 - Dev server, live games: `npm run dev -- --live --season E2026 --games 54 --interval 10`
-  (server arguments go after `--`; writes `logs/` and `recordings/` unless `--no-log` /
+  (server arguments go after `--`; writes `backend/logs/` and `backend/recordings/` unless `--no-log` /
   `--no-record`)
 - Every server option with its default and range: `npm run dev -- --help` (README "Command-line options" has the same
-  table). Output options for live runs: `--record-dir <path>` (default `recordings`), `--resource-interval <seconds>`
-  (1 to 3600, default 60)
-- Build (typecheck + Vite build to `dist/`): `npm run build`
-- Production server (requires a build): `npm start`, live:
+  table). Output options for live runs: `--record-dir <path>` (default `recordings`, relative to `backend/`),
+  `--resource-interval <seconds>` (1 to 3600, default 60)
+- Build (typecheck + Vite build to `frontend/dist/`): `npm run build`
+- Production server (requires a build; one port serves the page and the API): `npm start`, live:
   `npm start -- --live --season E2026 --games 54 --interval 10`
 - Hosting settings (any mode; local defaults unchanged): `--host <ip>` (default `127.0.0.1`),
   `--port <n>` then the `PORT` env var then 3001, `--public-origin <https://…>` (event streams are
@@ -350,10 +353,10 @@ checks do not make the Blueprint unusable.
 - Unattended (hosted) command: `npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - One game on a host (debug): `npm start -- --live --season E2026 --games <code> --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - Typecheck: `npm run typecheck`
-- Convert live recordings into playback games (writes `data/<season>-<game>.json.gz`; offline):
-  `npm run record -- recordings/monitor-E2026-86-live-only [more folders]`
-- Endpoint data inventory (regenerates `docs/data-inventory.md`; offline):
-  `npm run inventory -- ../euroleague-live-test/monitor-E2026-45-live ../euroleague-live-test/monitor-E2026-46-live`
+- Convert live recordings into playback games (writes `backend/data/<season>-<game>.json.gz`; offline; folder paths
+  are relative to `backend/`): `npm run record -- recordings/monitor-E2026-86-live-only [more folders]`
+- Endpoint data inventory (regenerates `docs/data-inventory.md`; offline; folder paths are relative to `backend/`):
+  `npm run inventory -- ../../euroleague-live-test/monitor-E2026-45-live ../../euroleague-live-test/monitor-E2026-46-live`
   (add `recordings/monitor-…` folders from live runs)
 - Test: `npm test` (run `npm run build` first; includes the headless browser tests)
 - Browser tests: `node --import tsx --test tests/browser.test.ts` (skips without Chrome,

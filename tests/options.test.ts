@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { knownFlags, parseOptions, usage } from "../server/options.ts";
+import { knownFlags, parseOptions, usage } from "../backend/src/options.ts";
 
 const parse = (argv: string[], env: NodeJS.ProcessEnv = {}) => parseOptions(argv, env);
 
@@ -143,9 +143,9 @@ test("the help text names every option the parser accepts, PORT, and -h", () => 
 
 test("server --help prints the options and exits 0 without starting or writing a log", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
-  const logs = () => (existsSync(join(root, "logs")) ? readdirSync(join(root, "logs")).length : 0);
+  const logs = () => (existsSync(join(root, "backend", "logs")) ? readdirSync(join(root, "backend", "logs")).length : 0);
   const before = logs();
-  const out = execFileSync(process.execPath, ["--import", "tsx", "server/index.ts", "--live", "--help"], {
+  const out = execFileSync(process.execPath, ["--import", "tsx", "backend/src/index.ts", "--live", "--help"], {
     cwd: root,
     encoding: "utf8",
     timeout: 30_000,

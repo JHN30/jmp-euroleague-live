@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {GameStore} from '../server/state.ts';
-import {displayPeriod,gameStatus,keyMoments,momentRow,teamKeyPlays} from '../src/lib/moments.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {GameStore} from '../backend/src/state.ts';
+import {displayPeriod,gameStatus,keyMoments,momentRow,teamKeyPlays} from '../frontend/src/lib/moments.ts';
 import type {Header,Play} from '../shared/model.ts';
 let n=0;
 const play=(type:string,o:Partial<Play>={}):Play=>({id:`Q2:${++n}`,order:n,period:'Q2',clock:'08:29',team:'BES',player:'',playerId:'',description:'x (1)',type,score:null,...o});
@@ -112,7 +112,7 @@ test('a moment is a display row of its play',()=>{
  assert.deepEqual([row.id,row.plays,row.title,row.team],[p.id,[p],'TV timeout','']);
 });
 test('the recorded game ends Final and holds every recorded boundary and stoppage',()=>{
- const recording=loadRecording(fileURLToPath(new URL('../data/E2026-66.json.gz',import.meta.url)));
+ const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
  const store=new GameStore(recording.season,recording.game,'playback');for(const e of recording.events)store.apply(e);
  const {phase,data}=store.state,plays=data.playbyplay!.plays;
  assert.deepEqual(gameStatus(phase,data.header,plays),{label:'Final',tone:'end'});

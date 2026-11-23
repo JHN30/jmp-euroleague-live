@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {snapDelta} from '../src/lib/snap.ts';
+import {snapDelta} from '../frontend/src/lib/snap.ts';
 
 // A 900 px window and a dashboard of 876 px (100dvh - 1.5rem) resting 12 px from the top.
 test('a stopped scroll settles the dashboard back when at least 90% of it is in view',()=>{

@@ -4,9 +4,9 @@ import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {GameStore} from '../server/state.ts';
-import {fromFolder,parseCsv,rowsToEvents,run} from '../scripts/record.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {GameStore} from '../backend/src/state.ts';
+import {fromFolder,parseCsv,rowsToEvents,run} from '../backend/scripts/record.ts';
 import {endpoints,type Endpoint} from '../shared/model.ts';
 const HEAD='timestamp,endpoint,http_status,response_ms,changed,first_observation,seconds_since_change,bytes,age,etag,cache_control,error';
 const row=(t:string,e:string,o:{changed?:boolean;first?:boolean;error?:string;status?:number}={})=>`"${t}","live_${e}","${o.status??200}","10","${!!o.changed}","${!!o.first}","","0","","","private","${o.error??''}"`;
@@ -74,7 +74,7 @@ test('a snapshot that is not JSON, or a missing snapshots folder, is named',()=>
   assert.throws(()=>fromFolder(b.f),/not one of the seven endpoints/);
  }finally{rmSync(a.dir,{recursive:true,force:true});rmSync(b.dir,{recursive:true,force:true});}
 });
-const real=fileURLToPath(new URL('../recordings/monitor-E2026-66-live-only',import.meta.url));
+const real=fileURLToPath(new URL('../backend/recordings/monitor-E2026-66-live-only',import.meta.url));
 test('the recorded game 66 converts to a finished game with both teams',{skip:!existsSync(join(real,'observations.csv'))},()=>{
  const rec=fromFolder(real);const store=new GameStore(rec.season,rec.game,'playback');for(const e of rec.events)store.apply(e);
  assert.equal(rec.game,'66');assert.ok(store.state.data.header?.homeCode&&store.state.data.header?.awayCode);

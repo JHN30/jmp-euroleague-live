@@ -5,8 +5,12 @@ import { tmpdir } from "node:os";
 import { request } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadRecordings } from "../server/recordings.ts";
+import { loadRecordings } from "../backend/src/recordings.ts";
+import { setTimeout as delay } from "node:timers/promises";
 import { root, startServer, type RunningServer } from "./support/server.ts";
+import { follow, openStream } from "./support/events.ts";
+import { apiProxy } from "../frontend/dev-server.ts";
+import { originCheck } from "../backend/src/routes/events.ts";
 
 type Reply = { status: number; headers: Record<string, string | string[] | undefined>; body: string };
 
@@ -23,7 +27,7 @@ const raw = (server: RunningServer, path: string, headers: Record<string, string
     req.end();
   });
 
-const built = existsSync(join(root, "dist/index.html"));
+const built = existsSync(join(root, "frontend/dist/index.html"));
 const timeline = "/api/games/E2026/66/timeline";
 
 test("playback timeline: cacheable, gzip on request, ETag revalidation, 400 and 404", { timeout: 30000 }, async () => {
@@ -84,7 +88,7 @@ test("production HTTP contract: API, static files, 404, traversal", { skip: !bui
     assert.equal(api.headers["x-powered-by"], undefined);
     const games = JSON.parse(api.body);
     // Every game file in data/ is a playback game; game 66 is first and so the default.
-    const expected = loadRecordings(fileURLToPath(new URL("../data", import.meta.url))).recordings.map((r) => `${r.season}:${r.game}`);
+    const expected = loadRecordings(fileURLToPath(new URL("../backend/data", import.meta.url))).recordings.map((r) => `${r.season}:${r.game}`);
     assert.deepEqual(games.map((g: { key: string }) => g.key), expected);
     assert.equal(games[0].key, "E2026:66");
     assert.deepEqual(Object.keys(games[0]).sort(), ["game", "header", "key", "mode", "phase", "season"]);
@@ -98,7 +102,7 @@ test("production HTTP contract: API, static files, 404, traversal", { skip: !bui
     assert.match(page.body, /<div id="root"><\/div>/);
     assert.match(page.body, /\/assets\/index-[\w-]+\.js/);
 
-    const script = readdirSync(join(root, "dist/assets")).find((f) => f.endsWith(".js"))!;
+    const script = readdirSync(join(root, "frontend/dist/assets")).find((f) => f.endsWith(".js"))!;
     const asset = await raw(server, `/assets/${script}`);
     assert.equal(asset.status, 200);
     assert.match(String(asset.headers["content-type"]), /^(text|application)\/javascript/);
@@ -117,24 +121,79 @@ test("production HTTP contract: API, static files, 404, traversal", { skip: !bui
   }
 });
 
-test("dev HTTP contract: Vite serves the page and the API still answers", { timeout: 60000 }, async () => {
+test("dev HTTP contract: the Vite page server serves the page and proxies /api; the backend serves only the API", { timeout: 60000 }, async () => {
   const server = await startServer(["--no-log", "--no-record"]);
   try {
-    const page = await raw(server, "/");
-    assert.equal(page.status, 200);
-    assert.match(page.body, /\/src\/main\.tsx/);
-    const api = await raw(server, "/api/games");
-    assert.equal(api.status, 200);
-    assert.equal(api.headers["cache-control"], "no-store");
+    const page = await server.page();
+    const html = await fetch(`${page}/`);
+    assert.equal(html.status, 200);
+    assert.match(await html.text(), /\/src\/main\.tsx/);
+    const proxied = await fetch(`${page}/api/games`);
+    assert.equal(proxied.status, 200);
+    assert.equal(proxied.headers.get("cache-control"), "no-store");
+    const notFound = await raw(server, "/");
+    assert.equal(notFound.status, 404);
+    assert.equal(notFound.body, "Not found");
+    assert.equal((await raw(server, "/api/games")).status, 200);
+    assert.equal((await raw(server, "/healthz")).status, 200);
   } finally {
     await server.stop();
   }
 });
 
+test("dev proxy: the page's own origin opens a live stream that updates through Vite; a foreign origin is still rejected", { timeout: 60000 }, async () => {
+  const server = await startServer(["--live", "--no-log", "--no-record", "--games", "48", "--interval", "3"], {
+    env: { MOCK_UPSTREAM_PATTERN: "change,same" },
+  });
+  try {
+    const page = await server.page();
+    const own = await openStream(page, "E2026:48", { Origin: page });
+    try {
+      assert.equal(own.status, 200);
+      const { states, updates } = follow(own);
+      // Updates arrive as they happen (about every 3 s here), not held back until the 20 s keep-alive.
+      for (let i = 0; i < 100 && !updates.length; i++) await delay(100);
+      assert.ok(updates.length > 0, "an update arrived through the proxy");
+      assert.equal(states[0].key, "E2026:48");
+    } finally {
+      own.close();
+    }
+    const foreign = await openStream(page, "E2026:48", { Origin: "http://evil.example" });
+    foreign.close();
+    assert.equal(foreign.status, 403);
+    assert.match(server.output(), /stream rejected: origin http:\/\/evil\.example/);
+    // Dev stays same-origin: a page on another localhost port gets no CORS grant through the proxy, as from the backend.
+    for (const base of [page, server.base]) {
+      const other = await fetch(`${base}/api/games`, { headers: { Origin: "http://localhost:9999" } });
+      await other.body?.cancel();
+      assert.equal(other.headers.get("access-control-allow-origin"), null, base);
+    }
+  } finally {
+    await server.stop();
+  }
+});
+
+test("dev proxy targets the backend's --host: loopback for the wildcards, brackets for IPv6; the page's origin is rewritten to one the backend accepts", () => {
+  const target = (host?: string) => apiProxy(3001, host)["/api"].target;
+  assert.equal(target(), "http://127.0.0.1:3001");
+  assert.equal(target("0.0.0.0"), "http://127.0.0.1:3001");
+  assert.equal(target("::"), "http://127.0.0.1:3001");
+  assert.equal(target("192.168.1.5"), "http://192.168.1.5:3001");
+  assert.equal(target("::1"), "http://[::1]:3001");
+  // Whatever the target, the rewritten Origin is the one originCheck always accepts.
+  const rewritten: string[] = [];
+  const proxy = { on: (_event: string, fn: (req: { setHeader: (k: string, v: string) => void }, incoming: { headers: Record<string, string> }) => void) => {
+    fn({ setHeader: (_k, v) => rewritten.push(v) }, { headers: { origin: "http://127.0.0.1:5173", host: "127.0.0.1:5173" } });
+  } };
+  (apiProxy(3001, "192.168.1.5")["/api"].configure as unknown as (p: typeof proxy) => void)(proxy);
+  assert.deepEqual(rewritten, ["http://127.0.0.1:3001"]);
+  assert.equal(originCheck(3001)(rewritten[0]), "accept");
+});
+
 test("loadRecordings with a file list reads only those files", () => {
   const dir = mkdtempSync(join(tmpdir(), "jmp-data-"));
   try {
-    copyFileSync(join(root, "data", "E2026-66.json.gz"), join(dir, "E2026-66.json.gz"));
+    copyFileSync(join(root, "backend", "data", "E2026-66.json.gz"), join(dir, "E2026-66.json.gz"));
     // Not gzip: reading it would add a "skipped" warning.
     writeFileSync(join(dir, "E2026-1.json.gz"), "not a recording");
     const only = loadRecordings(dir, ["E2026-66.json.gz"]);

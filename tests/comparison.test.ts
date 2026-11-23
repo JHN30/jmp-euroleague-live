@@ -2,11 +2,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {loadRecording} from '../server/recordings.ts';
-import {normalize} from '../server/adapters.ts';
-import {comparisonGroups,longestDroughts} from '../src/lib/comparison.ts';
+import {loadRecording} from '../backend/src/recordings.ts';
+import {normalize} from '../backend/src/adapters.ts';
+import {comparisonGroups,longestDroughts} from '../frontend/src/lib/comparison.ts';
 import type {Comparison,Header,Play,Player,Shot,TeamBox} from '../shared/model.ts';
-const dir=fileURLToPath(new URL('../data/',import.meta.url));
+const dir=fileURLToPath(new URL('../backend/data/',import.meta.url));
 const games=readdirSync(dir).filter(f=>f.endsWith('.json.gz')).map(f=>{
  const r=loadRecording(dir+f);
  const raw=(ep:string)=>r.events.filter(e=>e.endpoint===ep&&e.data).at(-1)!.data as Record<string,unknown>;

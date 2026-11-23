@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clockAge, pick, relative, stamp, startLabel } from "../src/lib/format.ts";
+import { clockAge, pick, relative, stamp, startLabel } from "../frontend/src/lib/format.ts";
 
 const now = Date.parse("2026-10-15T18:00:00Z");
 const iso = (offsetSeconds: number) => new Date(now + offsetSeconds * 1000).toISOString();

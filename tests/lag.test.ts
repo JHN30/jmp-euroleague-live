@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {playsBehind,shotsBehind,lagNotes} from '../src/lib/lag.ts';
+import {playsBehind,shotsBehind,lagNotes} from '../frontend/src/lib/lag.ts';
 import type {Header,Play,Shot,TeamBox} from '../shared/model.ts';
 const header=(h:number,a:number)=>({score:[h,a],period:'Q1'}) as unknown as Header;
 const basket=(team:string,type:string,score:[number,number]|null=null):Play=>({id:Math.random().toString(),order:1,period:'Q1',clock:'08:00',team,player:'',playerId:'',description:'',type,score});
