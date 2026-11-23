@@ -47,6 +47,10 @@ An npm workspace with two packages, `backend/` and `frontend/`; the root holds t
   polled; outside that window it sends the state once and `end`
 - `backend/src/recorder.ts` - research-monitor CSV and snapshot recording
 - `backend/scripts/` - `record.ts` and `inventory.ts` (offline tools)
+- `backend/src/db/` - Postgres: `env.ts` (`DB_TARGET`, `DB_URL`, `LOCAL_DB_URL` from `backend/.env`; nothing else is
+  read), `schema.ts` (the `live` schema; every table goes in it), `migrate.ts` (migrations, pending check, startup
+  connection); `backend/drizzle/` holds the reviewed SQL and `backend/drizzle.config.ts` limits drizzle-kit to `live`
+- `backend/src/paths.ts` - `backendRoot`, the backend package folder, for source and compiled runs
 - `shared/model.ts` - types and endpoint list shared with the client
 - `frontend/dev-server.ts` - `startPage`: the Vite dev server with the `/api` proxy, used by `dev.ts` and the tests
 - `frontend/vite.config.ts` - Vite config and the `/api` proxy (port 3001 when run alone)

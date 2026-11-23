@@ -13,5 +13,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["dev.ts", "backend/src", "backend/scripts", "frontend/src", "frontend/vite.config.ts", "frontend/dev-server.ts", "shared", "tests"]
+  "include": ["dev.ts", "backend/src", "backend/scripts", "backend/drizzle.config.ts", "frontend/src", "frontend/vite.config.ts", "frontend/dev-server.ts", "shared", "tests"]
 }

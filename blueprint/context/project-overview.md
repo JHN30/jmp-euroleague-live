@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 9f477fb21b56cb3bd1acad8cafe60d25164c40125d32c6e78d1d0d90575596f7 -->
+<!-- blueprint:source-hash 1f50198d3274ef7d5ed158003e6dac493a55608edd28eda5a2d90ebed74a4e2e -->
 
 > The JMP live EuroLeague service: one server polls the official live feed and pushes game state over Server-Sent Events. A separate app from the main JMP repository for now, hosted on its own and consumed by the main app later; its page is the proving ground for presentation.
 

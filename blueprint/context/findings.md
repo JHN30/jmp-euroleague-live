@@ -37,3 +37,14 @@ should not exist. It may also be an npm 11.6.0 defect independent of this change
 **Suggested fix:** If it does, set `cacheDir: "../node_modules/.vite"` in `frontend/vite.config.ts` so the cache stays
 in the root `node_modules`, as before the move; otherwise mark this invalid.
 **Resolution:** not reproduced in feature 30: `npm ls --workspaces --depth=0` exits 0 before and after the Vite 8 upgrade (step 1). Left `unverified` for `/audit` to settle.
+
+### F-10 [P3] open - `errorText`'s doc comment gives the fallback order wrong
+
+**File:** backend/src/db/env.ts:55
+**Found:** 2026-11-23 by /audit independent (scope: current; lens: quality)
+**Why it matters:** The comment says "its message, else its code, else its first inner error", but line 62 returns
+`e.message || inner || code || e.name`: the inner error comes before the code, as step 5 of the spec specifies (that
+order is what turns a localhost AggregateError into `connect ECONNREFUSED ...` instead of a bare `ECONNREFUSED`). A
+reader trusting the comment could "fix" the code to match it and lose the more useful message.
+**Suggested fix:** Reword the comment to "its message, else its first inner error (...), else its code". Nothing current is lost.
+**Resolution:**

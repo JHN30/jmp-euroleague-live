@@ -354,13 +354,19 @@ checks do not make the Blueprint unusable.
   `--auto`. Try it locally: `npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record`
 - Unattended (hosted) command: `npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - One game on a host (debug): `npm start -- --live --season E2026 --games <code> --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
+- Database (live runs only; optional): `backend/.env` (git-ignored) supplies `DB_TARGET` (`neon` default, or `local`),
+  `DB_URL` (Neon), and `LOCAL_DB_URL` (local Postgres); nothing else is read from it. Everything lives in the `live`
+  schema. `npm run db:generate` writes a migration into `backend/drizzle/` (review the SQL), `npm run db:migrate` applies
+  pending migrations to the `DB_TARGET` database. Never `drizzle-kit push`. A `--live` run with a URL stops on an
+  unreachable database or pending migrations; without one it runs in memory. Playback never connects
 - Typecheck: `npm run typecheck` (TypeScript 7)
 - Convert live recordings into playback games (writes `backend/data/<season>-<game>.json.gz`; offline; folder paths
   are relative to `backend/`): `npm run record -- recordings/monitor-E2026-86-live-only [more folders]`
 - Endpoint data inventory (regenerates `docs/data-inventory.md`; offline; folder paths are relative to `backend/`):
   `npm run inventory -- ../../euroleague-live-test/monitor-E2026-45-live ../../euroleague-live-test/monitor-E2026-46-live`
   (add `recordings/monitor-…` folders from live runs)
-- Test: `npm test` (run `npm run build` first; includes the headless browser tests)
+- Test: `npm test` (run `npm run build` first; includes the headless browser tests; the database tests use
+  `LOCAL_DB_URL` on localhost, skip without it, and drop and recreate `live` there)
 - Browser tests: `node --import tsx --test tests/browser.test.ts` (skips without Chrome,
   Edge, or Chromium)
 - Lint: `npm run lint` (oxlint over `frontend/`, config `frontend/.oxlintrc.json`; hooks, exhaustive-deps, and refresh

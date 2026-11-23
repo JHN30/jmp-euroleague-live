@@ -1,7 +1,6 @@
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, openSync, writeSync } from "node:fs";
+import { resolve } from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { loadRecordings, recordingFiles } from "./recordings.ts";
 import { GameStore } from "./state.ts";
@@ -15,16 +14,11 @@ import { LIST_AFTER_MS, LIST_BEFORE_MS } from "./fixtures.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
 import { MAX_GAMES, parseOptions, usage } from "./options.ts";
-// The backend package folder (data/, logs/, recordings/, and ../frontend/dist are relative to it), found the same way
-// when run from source (backend/src) and from the compiled build (backend/dist/backend/src).
-const packageRoot = (start: string): string => {
-  for (let dir = start; ; dir = dirname(dir)) {
-    const pkg = join(dir, "package.json");
-    if (existsSync(pkg) && (JSON.parse(readFileSync(pkg, "utf8")) as { name?: string }).name === "backend") return dir;
-    if (dirname(dir) === dir) throw Error("backend/package.json not found above " + start);
-  }
-};
-const root = packageRoot(dirname(fileURLToPath(import.meta.url)));
+import { backendRoot } from "./paths.ts";
+import { databaseConfig, databaseHost } from "./db/env.ts";
+import { openDatabase } from "./db/migrate.ts";
+// The backend package folder: data/, logs/, recordings/, and ../frontend/dist are relative to it.
+const root = backendRoot;
 const options = parseOptions(process.argv.slice(2), process.env);
 // --help prints the options and exits before any file, server, or upstream request is opened.
 if (options.help) {
@@ -182,8 +176,38 @@ const address =
   host === "127.0.0.1" && !publicOrigin
     ? `http://localhost:${port}`
     : `listening on ${host.includes(":") ? `[${host}]` : host}:${port}${publicOrigin ? ` · public origin ${publicOrigin}` : ""}`;
-server.listen(port, host, () => {
+let database: Awaited<ReturnType<typeof openDatabase>> | null = null;
+let databaseLine: string | null = null;
+// Installed before the startup database check, so a stop during it is not lost (see below).
+let stopping = false;
+const shutdown = async () => {
+  if (stopping) return;
+  stopping = true;
+  if (resourceTimer) clearInterval(resourceTimer);
+  if (monitor) log(monitor.summary());
+  poller?.stop.abort();
+  events.close();
+  if (server.listening) server.close();
+  await database?.pool.end();
+};
+process.on("SIGINT", () => void shutdown());
+process.on("SIGTERM", () => void shutdown());
+// --live with a database (DB_TARGET picks DB_URL or LOCAL_DB_URL, from backend/.env or the environment): connect and
+// check the migrations before serving or polling, and stop if either fails; without one everything stays in memory.
+// Playback never connects.
+if (live) {
+  const config = databaseConfig();
+  if (config.url) {
+    database = await openDatabase(config.url, (message) => log(`${timestamp()} Database: idle connection error: ${message}`));
+    const n = database.applied;
+    databaseLine = `Database: connected · ${config.target} · ${databaseHost(config.url)} · live schema · ${n} migration${n === 1 ? "" : "s"} applied`;
+  } else databaseLine = "Database: none (in memory only)";
+}
+// A stop that arrived during the database check: close what was opened and never serve or poll.
+if (stopping) await database?.pool.end();
+else server.listen(port, host, () => {
   log(`JMP Live · ${mode} · ${production ? "production" : "dev"} · ${address}`);
+  if (databaseLine) log(databaseLine);
   for (const g of finished.values())
     log(`Playback ${g.listing.key}: ${g.listing.header?.homeCode ?? "?"}–${g.listing.header?.awayCode ?? "?"}, ${g.listing.phase} (timeline built on first request)`);
   if (poller) {
@@ -208,15 +232,3 @@ server.listen(port, host, () => {
     });
   }
 });
-let stopping = false;
-const shutdown = async () => {
-  if (stopping) return;
-  stopping = true;
-  if (resourceTimer) clearInterval(resourceTimer);
-  if (monitor) log(monitor.summary());
-  poller?.stop.abort();
-  events.close();
-  server.close();
-};
-process.on("SIGINT", () => void shutdown());
-process.on("SIGTERM", () => void shutdown());
