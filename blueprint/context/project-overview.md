@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 324b8f9bc73310b7a3920aac1869d1ca2877736b8f283f67defe1eb99b4f9a47 -->
+<!-- blueprint:source-hash 64b5919e5fd6e8c10eac3555ca7b79c483e980984d6acced924d648282ef4bd0 -->
 
 > The JMP live EuroLeague service: one server polls the official live feed and pushes game state over Server-Sent Events. A separate app from the main JMP repository for now, hosted on its own and consumed by the main app later; its page is the proving ground for presentation.
 
@@ -23,7 +23,7 @@ No accounts or access tiers.
 - Upstream: the seven `https://live.euroleague.net/api/` endpoints (Header, BoxScore, PlaybyPlay, Points, Evolution, Comparison, ShootingGraphic), plus the season schedule `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/games`, read only to discover games and time polling: at startup, then on a configurable refresh (hourly by default), retrying from 10 s after a failure, doubling up to 5 min; never per poll. No other v2/v3 APIs.
 - Upstream request volume never grows with visitors: one central scheduler.
 - 403 or 429 from any upstream source stops all polling, with no automatic retry; the operator restarts after checking. Permitted rates are unknown, so raise any rate increase gradually. 7 games at a 10 s interval are proven (2026-10-30).
-- Up to 10 games collected at once. Codes supplied manually, or discovered with `--auto` (started within the last 12 h or starting within the next 24 h). The window only discovers: a collected game stays until its final correction window or maximum tracking time ends. Due games take slots ahead of finished ones.
+- Up to 10 games collected at once. Codes supplied manually, or discovered with `--auto` (scheduled start, `utcDate`, on the current UTC day). The window only discovers: a collected game stays until its final correction window or maximum tracking time ends. Due games take slots ahead of finished ones.
 - Process health is separate from collection status: a 403/429 never triggers a restart; health and status checks make no upstream calls.
 
 ## Features

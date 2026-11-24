@@ -7,12 +7,19 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { GameListing, ServiceStatus } from "../shared/model.ts";
 import { openStream } from "./support/events.ts";
-import { root, startServer } from "./support/server.ts";
+import { root, startServer, utcDay } from "./support/server.ts";
 
 const args = ["--live", "--auto", "--no-log", "--interval", "3", "--production"];
-// Game 48 started 10 minutes ago (collecting); 49 starts in 2 hours (scheduled). The mock schedule also holds a
-// 2026-10-01 game and a 2027 game, both outside the window.
-const env = { MOCK_SCHEDULE: '{"48":-600,"49":7200}', MOCK_UPSTREAM_PATTERN: "change,same" };
+// Game 48 started up to 10 minutes ago (collecting); 49 starts later today, up to 2 hours ahead (scheduled; polling opens
+// 5 minutes before). Both stay inside the current UTC day. The mock schedule also holds a 2026-10-01 game and a 2027
+// game, both outside the window.
+const day = utcDay();
+const env = {
+  MOCK_SCHEDULE: JSON.stringify({ 48: -Math.min(600, day.since), 49: Math.min(7200, day.until - 120) }),
+  MOCK_UPSTREAM_PATTERN: "change,same",
+};
+// Within about 7 minutes of midnight UTC no start later today is still more than 5 minutes away.
+const nearMidnight = day.until < 420 && "too close to midnight UTC for a game starting later today";
 const logFiles = () => (existsSync(join(root, "backend", "logs")) ? readdirSync(join(root, "backend", "logs")).length : 0);
 
 async function until<T>(read: () => Promise<T>, ok: (value: T) => boolean, what: string) {
@@ -24,7 +31,7 @@ async function until<T>(read: () => Promise<T>, ok: (value: T) => boolean, what:
   throw Error(`timed out: ${what}`);
 }
 
-test("--auto lists only the games inside the window, streams a discovered game, and records only what it collects", { timeout: 60000 }, async () => {
+test("--auto lists only the games inside the window, streams a discovered game, and records only what it collects", { timeout: 60000, skip: nearMidnight }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "jmp-auto-"));
   const logsBefore = logFiles();
   const server = await startServer([...args, "--record-dir", dir], { env });
@@ -43,7 +50,8 @@ test("--auto lists only the games inside the window, streams a discovered game, 
     assert.equal(status.maxTrackingHours, 6);
     assert.equal(status.schedule?.state, "ok");
     assert.ok(status.window, "the window is reported");
-    assert.equal(Date.parse(status.window.to) - Date.parse(status.window.from), 36 * 3_600_000);
+    assert.equal(Date.parse(status.window.to) - Date.parse(status.window.from), 24 * 3_600_000, "one UTC day");
+    assert.match(status.window.from, /T00:00:00\.000Z$/);
     assert.deepEqual(status.collection.collecting, ["E2026:48"]);
     const stream = await openStream(server.base, "E2026:48");
     try {

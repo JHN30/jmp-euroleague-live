@@ -10,7 +10,10 @@ import { GameStore } from "../backend/src/state.ts";
 import { OPEN_BEFORE_MS } from "../backend/src/schedule.ts";
 
 const MINUTE = 60_000,
-  HOUR = 60 * MINUTE;
+  HOUR = 60 * MINUTE,
+  DAY = 24 * HOUR;
+// Noon UTC today: the listing window is today's UTC day, so the clock tests start mid-day.
+const noon = () => Math.floor(Date.now() / DAY) * DAY + 12 * HOUR;
 const recording = loadRecording(fileURLToPath(new URL("../backend/data/E2026-66.json.gz", import.meta.url)));
 // The last recorded header: the game is over, so a store holding it is final.
 const finalHeader = JSON.stringify(recording.events.filter((e) => e.endpoint === "header" && e.data !== undefined).at(-1)!.data);
@@ -81,16 +84,19 @@ function harness(
   };
 }
 
-test("a game is listed when the clock enters its window and polled from OPEN_BEFORE_MS before its start", async () => {
-  const clock = { t: Date.now() };
-  const start = clock.t + 25 * HOUR;
+test("a game is listed when the clock enters its UTC day and polled from OPEN_BEFORE_MS before its start", async () => {
+  const clock = { t: noon() };
+  const start = clock.t + DAY; // noon UTC tomorrow
   const h = harness(clock, { 7: start });
   try {
     await h.until(() => h.control.reads === 1, "first read");
     await delay(300);
-    assert.deepEqual(h.keys(), [], "25 h ahead: not listed");
-    clock.t = start - 24 * HOUR;
-    await h.until(() => h.keys().length === 1, "listed at +24 h");
+    assert.deepEqual(h.keys(), [], "tomorrow: not listed");
+    clock.t = start - 12 * HOUR - 1;
+    await delay(300);
+    assert.deepEqual(h.keys(), [], "23:59:59.999 the day before: not listed");
+    clock.t = start - 12 * HOUR;
+    await h.until(() => h.keys().length === 1, "listed at 00:00 UTC on its day");
     assert.deepEqual(h.keys(), ["E2026:7"]);
     assert.equal(h.poller.collectionState("E2026:7"), "scheduled");
     assert.match(h.text(), /E2026:7 listed\n.*E2026:7 starts .*, polling opens /);
@@ -123,8 +129,8 @@ test("a collecting game stays listed after a refresh moves its start 3 days out"
   }
 });
 
-test("a finished game is removed once its start is 12 h past, while every schedule read fails", async () => {
-  const clock = { t: Date.now() };
+test("a finished game is removed at the next 00:00 UTC, while every schedule read fails", async () => {
+  const clock = { t: noon() };
   const start = clock.t - MINUTE;
   const h = harness(clock, { 7: start }, { game: async (_c, path) => new Response(path.endsWith("/Header") ? finalHeader : "") });
   try {
@@ -134,7 +140,10 @@ test("a finished game is removed once its start is 12 h past, while every schedu
     h.control.schedule = "fail";
     clock.t += 11 * MINUTE;
     await h.until(() => h.poller.collectionState("E2026:7") === "finished", "finished after the correction window");
-    clock.t = start + 12 * HOUR + 1;
+    clock.t = noon() + 12 * HOUR - 1;
+    await delay(300);
+    assert.deepEqual(h.keys(), ["E2026:7"], "still listed at 23:59:59.999");
+    clock.t = noon() + 12 * HOUR;
     await h.until(() => h.keys().length === 0, "removed");
     assert.match(h.text(), /E2026:7 removed: outside the listing window/);
     assert.match(h.text(), /unavailable: HTTP 503; keeping the cached schedule; retrying in/);

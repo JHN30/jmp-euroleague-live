@@ -10,7 +10,7 @@ import { eventsRouter, type StreamWindow } from "./routes/events.ts";
 import type { GameListing, ServiceStatus } from "../../shared/model.ts";
 import { FINAL_WINDOW_MS, Poller, describeSchedule, timestamp } from "./live.ts";
 import { OPEN_BEFORE_MS } from "./schedule.ts";
-import { LIST_AFTER_MS, LIST_BEFORE_MS } from "./fixtures.ts";
+import { listingWindow } from "./fixtures.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
 import { MAX_GAMES, parseOptions, usage } from "./options.ts";
@@ -130,10 +130,7 @@ const serviceStatus = (): ServiceStatus => ({
     excluded: standby ? [] : (poller?.excludedKeys() ?? []),
   },
   window: auto
-    ? {
-        from: new Date(Date.now() - LIST_BEFORE_MS).toISOString(),
-        to: new Date(Date.now() + LIST_AFTER_MS).toISOString(),
-      }
+    ? (({ from, to }) => ({ from: new Date(from).toISOString(), to: new Date(to).toISOString() }))(listingWindow(Date.now()))
     : null,
   maxTrackingHours: options.maxTrackingHours,
 });
@@ -438,7 +435,7 @@ function startPolling() {
   {
     log(
       auto
-        ? `Games: discovered from the season schedule (started within ${LIST_BEFORE_MS / 3_600_000} h or starting within ${LIST_AFTER_MS / 3_600_000} h; at most ${MAX_GAMES} collected) · --interval ${intervalSeconds}s`
+        ? `Games: discovered from the season schedule (today, UTC; at most ${MAX_GAMES} collected) · --interval ${intervalSeconds}s`
         : `Games ${stores.map((s) => s.state.key).join(", ")} · --interval ${intervalSeconds}s`,
     );
     log(`Schedule: ${describeSchedule(interval, auto ? MAX_GAMES : stores.length)}`);

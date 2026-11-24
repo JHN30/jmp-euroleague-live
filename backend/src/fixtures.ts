@@ -65,9 +65,12 @@ export function planCollection({
   };
 }
 
-/** `--auto` lists games that started at most 12 h ago or start within 24 h (bounds inclusive). */
-export const LIST_BEFORE_MS = 12 * 3_600_000,
-  LIST_AFTER_MS = 24 * 3_600_000;
+const DAY_MS = 24 * 3_600_000;
+/** `--auto` lists the games of the UTC day containing `now` (the schedule's `utcDate`): from its 00:00 inclusive to the next 00:00 exclusive. */
+export function listingWindow(now: number): { from: number; to: number } {
+  const from = Math.floor(now / DAY_MS) * DAY_MS;
+  return { from, to: from + DAY_MS };
+}
 
 /** One listed game as discovery sees it; `busy` while a burst for it is in flight. */
 export type ListedGame = { key: string; game: number; state: CollectionState; busy: boolean };
@@ -86,8 +89,8 @@ export function planDiscovery({
   listed: ListedGame[];
   now: number;
 }): { add: number[]; remove: string[] } {
-  const inWindow = (start: number | undefined) =>
-    start !== undefined && start >= now - LIST_BEFORE_MS && start <= now + LIST_AFTER_MS;
+  const { from, to } = listingWindow(now);
+  const inWindow = (start: number | undefined) => start !== undefined && start >= from && start < to;
   const present = new Set(listed.map((g) => g.game));
   const add: number[] = [];
   for (const [game, start] of starts) if (!present.has(game) && inWindow(start)) add.push(game);

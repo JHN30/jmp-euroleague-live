@@ -8,6 +8,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {startPage,type PageServer} from '../../frontend/dev-server.ts';
 export const root=fileURLToPath(new URL('../../',import.meta.url));
+/** Seconds since the current UTC day began and until it ends: --auto lists only that day's games, so mock schedule offsets stay inside it. */
+export function utcDay(now=Date.now()){const day=86_400_000,from=Math.floor(now/day)*day;return{since:Math.floor((now-from)/1000),until:Math.floor((from+day-now)/1000)};}
 export const randomPort=()=>32000+Math.floor(Math.random()*12000);
 export type RunningServer={base:string;port:number;page:()=>Promise<string>;output:()=>string;stop:()=>Promise<void>};
 export async function startServer(args:string[],{env={},port=randomPort(),gracefulStop=false}:{env?:Record<string,string>;port?:number;gracefulStop?:boolean}={}):Promise<RunningServer>{

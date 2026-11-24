@@ -88,12 +88,12 @@ npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record
 
 With `--auto` the server finds its own games in the season schedule instead of `--games`:
 
-- **Listed:** every game whose scheduled start is from 12 hours ago to 24 hours ahead. The list follows the clock and each schedule read, and the page's game strip follows the list without a reload.
+- **Listed:** every game whose scheduled start (the schedule's `utcDate`) falls on the current UTC day, from 00:00 to the next 00:00 UTC (01:00 or 02:00 in Belgrade). The list follows the clock and each schedule read, and the page's game strip follows the list without a reload.
 - **Kept:** a game being collected stays listed even after it leaves that window (for example when its start is moved). Any other game that leaves the window is removed once its in-flight requests finish; a page watching it moves to the first listed game.
 - **Polled:** each game from 5 minutes before its start, at most 10 at once. A due game without a free slot shows "Not collected · limit 10" and gets the next free slot, earliest start first.
-- **Stopped:** a final game after its 10-minute correction window, and a game with no final 6 hours after its start (`--max-tracking` changes this), shown as "Stopped · no final". Finished and stopped games leave the list 12 hours after their start.
+- **Stopped:** a final game after its 10-minute correction window, and a game with no final 6 hours after its start (`--max-tracking` changes this), shown as "Stopped · no final". Finished and stopped games leave the list at the next 00:00 UTC.
 - **Schedule:** read at startup, then every `--schedule-refresh` minutes for the whole run. A failed read keeps the last good schedule and retries after 10 s, doubling up to 5 min.
-- **Page states:** "Reading the season schedule…" until the first read finishes; "No games in the last 12 hours or the next 24 hours." when none are listed (the page checks again every 30 s); a warning "Schedule unavailable (…); retrying at …" after a failed read; and an error "Upstream access restricted: HTTP 429 from <source> at <time>. All polling has stopped until the service is restarted." after a 403/429.
+- **Page states:** "Reading the season schedule…" until the first read finishes; "No games today." when none are listed (the page checks again every 30 s); a warning "Schedule unavailable (…); retrying at …" after a failed read; and an error "Upstream access restricted: HTTP 429 from <source> at <time>. All polling has stopped until the service is restarted." after a 403/429.
 - **Log file:** `backend/logs/<season>_auto_<UTC start time>.log` unless `--no-log`; recording folders appear only for games that are actually polled.
 
 ## Running on a host
@@ -176,7 +176,7 @@ back as empty). At startup, after the migration check, a `--live` run with a dat
 | Run | Restored |
 | --- | --- |
 | `--games` | each listed code stored as `collecting`, `finished`, or `expired` |
-| `--auto` | every `--season` game stored as `collecting`, and every `finished` or `expired` one that started within the last 12 h (or starts within 24 h), so it stays listed exactly as long as it would have without the restart |
+| `--auto` | every `--season` game stored as `collecting`, and every `finished` or `expired` one whose start is on the current UTC day, so it stays listed exactly as long as it would have without the restart |
 
 - A `collecting` game comes back with all its data and polls on the first tick, without waiting for its opening again.
   In its correction window it polls only for the time left; if the window ran out while the server was down it is
@@ -186,7 +186,7 @@ back as empty). At startup, after the migration check, a `--live` run with a dat
   sends that final or last state and ends with `final` or `expired`. If that read fails the stream request gets
   `503 {"error":"Game unavailable"}`, the error is logged without credentials, and the page retries.
 - Everything else starts fresh, as before: `scheduled` and `excluded` games, games outside the `--auto` window (which
-  drop off 12 h after their start, as they always have), and games with no stored row. A stored row this service could
+  drop off at the next 00:00 UTC, as they would without a restart), and games with no stored row. A stored row this service could
   not have written is logged as `<game> not restored: <reason>; starting fresh`.
 - Startup prints one line per restored game (`E2026:54 restored: collecting, correction window ends <time>`,
   `E2026:48 restored: finished`) and `Database: restored <n> games (<a> collecting, <b> finished, <c> expired)`. A

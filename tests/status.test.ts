@@ -71,7 +71,7 @@ test("hourMinute gives local HH:MM", () => {
 });
 
 test("--auto with a read schedule and no games shows the no-games panel; manual and playback do not", () => {
-  const empty = "No games in the last 12 hours or the next 24 hours.";
+  const empty = "No games today.";
   assert.deepEqual(serviceMessage(service(schedule("ok"), false, "auto"), 0), { alert: null, panel: empty });
   assert.deepEqual(serviceMessage(service(schedule("ok"), false, "auto"), 2), { alert: null, panel: null });
   assert.deepEqual(serviceMessage(service(schedule("ok")), 0), { alert: null, panel: null });

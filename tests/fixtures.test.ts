@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LIST_AFTER_MS, LIST_BEFORE_MS, planCollection, planDiscovery, type PlannedGame } from "../backend/src/fixtures.ts";
+import { listingWindow, planCollection, planDiscovery, type PlannedGame } from "../backend/src/fixtures.ts";
 import { OPEN_BEFORE_MS } from "../backend/src/schedule.ts";
 
 const HOUR = 3_600_000,
@@ -95,15 +95,21 @@ const listed = (code: number, state: PlannedGame["state"] = "scheduled", busy = 
 const discover = (starts: Record<number, number>, games: ReturnType<typeof listed>[] = [], now = NOW) =>
   planDiscovery({ starts: new Map(Object.entries(starts).map(([c, s]) => [Number(c), s])), listed: games, now });
 
-test("the listing window is from 12 h before to 24 h after now, bounds inclusive", () => {
+test("the listing window is the UTC day containing now: its 00:00 inclusive, the next 00:00 exclusive", () => {
+  const today = Date.parse("2026-11-12T00:00:00.000Z"),
+    tomorrow = Date.parse("2026-11-13T00:00:00.000Z");
+  assert.deepEqual(listingWindow(NOW), { from: today, to: tomorrow });
+  assert.deepEqual(listingWindow(today), { from: today, to: tomorrow }, "midnight starts its own day");
+  assert.deepEqual(listingWindow(tomorrow - 1), { from: today, to: tomorrow });
   const r = discover({
-    1: NOW - LIST_BEFORE_MS,
-    2: NOW - LIST_BEFORE_MS - 1,
-    3: NOW + LIST_AFTER_MS,
-    4: NOW + LIST_AFTER_MS + 1,
+    1: today,
+    2: today - 1,
+    3: tomorrow - 1,
+    4: tomorrow,
     5: NOW,
+    6: NOW + 4 * HOUR, // later today, after the evening games
   });
-  assert.deepEqual(r, { add: [1, 3, 5], remove: [] });
+  assert.deepEqual(r, { add: [1, 3, 5, 6], remove: [] });
 });
 
 test("discovery adds in code order and never lists a game twice", () => {
@@ -112,7 +118,7 @@ test("discovery adds in code order and never lists a game twice", () => {
 
 test("a collecting game stays listed outside the window; other states leave it", () => {
   const far = NOW + 3 * 24 * HOUR,
-    old = NOW - 13 * HOUR;
+    old = NOW - 20 * HOUR; // 23:00 UTC yesterday
   const r = discover({ 1: far, 2: far, 3: old, 4: old, 5: old, 6: old }, [
     listed(1, "collecting"),
     listed(2, "scheduled"),
@@ -122,11 +128,11 @@ test("a collecting game stays listed outside the window; other states leave it",
     listed(6, "collecting"),
   ]);
   assert.deepEqual(r.remove, ["E2026:2", "E2026:3", "E2026:4", "E2026:5"]);
-  assert.deepEqual(discover({ 3: NOW - 11 * HOUR }, [listed(3, "finished")]).remove, [], "finished, still in the window");
+  assert.deepEqual(discover({ 3: NOW - 11 * HOUR }, [listed(3, "finished")]).remove, [], "finished, started earlier today");
 });
 
 test("a burst in flight blocks removal", () => {
-  assert.deepEqual(discover({ 1: NOW - 13 * HOUR }, [listed(1, "finished", true)]).remove, []);
+  assert.deepEqual(discover({ 1: NOW - 20 * HOUR }, [listed(1, "finished", true)]).remove, []);
 });
 
 test("a listed game that left the schedule is removed unless it is collecting", () => {

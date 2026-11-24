@@ -1,7 +1,7 @@
 import { endpoints, type CollectionState, type Endpoint, type EndpointData, type GameSchedule, type GameState, type Header, type Player } from "../../../shared/model.ts";
 import type pg from "pg";
 import { GameStore } from "../state.ts";
-import { LIST_AFTER_MS, LIST_BEFORE_MS } from "../fixtures.ts";
+import { listingWindow } from "../fixtures.ts";
 import { TABLES, type Lifecycle, type TableName } from "./rows.ts";
 
 // A game read back from its `live` rows (build-plan 34): the inverse of rowsOf. Pure: no database. Rows come in as pg
@@ -211,7 +211,8 @@ export function restorable(games: StoredGame[], codes: string[] | null, now: num
     if (codes) return codes.includes(game);
     if (collection === "collecting") return true;
     const start = schedule ? Date.parse(schedule.start) : NaN;
-    return start >= now - LIST_BEFORE_MS && start <= now + LIST_AFTER_MS;
+    const { from, to } = listingWindow(now);
+    return start >= from && start < to;
   });
 }
 

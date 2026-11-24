@@ -169,10 +169,10 @@ test("restorable applies the restore rules: --games codes in a manual run, the l
   const stored = [
     game("1", "collecting", -30), // collecting long after its start: restored in --auto wherever its start is
     game("2", "collecting", null), // collecting with no stored start
-    game("3", "finished", -12), // the window's lower bound, inclusive
-    game("4", "finished", -12.01), // just outside it
-    game("5", "expired", 24), // the window's upper bound, inclusive
-    game("6", "expired", 24.01), // just outside it
+    game("3", "finished", -12), // 00:00 UTC today: the window's lower bound, inclusive
+    game("4", "finished", -12.01), // 23:59:24 UTC yesterday: just outside it
+    game("5", "expired", 11.99), // 23:59:24 UTC today: inside
+    game("6", "expired", 12), // 00:00 UTC tomorrow: the upper bound, exclusive
     game("7", "finished", null), // terminal with no stored start: not restored in --auto
     game("8", "scheduled", 1), // never restored: planned like a new game
     game("9", "excluded", -1),

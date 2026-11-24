@@ -912,7 +912,7 @@ test('--auto with no game in the window shows the no-games panel and no strip',{
  try{
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
   const text=await waitFor<string>(browser,`document.querySelector('main section.panel')?.textContent??''`,v=>v.startsWith('No games'),30000,'the no-games panel');
-  assert.equal(text,'No games in the last 12 hours or the next 24 hours.');
+  assert.equal(text,'No games today.');
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=game-strip],[data-testid=service-alert]').length`),0);
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}

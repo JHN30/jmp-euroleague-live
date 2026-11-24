@@ -236,8 +236,8 @@ which keeps its own deployment and consumes this service.
   any rate increase must be raised gradually and watched; 7 games at a 10 s interval are
   proven.
 - Up to 10 games are collected at once per server. Game codes are supplied manually and
-  verified independently, or discovered with `--auto`: every game that started within the
-  last 12 hours or starts within the next 24 hours is listed.
+  verified independently, or discovered with `--auto`: every game whose scheduled start (`utcDate`) falls on the
+  current UTC day is listed.
   - The window only discovers games. A game being collected stays until its final
     correction window or its maximum tracking time ends, even after it leaves the window.
   - Due games take collection slots ahead of finished ones.

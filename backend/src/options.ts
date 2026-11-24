@@ -58,8 +58,8 @@ Server options go after --; npm keeps the ones before it and the server then ref
 Mode
   (no flag)                  Playback of recorded games from data/ (see --games), no upstream requests
   --live                     Poll live.euroleague.net for the games below
-  --auto                     With --live: discover games from the season schedule (started within the
-                             last 12 h or starting within the next 24 h) instead of --games
+  --auto                     With --live: discover today's games (UTC day) from the season schedule
+                             instead of --games
   --production               Serve the built frontend from dist/ (npm start sets it)
 
 Games

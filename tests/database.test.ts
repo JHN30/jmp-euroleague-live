@@ -17,7 +17,7 @@ import { TABLES, rowsOf, type Lifecycle } from "../backend/src/db/rows.ts";
 import { redact } from "../backend/src/db/env.ts";
 import { loadRecording } from "../backend/src/recordings.ts";
 import { GameStore } from "../backend/src/state.ts";
-import { randomPort, root, startServer } from "./support/server.ts";
+import { randomPort, root, startServer, utcDay } from "./support/server.ts";
 import { openStream } from "./support/events.ts";
 import { endpoints, type GameListing, type GameState, type ServiceStatus } from "../shared/model.ts";
 
@@ -881,14 +881,18 @@ test("--auto restores a stored finished game still inside the listing window, no
   const at = (ms: number) => new Date(ms).toISOString();
   const recent = gameAs("48"),
     old = gameAs("49");
-  recent.setSchedule({ start: at(now - 2 * HOUR_MS), opensAt: at(now - 2 * HOUR_MS - 600_000) });
-  old.setSchedule({ start: at(now - 13 * HOUR_MS), opensAt: at(now - 13 * HOUR_MS - 600_000) });
+  // `recent` started earlier today (UTC, up to 2 h ago); `old` at 23:00 UTC yesterday, so it left the listing window.
+  const day = utcDay(now);
+  const recentStart = now - Math.min(2 * HOUR_MS, day.since * 1000),
+    oldStart = now - day.since * 1000 - HOUR_MS;
+  recent.setSchedule({ start: at(recentStart), opensAt: at(recentStart - 600_000) });
+  old.setSchedule({ start: at(oldStart), opensAt: at(oldStart - 600_000) });
   await seed([
-    [recent, { collection: "finished", openedAt: now - 2 * HOUR_MS - 600_000, finalSince: now - HOUR_MS }],
-    [old, { collection: "finished", openedAt: now - 13 * HOUR_MS - 600_000, finalSince: now - 11 * HOUR_MS }],
+    [recent, { collection: "finished", openedAt: recentStart - 600_000, finalSince: now }],
+    [old, { collection: "finished", openedAt: oldStart - 600_000, finalSince: oldStart + 2 * HOUR_MS }],
   ]);
   const server = await startServer(["--live", "--auto", "--season", "E2026", "--no-log", "--no-record", "--interval", "3"], {
-    env: restartEnv({ MOCK_SCHEDULE: JSON.stringify({ 48: -7200, 49: -46800 }) }),
+    env: restartEnv({ MOCK_SCHEDULE: JSON.stringify({ 48: Math.round((recentStart - now) / 1000), 49: Math.round((oldStart - now) / 1000) }) }),
   });
   try {
     assert.match(server.output(), /E2026:48 restored: finished$/m);

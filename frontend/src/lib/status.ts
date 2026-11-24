@@ -45,6 +45,6 @@ export function serviceMessage(status: ServiceStatus | null, gamesCount: number)
   if (schedule?.state === "loading" && !gamesCount) return { alert: null, panel: "Reading the season schedule…" };
   // Only --auto can have no games: manual runs always name at least one.
   if (status.mode === "auto" && schedule?.state === "ok" && !gamesCount)
-    return { alert: null, panel: "No games in the last 12 hours or the next 24 hours." };
+    return { alert: null, panel: "No games today." };
   return none;
 }

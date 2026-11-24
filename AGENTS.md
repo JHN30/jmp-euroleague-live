@@ -348,8 +348,8 @@ checks do not make the Blueprint unusable.
   sets the time between successful schedule reads; a failed read retries after 10 s, doubling up to 5 min
 - Collection lifecycle: at most 10 games collected at once (others due wait as `excluded`); `--max-tracking <hours>`
   (1 to 48; default none) stops a game with no final that long after its start (`expired`, last data kept)
-- Automatic discovery: `--auto` (needs `--live`; not with `--games`) lists the games that started within the last 12 h or
-  start within the next 24 h, from the cached schedule (read for the whole run). A game being collected stays listed
+- Automatic discovery: `--auto` (needs `--live`; not with `--games`) lists the games whose start (`utcDate`) falls on the
+  current UTC day, from the cached schedule (read for the whole run). A game being collected stays listed
   outside that window; others leave it once their in-flight requests settle. `--max-tracking` defaults to 6 h in
   `--auto`. Try it locally: `npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record`
 - Unattended (hosted) command: `npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
@@ -364,7 +364,7 @@ checks do not make the Blueprint unusable.
   burst; a failed write is logged and retried with the next burst or once a minute, with a last attempt on shutdown; viewers
   of collected games never read the database. `live.games` also stores each game's collection state (`collection`,
   `opened_at`, `final_since`, `schedule`, `data_endpoints`, migration `0002`), and a restart restores from it: the
-  `--games` codes, or in `--auto` every collecting game plus finished/expired ones inside the 12 h listing window.
+  `--games` codes, or in `--auto` every collecting game plus finished/expired ones that started on the current UTC day.
   Collecting games resume polling (a correction window only for its remaining time); finished/expired games are never
   polled and their rows are read on first view (once per run; a failed read answers the stream 503). Only the holder
   of the collector lease (`live.collector_lease`, migration `0003`; renewed every 10 s, expires 30 s after the last
