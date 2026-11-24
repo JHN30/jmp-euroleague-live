@@ -58,6 +58,8 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
           <line x1="44" x2={width - 16} y1={y(tick)} y2={y(tick)} className="guide" />
           <text x="38" y={y(tick) + 4} textAnchor="end">{tick > 0 ? `+${tick}` : tick}</text>
         </g>)}
+        {Array.from({ length: Math.floor(last) }, (_, i) => i + 1).filter(m => !periods.some(p => p.from === m)).map(m =>
+          <line key={m} className="minute-line" aria-hidden="true" x1={x(m)} x2={x(m)} y1="16" y2={height - 30} />)}
         <line x1="44" x2={width - 16} y1={y(0)} y2={y(0)} stroke="currentColor" opacity="0.6" />
         {Array.from({ length: Math.floor(last / minuteStep) + 1 }, (_, i) => i * minuteStep).map(m =>
           <text key={m} x={x(m)} y={height - 6} textAnchor="middle">{m}</text>)}

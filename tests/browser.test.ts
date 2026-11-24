@@ -294,6 +294,8 @@ test('a finished game downloads once and plays in the browser without an event s
   // Period dividers, the score beside each line end, and each team's biggest lead (game 66 has both leading at some point).
   const evo=`document.querySelector('[data-testid=detail-page][data-detail=score-evolution]')`;
   assert.deepEqual(await browser.evaluate<string[]>(`[...${evo}.querySelectorAll('[data-testid=evolution-period] text')].map(t=>t.textContent)`),['Q1','Q2','Q3','Q4','OT1']);
+  // A faint line at every minute of the 45, except where a period divider already stands (10, 20, 30, 40).
+  assert.equal(await browser.evaluate<number>(`${evo}.querySelectorAll('.minute-line').length`),41);
   assert.match(await browser.evaluate<string>(`${evo}.querySelector('[data-testid=lead-readout]').textContent`),/PAR 85, CZV 82.*PAR leads by 3/);
   await backToDashboard(browser);
   await openDetail(browser,'plays');
