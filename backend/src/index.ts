@@ -15,8 +15,9 @@ import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
 import { MAX_GAMES, parseOptions, usage } from "./options.ts";
 import { backendRoot } from "./paths.ts";
-import { databaseConfig, databaseHost } from "./db/env.ts";
+import { databaseConfig, databaseHost, redact } from "./db/env.ts";
 import { openDatabase } from "./db/migrate.ts";
+import { createWriter, type Writer } from "./db/writer.ts";
 // The backend package folder: data/, logs/, recordings/, and ../frontend/dist are relative to it.
 const root = backendRoot;
 const options = parseOptions(process.argv.slice(2), process.env);
@@ -151,8 +152,13 @@ app.use((_err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).type("text/plain").send("Request failed");
 });
 const server = createServer(app);
+// With a database, every change pushed to viewers is also written to the live tables (the writer is set after startup).
+let writer: Writer | null = null;
 poller = live
-  ? new Poller(stores, interval, events.broadcast, log, (store, endpoint, result) => {
+  ? new Poller(stores, interval, (store) => {
+      events.broadcast(store);
+      writer?.update(store);
+    }, log, (store, endpoint, result) => {
       recorderFor(store)?.record(endpoint, result);
       monitor?.countRequest(result.bytes);
     }, {
@@ -165,7 +171,10 @@ poller = live
       auto,
       // A removed game's recorder goes with it; then the streams follow the list.
       onGames: (removed) => {
-        for (const key of removed) recorders.delete(key);
+        for (const key of removed) {
+          recorders.delete(key);
+          writer?.forget(key);
+        }
         events.sync();
       },
     })
@@ -188,6 +197,8 @@ const shutdown = async () => {
   poller?.stop.abort();
   events.close();
   if (server.listening) server.close();
+  // Writes in flight finish, and a failed one gets a last attempt, before the pool closes.
+  await writer?.close();
   await database?.pool.end();
 };
 process.on("SIGINT", () => void shutdown());
@@ -198,7 +209,9 @@ process.on("SIGTERM", () => void shutdown());
 if (live) {
   const config = databaseConfig();
   if (config.url) {
-    database = await openDatabase(config.url, (message) => log(`${timestamp()} Database: idle connection error: ${message}`));
+    const url = config.url;
+    database = await openDatabase(url, (message) => log(`${timestamp()} Database: idle connection error: ${message}`));
+    writer = createWriter(database.pool, log, (message) => redact(message, url));
     const n = database.applied;
     databaseLine = `Database: connected · ${config.target} · ${databaseHost(config.url)} · live schema · ${n} migration${n === 1 ? "" : "s"} applied`;
   } else databaseLine = "Database: none (in memory only)";
@@ -208,6 +221,7 @@ if (stopping) await database?.pool.end();
 else server.listen(port, host, () => {
   log(`JMP Live · ${mode} · ${production ? "production" : "dev"} · ${address}`);
   if (databaseLine) log(databaseLine);
+  if (writer) log("Database: writing live data");
   for (const g of finished.values())
     log(`Playback ${g.listing.key}: ${g.listing.header?.homeCode ?? "?"}–${g.listing.header?.awayCode ?? "?"}, ${g.listing.phase} (timeline built on first request)`);
   if (poller) {

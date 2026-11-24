@@ -49,7 +49,8 @@ An npm workspace with two packages, `backend/` and `frontend/`; the root holds t
 - `backend/scripts/` - `record.ts` and `inventory.ts` (offline tools)
 - `backend/src/db/` - Postgres: `env.ts` (`DB_TARGET`, `DB_URL`, `LOCAL_DB_URL` from `backend/.env`; nothing else is
   read), `schema.ts` (the `live` schema; every table goes in it), `migrate.ts` (migrations, pending check, startup
-  connection); `backend/drizzle/` holds the reviewed SQL and `backend/drizzle.config.ts` limits drizzle-kit to `live`
+  connection), `rows.ts` (game state to table rows and their diff; pure, tested against the schema), `writer.ts` (changed
+  rows only, one transaction per game, parameterized SQL; never reads for viewers); `backend/drizzle/` holds the reviewed SQL and `backend/drizzle.config.ts` limits drizzle-kit to `live`
 - `backend/src/paths.ts` - `backendRoot`, the backend package folder, for source and compiled runs
 - `shared/model.ts` - types and endpoint list shared with the client
 - `frontend/dev-server.ts` - `startPage`: the Vite dev server with the `/api` proxy, used by `dev.ts` and the tests

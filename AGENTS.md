@@ -358,7 +358,11 @@ checks do not make the Blueprint unusable.
   `DB_URL` (Neon), and `LOCAL_DB_URL` (local Postgres); nothing else is read from it. Everything lives in the `live`
   schema. `npm run db:generate` writes a migration into `backend/drizzle/` (review the SQL), `npm run db:migrate` applies
   pending migrations to the `DB_TARGET` database. Never `drizzle-kit push`. A `--live` run with a URL stops on an
-  unreachable database or pending migrations; without one it runs in memory. Playback never connects
+  unreachable database or pending migrations; without one it runs in memory. Playback never connects. With a database a
+  live run writes every collected game to the eight `live` tables (`games`, `quarter_scores`, `team_box_lines`,
+  `player_box_lines`, `plays`, `shots`, `evolution`, `comparisons`): changed rows only, one transaction per game per poll
+  burst; a failed write is logged and retried with the next burst or once a minute, with a last attempt on shutdown; viewers
+  never read the database
 - Typecheck: `npm run typecheck` (TypeScript 7)
 - Convert live recordings into playback games (writes `backend/data/<season>-<game>.json.gz`; offline; folder paths
   are relative to `backend/`): `npm run record -- recordings/monitor-E2026-86-live-only [more folders]`

@@ -8,6 +8,13 @@
       "when": 1795471910771,
       "tag": "0000_live_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795478685028,
+      "tag": "0001_live_data_tables",
+      "breakpoints": true
     }
   ]
 }

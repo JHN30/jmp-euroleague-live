@@ -1,0 +1,160 @@
+CREATE TABLE "live"."comparisons" (
+	"season" text NOT NULL,
+	"game" integer NOT NULL,
+	"kind" text NOT NULL,
+	"ord" integer NOT NULL,
+	"label" text NOT NULL,
+	"home" double precision NOT NULL,
+	"away" double precision NOT NULL,
+	"updated_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "comparisons_season_game_kind_ord_pk" PRIMARY KEY("season","game","kind","ord")
+);
+--> statement-breakpoint
+CREATE TABLE "live"."evolution" (
+	"season" text NOT NULL,
+	"game" integer NOT NULL,
+	"ord" integer NOT NULL,
+	"minute" integer NOT NULL,
+	"home" integer NOT NULL,
+	"away" integer NOT NULL,
+	"updated_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "evolution_season_game_ord_pk" PRIMARY KEY("season","game","ord")
+);
+--> statement-breakpoint
+CREATE TABLE "live"."games" (
+	"season" text NOT NULL,
+	"game" integer NOT NULL,
+	"home" text,
+	"away" text,
+	"home_code" text,
+	"away_code" text,
+	"home_tv_code" text,
+	"away_tv_code" text,
+	"home_score" integer,
+	"away_score" integer,
+	"period" text,
+	"clock" text,
+	"elapsed" text,
+	"live" boolean,
+	"venue" text,
+	"round" text,
+	"date" text,
+	"competition" text,
+	"feed_phase" text,
+	"hour" text,
+	"home_coach" text,
+	"away_coach" text,
+	"referees" text[],
+	"attendance" integer,
+	"home_fouls" integer,
+	"away_fouls" integer,
+	"home_timeouts" integer,
+	"away_timeouts" integer,
+	"phase" text NOT NULL,
+	"actual_period" integer,
+	"play_by_play_ended" boolean,
+	"updated_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "games_season_game_pk" PRIMARY KEY("season","game")
+);
+--> statement-breakpoint
+CREATE TABLE "live"."player_box_lines" (
+	"season" text NOT NULL,
+	"game" integer NOT NULL,
+	"team" text NOT NULL,
+	"player_id" text NOT NULL,
+	"ord" integer NOT NULL,
+	"name" text NOT NULL,
+	"number" text NOT NULL,
+	"starter" boolean NOT NULL,
+	"playing" boolean NOT NULL,
+	"minutes" text NOT NULL,
+	"points" integer NOT NULL,
+	"rebounds" integer NOT NULL,
+	"off_rebounds" integer NOT NULL,
+	"def_rebounds" integer NOT NULL,
+	"assists" integer NOT NULL,
+	"steals" integer NOT NULL,
+	"blocks" integer NOT NULL,
+	"blocks_against" integer NOT NULL,
+	"turnovers" integer NOT NULL,
+	"fouls_committed" integer NOT NULL,
+	"fouls_drawn" integer NOT NULL,
+	"pir" integer NOT NULL,
+	"plus_minus" integer,
+	"two" text NOT NULL,
+	"three" text NOT NULL,
+	"ft" text NOT NULL,
+	"updated_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "player_box_lines_season_game_team_player_id_pk" PRIMARY KEY("season","game","team","player_id")
+);
+--> statement-breakpoint
+CREATE TABLE "live"."plays" (
+	"season" text NOT NULL,
+	"game" integer NOT NULL,
+	"play_id" text NOT NULL,
+	"ord" integer NOT NULL,
+	"period" text NOT NULL,
+	"clock" text NOT NULL,
+	"team_code" text NOT NULL,
+	"player" text NOT NULL,
+	"player_id" text NOT NULL,
+	"description" text NOT NULL,
+	"type" text NOT NULL,
+	"home_score" integer,
+	"away_score" integer,
+	"updated_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "plays_season_game_play_id_pk" PRIMARY KEY("season","game","play_id")
+);
+--> statement-breakpoint
+CREATE TABLE "live"."quarter_scores" (
+	"season" text NOT NULL,
+	"game" integer NOT NULL,
+	"team" text NOT NULL,
+	"quarter" text NOT NULL,
+	"points" integer NOT NULL,
+	"updated_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "quarter_scores_season_game_team_quarter_pk" PRIMARY KEY("season","game","team","quarter")
+);
+--> statement-breakpoint
+CREATE TABLE "live"."shots" (
+	"season" text NOT NULL,
+	"game" integer NOT NULL,
+	"shot_id" text NOT NULL,
+	"ord" integer NOT NULL,
+	"team_code" text NOT NULL,
+	"player" text NOT NULL,
+	"action" text NOT NULL,
+	"x" double precision,
+	"y" double precision,
+	"minute" integer NOT NULL,
+	"clock" text NOT NULL,
+	"points" integer NOT NULL,
+	"updated_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "shots_season_game_shot_id_pk" PRIMARY KEY("season","game","shot_id")
+);
+--> statement-breakpoint
+CREATE TABLE "live"."team_box_lines" (
+	"season" text NOT NULL,
+	"game" integer NOT NULL,
+	"team" text NOT NULL,
+	"name" text NOT NULL,
+	"minutes" text NOT NULL,
+	"points" integer NOT NULL,
+	"rebounds" integer NOT NULL,
+	"off_rebounds" integer NOT NULL,
+	"def_rebounds" integer NOT NULL,
+	"assists" integer NOT NULL,
+	"steals" integer NOT NULL,
+	"blocks" integer NOT NULL,
+	"blocks_against" integer NOT NULL,
+	"turnovers" integer NOT NULL,
+	"fouls_committed" integer NOT NULL,
+	"fouls_drawn" integer NOT NULL,
+	"pir" integer NOT NULL,
+	"plus_minus" integer,
+	"two" text NOT NULL,
+	"three" text NOT NULL,
+	"ft" text NOT NULL,
+	"updated_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "team_box_lines_season_game_team_pk" PRIMARY KEY("season","game","team")
+);

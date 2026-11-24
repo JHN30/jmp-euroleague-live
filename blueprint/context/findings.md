@@ -47,4 +47,18 @@ in the root `node_modules`, as before the move; otherwise mark this invalid.
 order is what turns a localhost AggregateError into `connect ECONNREFUSED ...` instead of a bare `ECONNREFUSED`). A
 reader trusting the comment could "fix" the code to match it and lose the more useful message.
 **Suggested fix:** Reword the comment to "its message, else its first inner error (...), else its code". Nothing current is lost.
+**Resolution:** Re-checked 2026-11-24 by /audit independent (re-review of 1861118): still present; `backend/src/db/env.ts:55-56` (unchanged in this delta) still lists the code before the inner error while line 62 returns the inner error first. Left open (P3, not blocking).
+
+### F-18 [P3] open - The database tests wrap pool clients three ways, and a helper's doc comment is detached
+
+**File:** tests/database.test.ts:296
+**Found:** 2026-11-24 by /audit independent (scope: current; lens: quality)
+**Why it matters:** `countingPool` (`:222`), the serialization test's inline wrapper (`:398`), and `hookedPool` (`:443`) each
+repeat the same wrap-each-pooled-client-once logic around `client.query`. Two doc comments are stacked at `:296-297`: the
+first describes `breakComparisons` (declared at `:299`) but sits above `wrappedClients`, which `countingPool` uses about 70
+lines before its declaration. It works (tests run after module evaluation), but a reader has to hunt for the shared set and
+the comment points at the wrong declaration.
+**Suggested fix:** Keep `hookedPool` and express the counting and serialization wrappers as hooks on it (count `begin`,
+hold it 50 ms, decrement on `commit`); move `wrappedClients` above its first use and the `breakComparisons` comment onto
+`breakComparisons`. Nothing current is lost.
 **Resolution:**

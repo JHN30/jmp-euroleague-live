@@ -16,6 +16,11 @@ export const MIGRATIONS: MigrationConfig = {
 const RECORD = `"${MIGRATIONS.migrationsSchema}"."${MIGRATIONS.migrationsTable}"`;
 // A database that does not answer within this stops startup instead of hanging it.
 const CONNECT_TIMEOUT_MS = 10_000;
+/**
+ * A statement on the live pool that gets no answer within this fails (client side), so a half-open connection cannot hold a
+ * game's writes or the shutdown forever; keep-alive lets the socket notice a dead peer.
+ */
+export const QUERY_TIMEOUT_MS = 30_000;
 
 /** The number of migrations in backend/drizzle/. */
 export const migrationCount = () => readMigrationFiles(MIGRATIONS).length;
@@ -50,7 +55,12 @@ export async function migrateDatabase(url: string): Promise<number> {
  * migrations; the message never holds the URL or its credentials.
  */
 export async function openDatabase(url: string, onIdleError: (message: string) => void): Promise<{ pool: pg.Pool; applied: number }> {
-  const pool = new pg.Pool({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT_MS });
+  const pool = new pg.Pool({
+    connectionString: url,
+    connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+    query_timeout: QUERY_TIMEOUT_MS,
+    keepAlive: true,
+  });
   // An idle connection the server drops (Neon closes idle ones) must not crash the process.
   pool.on("error", (e) => onIdleError(redact(e.message, url)));
   let pending: number;
