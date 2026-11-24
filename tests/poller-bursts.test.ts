@@ -152,6 +152,6 @@ test("the startup schedule line states the burst caps and the expected request r
   const line = describeSchedule(10_000, 6);
   assert.match(line, /fetched together and pushed as one update/);
   assert.match(line, new RegExp(`at most ${GAME_IN_FLIGHT} requests per game and ${MAX_IN_FLIGHT} in total`));
-  assert.match(line, /about 3\.0 req\/s with 6 games open/);
-  assert.match(describeSchedule(5_000, 1), /about 1\.0 req\/s with 1 game open/);
+  assert.match(line, /about 3\.4 req\/s with 6 games open/);
+  assert.match(describeSchedule(5_000, 1), /about 1\.1 req\/s with 1 game open/);
 });

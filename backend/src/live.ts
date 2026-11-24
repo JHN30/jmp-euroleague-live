@@ -33,7 +33,12 @@ export type FetchResult = {
 export const MAX_IN_FLIGHT = 4,
   GAME_IN_FLIGHT = 2,
   LOOP_TICK_MS = 250,
-  MAX_BACKOFF_MS = 5 * 60_000,
+  // Supplementary endpoints poll at this multiple of the interval; each consecutive failure multiplies the wait by
+  // BACKOFF_FACTOR, up to the cap for its kind, never below the endpoint's normal wait.
+  SUPPLEMENTARY_FACTOR = 1.5,
+  BACKOFF_FACTOR = 1.5,
+  CORE_BACKOFF_MAX_MS = 60_000,
+  SUPPLEMENTARY_BACKOFF_MAX_MS = 90_000,
   FINAL_MIN_MS = 2 * 60_000,
   FINAL_WINDOW_MS = 10 * 60_000;
 export const coreEndpoints: readonly Endpoint[] = ["header", "boxscore", "playbyplay"];
@@ -93,16 +98,19 @@ export async function fetchEndpoint(
 }
 
 export function nextPollDelay(source: SourceState, endpoint: Endpoint, interval: number, final = false) {
-  const base = coreEndpoints.includes(endpoint) ? interval : interval * 2;
-  const slow = final ? Math.max(base, FINAL_MIN_MS) : base;
-  return source.status === "ok" ? slow : Math.min(MAX_BACKOFF_MS, slow * 2 ** Math.min(source.failures, 4));
+  const core = coreEndpoints.includes(endpoint);
+  const base = core ? interval : interval * SUPPLEMENTARY_FACTOR;
+  const normal = Math.round(final ? Math.max(base, FINAL_MIN_MS) : base);
+  if (source.status === "ok") return normal;
+  const cap = core ? CORE_BACKOFF_MAX_MS : SUPPLEMENTARY_BACKOFF_MAX_MS;
+  return Math.max(normal, Math.round(Math.min(cap, normal * BACKOFF_FACTOR ** source.failures)));
 }
 
 // One-line description of the cadence an interval produces for `games` open games, printed at startup.
 export function describeSchedule(interval: number, games: number) {
   const s = (ms: number) => `${+(ms / 1000).toFixed(1)}s`;
-  const perGame = coreEndpoints.length / interval + (endpoints.length - coreEndpoints.length) / (interval * 2);
-  return `core ${coreEndpoints.join("/")} every ${s(interval)}, supplementary every ${s(interval * 2)}; failures/empty bodies back off ×2 per consecutive failure (max ×16, cap ${s(MAX_BACKOFF_MS)}); final games ≥${s(FINAL_MIN_MS)} for ${s(FINAL_WINDOW_MS)}; each game's due endpoints are fetched together and pushed as one update, at most ${GAME_IN_FLIGHT} requests per game and ${MAX_IN_FLIGHT} in total at once; about ${(games * perGame * 1000).toFixed(1)} req/s with ${games} game${games === 1 ? "" : "s"} open`;
+  const perGame = coreEndpoints.length / interval + (endpoints.length - coreEndpoints.length) / (interval * SUPPLEMENTARY_FACTOR);
+  return `core ${coreEndpoints.join("/")} every ${s(interval)}, supplementary every ${s(interval * SUPPLEMENTARY_FACTOR)}; failures/empty bodies back off ×${BACKOFF_FACTOR} per consecutive failure (cap ${s(CORE_BACKOFF_MAX_MS)} core, ${s(SUPPLEMENTARY_BACKOFF_MAX_MS)} supplementary, never below the normal wait); final games ≥${s(FINAL_MIN_MS)} for ${s(FINAL_WINDOW_MS)}; each game's due endpoints are fetched together and pushed as one update, at most ${GAME_IN_FLIGHT} requests per game and ${MAX_IN_FLIGHT} in total at once; about ${(games * perGame * 1000).toFixed(1)} req/s with ${games} game${games === 1 ? "" : "s"} open`;
 }
 
 export const timestamp = () => new Date().toISOString();

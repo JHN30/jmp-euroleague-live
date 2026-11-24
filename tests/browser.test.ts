@@ -402,7 +402,7 @@ test('Source health in debug mode: one history mark per check, response times, d
    ['Endpoint','Status','HTTP','Checked','Valid','Changed','Next','Time','Failures','Last 30','Details']);
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=data-checks] li').length`),9);
   const service=await waitFor<string>(browser,`document.querySelector('[data-testid=service-panel]')?.textContent??''`,v=>/Scheduleok/.test(v),15000,'the schedule read');
-  assert.match(service,/Modemanual/);assert.match(service,/Collectionrunning/);assert.match(service,/Collecting1 of 12 · E2026:48/);
+  assert.match(service,/Modemanual/);assert.match(service,/Collectionrunning/);assert.match(service,/Collecting1 of 10 · E2026:48/);
   // The badge shows the summary's problem count, and is absent when the summary says all clear.
   const counts=`[document.querySelector('[data-testid=health-summary] b').textContent,document.querySelector('[data-testid=health-badge]')?.firstChild.textContent??null]`;
   const [summary,badge]=await browser.evaluate<[string,string|null]>(counts);

@@ -229,15 +229,15 @@ test("repeated listing, collection, expiry, and removal leave every map and list
 
 test("an exclusion and a later admission are each reported through onGames", async () => {
   const clock = { t: Date.now() };
-  const starts: Record<number, number> = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, clock.t - 50 * MINUTE]));
-  starts[13] = clock.t - 5 * MINUTE;
+  const starts: Record<number, number> = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, clock.t - 50 * MINUTE]));
+  starts[11] = clock.t - 5 * MINUTE;
   const h = harness(clock, starts, { maxTrackingMs: HOUR });
   try {
-    await h.until(() => h.poller.collectionState("E2026:13") === "excluded", "excluded");
+    await h.until(() => h.poller.collectionState("E2026:11") === "excluded", "excluded");
     const reported = h.gameCalls.length;
     assert.ok(reported >= 1);
     clock.t += 11 * MINUTE;
-    await h.until(() => h.poller.collectionState("E2026:13") === "collecting", "admitted");
+    await h.until(() => h.poller.collectionState("E2026:11") === "collecting", "admitted");
     await h.until(() => h.gameCalls.length > reported, "the admission is reported");
     assert.ok(h.gameCalls.every((removed) => removed.length === 0), "nothing was removed");
   } finally {
@@ -253,10 +253,10 @@ test("manual mode: a failed read with every waiting game now due announces no re
   try {
     await h.until(() => h.poller.collectionState("E2026:2") === "collecting", "game 2 open");
     h.control.schedule = "fail";
-    // Game 1 opens long after the 60 s retry: the retry is announced.
+    // Game 1 opens long after the 10 s retry: the retry is announced.
     clock.t = opens - 9 * MINUTE;
     await h.until(() => h.control.reads === 2, "second read");
-    assert.match(h.lines.filter((l) => l.includes("unavailable")).at(-1)!, /unavailable: HTTP 503; keeping the known start times; retrying in 60s$/);
+    assert.match(h.lines.filter((l) => l.includes("unavailable")).at(-1)!, /unavailable: HTTP 503; keeping the known start times; retrying in 10s$/);
     // Game 1 is due when the next read fails: it opens on this tick, so no read follows and none is announced.
     clock.t = opens + MINUTE;
     await h.until(() => h.control.reads === 3, "third read");
@@ -278,8 +278,8 @@ test("manual mode: a failed read whose last waiting game opens before the retry 
   try {
     await h.until(() => h.poller.collectionState("E2026:2") === "collecting", "game 2 open");
     h.control.schedule = "fail";
-    // The refresh fails 30 s before game 1 opens; its retry would be due 30 s after that opening.
-    clock.t = opens - 30_000;
+    // The refresh fails 5 s before game 1 opens; its retry would be due 5 s after that opening.
+    clock.t = opens - 5_000;
     await h.until(() => h.control.reads === 2, "failed refresh");
     const failed = h.lines.filter((l) => l.includes("unavailable")).at(-1)!;
     assert.match(failed, /keeping the known start times$/, "no retry is promised");

@@ -16,7 +16,7 @@ const game = (code: number, inMs: number | null, state: PlannedGame["state"] = "
   final: false,
   ...extra,
 });
-const plan = (games: PlannedGame[], { now = NOW, limit = 12, maxTrackingMs = null as number | null } = {}) =>
+const plan = (games: PlannedGame[], { now = NOW, limit = 10, maxTrackingMs = null as number | null } = {}) =>
   planCollection({ games, now, limit, maxTrackingMs });
 
 test("a game opens exactly at start minus OPEN_BEFORE_MS, not a millisecond before", () => {
@@ -29,13 +29,13 @@ test("a game with no known start opens at once", () => {
   assert.deepEqual(plan([game(1, null)]).open, ["E2026:1"]);
 });
 
-test("finished and expired games hold no slot, so a due game opens beside 12 of them", () => {
-  const done = Array.from({ length: 12 }, (_, i) => game(100 + i, -3 * HOUR, i % 2 ? "finished" : "expired"));
+test("finished and expired games hold no slot, so a due game opens beside 10 of them", () => {
+  const done = Array.from({ length: 10 }, (_, i) => game(100 + i, -3 * HOUR, i % 2 ? "finished" : "expired"));
   assert.deepEqual(plan([...done, game(1, -HOUR)]).open, ["E2026:1"]);
 });
 
-test("with 12 collecting, due games are excluded in start order, and a freed slot admits the earliest", () => {
-  const collecting = Array.from({ length: 12 }, (_, i) => game(100 + i, -HOUR, "collecting"));
+test("with 10 collecting, due games are excluded in start order, and a freed slot admits the earliest", () => {
+  const collecting = Array.from({ length: 10 }, (_, i) => game(100 + i, -HOUR, "collecting"));
   const later = game(5, -5 * 60_000),
     earlier = game(9, -20 * 60_000);
   const full = plan([...collecting, later, earlier]);
@@ -49,7 +49,7 @@ test("with 12 collecting, due games are excluded in start order, and a freed slo
 });
 
 test("ties in start time go by game code, and unknown starts come first", () => {
-  const collecting = Array.from({ length: 11 }, (_, i) => game(100 + i, -HOUR, "collecting"));
+  const collecting = Array.from({ length: 9 }, (_, i) => game(100 + i, -HOUR, "collecting"));
   const r = plan([...collecting, game(30, -HOUR), game(20, -HOUR), game(40, null)]);
   assert.deepEqual(r.open, ["E2026:40"]);
   assert.deepEqual(r.exclude, ["E2026:20", "E2026:30"]);
@@ -73,7 +73,7 @@ test("without a start, the deadline counts from the opening", () => {
 });
 
 test("an expiry frees its slot for a due game in the same plan", () => {
-  const collecting = Array.from({ length: 12 }, (_, i) => game(100 + i, -HOUR, "collecting"));
+  const collecting = Array.from({ length: 10 }, (_, i) => game(100 + i, -HOUR, "collecting"));
   collecting[3] = game(103, -7 * HOUR, "collecting");
   const r = plan([...collecting, game(1, -60_000, "excluded")], { maxTrackingMs: 6 * HOUR });
   assert.deepEqual([r.expire, r.admit], [["E2026:103"], ["E2026:1"]]);

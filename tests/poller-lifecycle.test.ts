@@ -58,19 +58,19 @@ function lifecycle(
   };
 }
 
-test("13 started games: 12 collect, the 13th is excluded once, logged, and makes no request", async () => {
+test("11 started games: 10 collect, the 11th is excluded once, logged, and makes no request", async () => {
   const clock = { t: Date.now() };
-  const starts = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [i + 1, clock.t - MINUTE]));
+  const starts = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [i + 1, clock.t - MINUTE]));
   const h = lifecycle(starts, clock, null);
   try {
     await delay(800);
     await h.advance(30_000);
-    assert.equal(h.poller.collecting().length, 12);
-    assert.deepEqual(h.poller.excludedKeys(), ["E2026:13"], "same start: the highest game code waits");
-    assert.equal(h.poller.collectionState("E2026:13"), "excluded");
-    assert.equal(h.lines.filter((l) => l.endsWith("E2026:13 excluded: 12 games collecting")).length, 1);
-    assert.ok(!h.requests.includes("13"), "an excluded game makes no request");
-    assert.ok(h.requests.includes("12"));
+    assert.equal(h.poller.collecting().length, 10);
+    assert.deepEqual(h.poller.excludedKeys(), ["E2026:11"], "same start: the highest game code waits");
+    assert.equal(h.poller.collectionState("E2026:11"), "excluded");
+    assert.equal(h.lines.filter((l) => l.endsWith("E2026:11 excluded: 10 games collecting")).length, 1);
+    assert.ok(!h.requests.includes("11"), "an excluded game makes no request");
+    assert.ok(h.requests.includes("10"));
   } finally {
     await h.finish();
   }
@@ -78,28 +78,28 @@ test("13 started games: 12 collect, the 13th is excluded once, logged, and makes
 
 test("expiry stops a game without a final, keeps its data, and frees its slot for the excluded game", async () => {
   const clock = { t: Date.now() };
-  // Games 1-12 started 50 minutes ago; game 13 started 5 minutes ago, so it waits for a slot.
-  const starts: Record<number, number> = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, clock.t - 50 * MINUTE]));
-  starts[13] = clock.t - 5 * MINUTE;
+  // Games 1-10 started 50 minutes ago; game 11 started 5 minutes ago, so it waits for a slot.
+  const starts: Record<number, number> = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, clock.t - 50 * MINUTE]));
+  starts[11] = clock.t - 5 * MINUTE;
   const h = lifecycle(starts, clock, HOUR);
   try {
     await delay(800);
-    assert.equal(h.poller.collectionState("E2026:13"), "excluded");
+    assert.equal(h.poller.collectionState("E2026:11"), "excluded");
     // Game 1 holds valid data from before the expiry.
     h.stores[0].apply({ at: Date.now(), endpoint: "header", httpStatus: 200, data: header.data });
     const data = JSON.stringify(h.stores[0].state.data);
     assert.ok(h.stores[0].state.data.header, "seeded header");
     await h.advance(11 * MINUTE);
     assert.equal(h.poller.collectionState("E2026:1"), "expired");
-    assert.equal(h.poller.collectionState("E2026:13"), "collecting", "admitted into a freed slot");
+    assert.equal(h.poller.collectionState("E2026:11"), "collecting", "admitted into a freed slot");
     assert.match(h.text(), /E2026:1 tracking expired: no final 1 h after its start; polling stopped/);
-    assert.match(h.text(), /E2026:13 collecting: a slot freed/);
+    assert.match(h.text(), /E2026:11 collecting: a slot freed/);
     assert.ok(Object.values(h.stores[0].state.sources).every((s) => s.nextCheckAt === null));
     assert.equal(JSON.stringify(h.stores[0].state.data), data, "the last valid data is kept");
     const before = h.requests.filter((c) => c === "1").length;
     await h.advance(5 * MINUTE);
     assert.equal(h.requests.filter((c) => c === "1").length, before, "no request after expiry");
-    assert.ok(h.requests.includes("13"), "the admitted game is polled");
+    assert.ok(h.requests.includes("11"), "the admitted game is polled");
     assert.deepEqual(h.poller.excludedKeys(), []);
     assert.ok(!h.poller.collecting().includes("E2026:1"));
     assert.ok(h.statusCalls() >= 3, "opening, exclusion, and expiry each report a status change");
@@ -266,7 +266,7 @@ const ENDPOINT_PATHS = [
 
 test("opening, exclusion, the final first seen, and finishing each report one lifecycle change", async () => {
   const clock = { t: Date.now() };
-  const starts = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [i + 1, clock.t - MINUTE]));
+  const starts = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [i + 1, clock.t - MINUTE]));
   const finalBodies = new Map(recording.events.filter((e) => e.data !== undefined).map((e) => [e.endpoint, JSON.stringify(e.data)]));
   const changes: string[] = [];
   const stores = Object.keys(starts).map((g) => new GameStore("E2026", g, "live"));
@@ -288,13 +288,13 @@ test("opening, exclusion, the final first seen, and finishing each report one li
   const running = poller.run();
   try {
     await delay(1500);
-    assert.equal(changes.filter((c) => c === "E2026:13 excluded").length, 1);
-    assert.equal(changes.filter((c) => /^E2026:\d+ collecting$/.test(c)).length, 12, "twelve openings");
+    assert.equal(changes.filter((c) => c === "E2026:11 excluded").length, 1);
+    assert.equal(changes.filter((c) => /^E2026:\d+ collecting$/.test(c)).length, 10, "ten openings");
     assert.equal(changes.filter((c) => c === "E2026:1 collecting final").length, 1, "the final first seen");
     clock.t += 11 * MINUTE;
     await delay(800);
     assert.equal(changes.filter((c) => c === "E2026:1 finished final").length, 1);
-    assert.equal(changes.filter((c) => c === "E2026:13 collecting").length, 1, "admitted into the freed slot");
+    assert.equal(changes.filter((c) => c === "E2026:11 collecting").length, 1, "admitted into the freed slot");
   } finally {
     poller.stop.abort();
     await running;

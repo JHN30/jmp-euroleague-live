@@ -15,7 +15,7 @@ test("no flags keep the local defaults", () => {
   assert.equal(o.publicOrigin, null);
   assert.equal(o.live, false);
   assert.deepEqual(o.games, ["66"], "playback loads only the default game");
-  assert.equal(o.intervalSeconds, 30);
+  assert.equal(o.intervalSeconds, 10);
   assert.equal(o.log, true);
   assert.equal(o.record, true);
   assert.equal(o.recordDir, "recordings");
@@ -64,7 +64,7 @@ test("--public-origin rejects anything that is not a bare http(s) origin", () =>
 });
 
 test("existing CLI rules still apply", () => {
-  assert.throws(() => parse(["--games", "1,2,3,4,5,6,7,8,9,10,11,12,13"]), /up to 12 games/);
+  assert.throws(() => parse(["--games", "1,2,3,4,5,6,7,8,9,10,11"]), /up to 10 games/);
   assert.throws(() => parse(["--interval", "2"]), /at least 3/);
   assert.throws(() => parse(["--resource-interval", "0"]), /--resource-interval/);
   assert.throws(() => parse(["--season", "2026"]), /--season E2026/);
@@ -121,8 +121,8 @@ test("playback --games picks recordings: default 66, a list as given, all for ev
   assert.deepEqual(parse(["--games", "84,85,86"]).games, ["84", "85", "86"]);
   assert.deepEqual(parse(["--games", "all"]).games, []);
   assert.deepEqual(parse(["--live"]).games, ["48"]);
-  assert.throws(() => parse(["--live", "--games", "all"]), /up to 12 games/);
-  assert.throws(() => parse(["--games", "x"]), /up to 12 games/);
+  assert.throws(() => parse(["--live", "--games", "all"]), /up to 10 games/);
+  assert.throws(() => parse(["--games", "x"]), /up to 10 games/);
 });
 
 test("--help and -h ask for help, even next to an invalid argument, and keep every default", () => {

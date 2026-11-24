@@ -49,12 +49,12 @@ test('live polling sends one snapshot then only changes, including health-only u
   const lines=[...server.output().matchAll(fetchLine)];
   assert.ok(lines.length>=14,`expected fetch log lines, got:\n${server.output()}`);
   assert.deepEqual(new Set(lines.map(l=>l[3])),new Set(['baseline','changed','unchanged','empty']));
-  // Core endpoints are scheduled at the interval, supplementary at twice it, and an empty body doubles the delay.
+  // Core endpoints are scheduled at the interval, supplementary at 1.5x it, and an empty body multiplies the delay by 1.5.
   assert.ok(lines.some(l=>l[1]==='header'&&l[3]!=='empty'&&l[4]==='3.0'));
-  assert.ok(lines.some(l=>l[1]==='points'&&l[3]!=='empty'&&l[4]==='6.0'));
-  assert.ok(lines.some(l=>l[1]==='header'&&l[3]==='empty'&&l[4]==='6.0'));
+  assert.ok(lines.some(l=>l[1]==='points'&&l[3]!=='empty'&&l[4]==='4.5'));
+  assert.ok(lines.some(l=>l[1]==='header'&&l[3]==='empty'&&l[4]==='4.5'));
   assert.match(server.output(),/--interval 3s/);
-  assert.match(server.output(),/Schedule: .*pushed as one update, at most 2 requests per game and 4 in total at once; about 1\.7 req\/s with 1 game open/);
+  assert.match(server.output(),/Schedule: .*pushed as one update, at most 2 requests per game and 4 in total at once; about 1\.9 req\/s with 1 game open/);
   for(let i=0;i<30&&!/stream 2 opened/.test(server.output());i++)await delay(100);
   assert.match(server.output(),/stream 1 opened E2026:48 at revision \d+ \(1 watching\)/);
   assert.match(server.output(),/stream 2 opened E2026:48 at revision \d+ \(2 watching\)/);
@@ -263,7 +263,7 @@ test('/api/status reports the schedule and collection in manual live mode, from 
   assert.equal(status!.schedule!.state,'ok');
   assert.ok(status!.schedule!.fixtures!>0);
   assert.equal(status!.schedule!.error,null);
-  assert.deepEqual(status!.collection,{state:'running',halt:null,limit:12,collecting:['E2026:48'],excluded:[]});
+  assert.deepEqual(status!.collection,{state:'running',halt:null,limit:10,collecting:['E2026:48'],excluded:[]});
   assert.equal(status!.maxTrackingHours,null);
   // The game has opened, so manual mode plans no further read.
   assert.equal(status!.schedule!.nextAttemptAt,null);
@@ -303,7 +303,7 @@ test('/api/status in playback reports no schedule and no collection',{timeout:30
  const server=await startServer(['--production']);
  try{
   const status=await (await fetch(server.base+'/api/status')).json() as ServiceStatus;
-  assert.deepEqual(status,{mode:'playback',schedule:null,collection:{state:'running',halt:null,limit:12,collecting:[],excluded:[]},window:null,maxTrackingHours:null});
+  assert.deepEqual(status,{mode:'playback',schedule:null,collection:{state:'running',halt:null,limit:10,collecting:[],excluded:[]},window:null,maxTrackingHours:null});
  }finally{await server.stop();}
 });
 test('/api/games gives each live game its collection state, and --max-tracking shows in /api/status',{timeout:30000},async()=>{

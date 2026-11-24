@@ -345,8 +345,8 @@ checks do not make the Blueprint unusable.
   for process health with no upstream calls, even after a 403/429
 - Service status: `GET /api/status` (schedule read, collection, any 403/429 halt; from memory, no upstream
   calls; also pushed as a `status` stream event). `--schedule-refresh <minutes>` (5 to 1440, default 60)
-  sets the time between successful schedule reads; a failed read retries after 60 s, doubling up to 1 h
-- Collection lifecycle: at most 12 games collected at once (others due wait as `excluded`); `--max-tracking <hours>`
+  sets the time between successful schedule reads; a failed read retries after 10 s, doubling up to 5 min
+- Collection lifecycle: at most 10 games collected at once (others due wait as `excluded`); `--max-tracking <hours>`
   (1 to 48; default none) stops a game with no final that long after its start (`expired`, last data kept)
 - Automatic discovery: `--auto` (needs `--live`; not with `--games`) lists the games that started within the last 12 h or
   start within the next 24 h, from the cached schedule (read for the whole run). A game being collected stays listed

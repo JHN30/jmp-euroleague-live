@@ -83,11 +83,29 @@ test('timeline corrections replace old entries without duplicate events',()=>{
 test('scheduler backs off independently and slows supplementary/final feeds',()=>{
  const g=state();const source=g.state.sources.header;source.status='ok';
  assert.equal(nextPollDelay(source,'header',30000),30000);
- assert.equal(nextPollDelay(source,'points',30000),60000);
+ assert.equal(nextPollDelay(source,'points',30000),45000);
  assert.equal(nextPollDelay(source,'header',30000,true),120000);
  assert.equal(nextPollDelay(source,'header',10000,true),120000,'a final game is checked every 2 minutes');
- source.status='empty';source.failures=1;assert.equal(nextPollDelay(source,'header',30000),60000);
- source.failures=9;assert.equal(nextPollDelay(source,'header',30000),300000);
+ source.status='empty';source.failures=1;assert.equal(nextPollDelay(source,'header',30000),45000);
+ source.failures=9;assert.equal(nextPollDelay(source,'header',30000),60000);
+});
+test('failures back off by 1.5x per consecutive failure, capped at 60 s core and 90 s supplementary, never below the normal wait',()=>{
+ const s=state().state.sources.header;
+ const waits=(endpoint:'header'|'points',interval:number,final=false)=>[1,2,3,4,5,6,20,200].map(failures=>{s.status='error';s.failures=failures;return nextPollDelay(s,endpoint,interval,final);});
+ assert.deepEqual(waits('header',10000),[15000,22500,33750,50625,60000,60000,60000,60000]);
+ assert.deepEqual(waits('points',10000),[22500,33750,50625,75938,90000,90000,90000,90000]);
+ // Interval 20: core 20 s, supplementary 30 s.
+ assert.deepEqual(waits('header',20000).slice(0,3),[30000,45000,60000]);
+ assert.deepEqual(waits('points',20000).slice(0,3),[45000,67500,90000]);
+ // Interval 50: the first failure already reaches the cap.
+ assert.deepEqual(waits('header',50000).slice(0,2),[60000,60000]);
+ assert.deepEqual(waits('points',50000).slice(0,2),[90000,90000]);
+ // A normal wait above the cap: a failing endpoint is never polled faster than a healthy one.
+ assert.deepEqual(waits('header',100000).slice(0,2),[100000,100000]);
+ assert.deepEqual(waits('points',100000).slice(0,2),[150000,150000]);
+ assert.deepEqual(waits('header',10000,true).slice(0,3),[120000,120000,120000],'a failing final game stays at 2 minutes');
+ // A valid response resets the wait.
+ s.status='ok';s.failures=0;assert.equal(nextPollDelay(s,'header',10000),10000);assert.equal(nextPollDelay(s,'points',10000),15000);
 });
 test('a restriction stops every game: no request starts once the first 429 is applied',async()=>{
  const original=globalThis.fetch;let calls=0,late=0;const a=state(),b=new GameStore('E2026','49','live');const lines:string[]=[];
@@ -111,11 +129,11 @@ test('apply classifies each observation for the terminal log',()=>{
  assert.equal(g.apply({at,endpoint:'header',httpStatus:429,error:'HTTP 429'}),'blocked');
  assert.equal(g.state.data.header?.score[0],101);
 });
-test('3-second minimum interval and multipliers: core at the interval, supplementary at twice, backoff capped',()=>{
+test('3-second minimum interval and multipliers: core at the interval, supplementary at 1.5x, backoff capped',()=>{
  const g=state();const s=g.state.sources.header;s.status='ok';
- assert.equal(nextPollDelay(s,'header',3000),3000);assert.equal(nextPollDelay(s,'shootinggraphic',3000),6000);
- assert.equal(nextPollDelay(s,'header',10000),10000);assert.equal(nextPollDelay(s,'comparison',10000),20000);
- s.status='empty';s.failures=4;assert.equal(nextPollDelay(s,'header',10000),160000);assert.equal(nextPollDelay(s,'points',10000),300000);
+ assert.equal(nextPollDelay(s,'header',3000),3000);assert.equal(nextPollDelay(s,'shootinggraphic',3000),4500);
+ assert.equal(nextPollDelay(s,'header',10000),10000);assert.equal(nextPollDelay(s,'comparison',10000),15000);
+ s.status='empty';s.failures=4;assert.equal(nextPollDelay(s,'header',10000),50625);assert.equal(nextPollDelay(s,'points',10000),75938);
 });
 test('apply keeps each endpoint\'s check history: totals, failed checks, response time, and the latest 30 outcomes',async()=>{
  const g=state(),s=g.state.sources.header;

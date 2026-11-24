@@ -46,7 +46,7 @@ export const knownFlags: readonly string[] = [...flags, ...valued];
 export const PLAYBACK_DEFAULT_GAME = "66";
 
 /** The most games one server collects at once. */
-export const MAX_GAMES = 12;
+export const MAX_GAMES = 10;
 
 /** What `--help` prints: every option with its value, default, and range. Keep it in step with parseOptions. */
 export const usage = `JMP Live EuroLeague demo server
@@ -66,11 +66,11 @@ Games
   --season <code>            Season, E followed by 4 digits (default E2026)
   --games <a,b,...>          Game codes, 1 to 4 digits, at most ${MAX_GAMES}. Live: games to poll (default 48; not
                              with --auto). Playback: recordings to load (default ${PLAYBACK_DEFAULT_GAME}; all: every one in data/)
-  --interval <seconds>       Core endpoint poll interval, at least 3 (default 30); others every 2x
+  --interval <seconds>       Core endpoint poll interval, at least 3 (default 10); others every 1.5x
 
 Schedule and collection
   --schedule-refresh <min>   Minutes between successful schedule reads, 5 to 1440 (default 60); a failed
-                             read retries after 60 s, doubling up to 1 h
+                             read retries after 10 s, doubling up to 5 min
   --max-tracking <hours>     Stop a game with no final this long after its start, 1 to 48
                              (default 6 with --auto, otherwise none)
 
@@ -153,10 +153,10 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   const allRecordings = !live && parsed.get("--games") === "all";
   const season = arg("--season", "E2026"),
     games = allRecordings ? [] : arg("--games", live ? "48" : PLAYBACK_DEFAULT_GAME).split(",");
-  const intervalSeconds = Number(arg("--interval", "30")),
+  const intervalSeconds = Number(arg("--interval", "10")),
     resourceSeconds = Number(arg("--resource-interval", "60"));
   if (!/^E\d{4}$/.test(season) || (!games.length && !allRecordings) || games.length > MAX_GAMES || games.some((g) => !/^\d{1,4}$/.test(g)))
-    throw Error("Use --season E2026 --games 49,50 (up to 12 games)");
+    throw Error(`Use --season E2026 --games 49,50 (up to ${MAX_GAMES} games)`);
   if (!Number.isFinite(intervalSeconds) || intervalSeconds < 3)
     throw Error("--interval must be a number of seconds, at least 3");
   const port = parsed.get("--port");

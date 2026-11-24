@@ -32,10 +32,10 @@ easier to understand, and quick to read when you only want to check the game.
 
 ## 3. Features - What does the MVP need?
 
-Already working (build-plan items 1 to 27, apart from 19):
+Already working (build-plan items 1 to 35, apart from 19 and 28):
 
 - **Collection:** live polling of the seven `live.euroleague.net/api/` endpoints for up to
-  12 games from one central scheduler, independent of visitor count.
+  10 games from one central scheduler, independent of visitor count.
   - Concurrent per-game bursts and start-time scheduling: each game is polled from 5
     minutes before its start until 10 minutes after its final.
   - The last valid data is kept through empty, invalid, and failed responses, with
@@ -59,20 +59,24 @@ Already working (build-plan items 1 to 27, apart from 19):
   - automatic discovery of games from the schedule.
 
   The reviewed design is in `blueprint/reference/unattended-hosting.md`.
+- **Shipping groundwork (29 to 35):** separate `backend/` and `frontend/` packages aligned
+  with the main project, its daisyUI theme, the `live` Postgres schema with restart
+  recovery and finished games, and a collector lease.
 
 Next:
 
-- **Faster concurrent polling (19):** 7 games are proven at a 10 s interval (2026-10-30).
-  A 5 s interval is still untested.
-- **Shipping (29 to 35, then 28):** separate `backend/` and `frontend/` packages aligned
-  with the main project, its daisyUI theme, the `live` Postgres schema with restart
-  recovery and finished games, a collector lease, and then the Render release. See §4, §5,
-  and §8.
+- **Polling rate tuning (19):** testing showed faster polling is not needed; instead the
+  rates are adjusted. Supplementary endpoints every 1.5× the interval (default 10 s);
+  failures back off 1.5× per consecutive failure up to 60 s (core) and 90 s
+  (supplementary), never below the endpoint's normal wait; at most 10 games at once; a
+  failed schedule read retries from 10 s, doubling up to 5 min.
+- **Hosted staging release (28):** the Render release, last. See §5 and §8.
 
 ## 4. Data - What are we storing?
 
-Until build-plan 32 to 35 ship there is no database: all live state is in memory and
-rebuilt from the feed after a restart.
+Live state is held in memory. With a database (build-plan 32 to 35) a live run also
+writes it to Postgres, and a restart restores it from there; without one it is rebuilt
+from the feed after a restart.
 
 - **In memory, per game:**
   - normalized endpoint data;
@@ -224,14 +228,14 @@ which keeps its own deployment and consumes this service.
   season schedule at `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/games`.
   - The schedule is read only to discover games and to time each game's polling. It is
     read at startup, then on a configurable refresh (hourly by default), with retries from
-    60 s after a failure. It is never read per poll.
+    10 s after a failure, doubling up to 5 min. It is never read per poll.
   - No other v2/v3 APIs are used.
   - Upstream request volume must not grow with visitors.
 - A 403 or 429 from any upstream source stops all polling, with no automatic retry; the
-  operator restarts the service after checking. Permitted upstream rates are unknown,
-  faster polling must be raised gradually and watched, and 7 games at a 10 s interval are
+  operator restarts the service after checking. Permitted upstream rates are unknown, so
+  any rate increase must be raised gradually and watched; 7 games at a 10 s interval are
   proven.
-- Up to 12 games are collected at once per server. Game codes are supplied manually and
+- Up to 10 games are collected at once per server. Game codes are supplied manually and
   verified independently, or discovered with `--auto`: every game that started within the
   last 12 hours or starts within the next 24 hours is listed.
   - The window only discovers games. A game being collected stays until its final

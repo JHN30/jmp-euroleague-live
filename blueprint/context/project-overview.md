@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 1f50198d3274ef7d5ed158003e6dac493a55608edd28eda5a2d90ebed74a4e2e -->
+<!-- blueprint:source-hash 324b8f9bc73310b7a3920aac1869d1ca2877736b8f283f67defe1eb99b4f9a47 -->
 
 > The JMP live EuroLeague service: one server polls the official live feed and pushes game state over Server-Sent Events. A separate app from the main JMP repository for now, hosted on its own and consumed by the main app later; its page is the proving ground for presentation.
 
@@ -20,10 +20,10 @@ No accounts or access tiers.
 
 - Local, single-operator use (server binds `127.0.0.1`, the event stream accepts only localhost origins), or one unattended hosted instance. No auth or accounts. Never more than one polling instance.
 - Database (from 32): Postgres in the `live` schema of the main JMP database only; no other schema is created, migrated, or written.
-- Upstream: the seven `https://live.euroleague.net/api/` endpoints (Header, BoxScore, PlaybyPlay, Points, Evolution, Comparison, ShootingGraphic), plus the season schedule `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/games`, read only to discover games and time polling: at startup, then on a configurable refresh (hourly by default), retrying from 60 s after a failure; never per poll. No other v2/v3 APIs.
+- Upstream: the seven `https://live.euroleague.net/api/` endpoints (Header, BoxScore, PlaybyPlay, Points, Evolution, Comparison, ShootingGraphic), plus the season schedule `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/games`, read only to discover games and time polling: at startup, then on a configurable refresh (hourly by default), retrying from 10 s after a failure, doubling up to 5 min; never per poll. No other v2/v3 APIs.
 - Upstream request volume never grows with visitors: one central scheduler.
-- 403 or 429 from any upstream source stops all polling, with no automatic retry; the operator restarts after checking. Permitted rates are unknown, so raise polling speed gradually. 7 games at a 10 s interval are proven (2026-10-30).
-- Up to 12 games collected at once. Codes supplied manually, or discovered with `--auto` (started within the last 12 h or starting within the next 24 h). The window only discovers: a collected game stays until its final correction window or maximum tracking time ends. Due games take slots ahead of finished ones.
+- 403 or 429 from any upstream source stops all polling, with no automatic retry; the operator restarts after checking. Permitted rates are unknown, so raise any rate increase gradually. 7 games at a 10 s interval are proven (2026-10-30).
+- Up to 10 games collected at once. Codes supplied manually, or discovered with `--auto` (started within the last 12 h or starting within the next 24 h). The window only discovers: a collected game stays until its final correction window or maximum tracking time ends. Due games take slots ahead of finished ones.
 - Process health is separate from collection status: a 403/429 never triggers a restart; health and status checks make no upstream calls.
 
 ## Features
@@ -56,10 +56,6 @@ Shipped, in build-plan order (1 to 9 adopted from existing code):
 25. **Recorded games in playback** - `npm run record` turns a live recording folder into `data/<season>-<game>.json.gz`; playback serves every game found.
 26. **Live games strip** - game tiles (codes, score or start, period and clock, LIVE, Final), live first; also in playback.
 27. **Unattended hosting** (27a-27d; design in `blueprint/reference/unattended-hosting.md`) - `--host`, `--port`/`PORT`, `--public-origin`; `/healthz`; cached schedule with retry and `/api/status` plus a `status` event; collection states (scheduled, collecting, excluded, finished, expired) with a 12-game limit and `--max-tracking`; `--auto` discovery with a no-games state.
-
-Next, in build-plan order:
-
-19. **Faster concurrent polling** - toward a 5 s interval across 6 to 10 games without being blocked.
 29. **Backend and frontend folders** - `server/`, `scripts/`, `data/` into `backend/`; `src/`, `index.html`, Vite config into `frontend/`; each with its own ESM `package.json`; `shared/` imported by both; a root npm workspace runs them; `npm run dev` starts the backend API on 3001 and a separate Vite dev server proxying `/api`, with the same options; tests stay one root suite; behavior, options, and test results unchanged.
 30. **Tooling alignment** - Vite 8, `@vitejs/plugin-react` 6, TypeScript 7 for all TypeScript; oxlint with React hooks and refresh rules (typescript-eslint does not support TS 7); backend compiled with `tsc` to `backend/dist` and started from there, replacing `tsx` at runtime; nodemon in dev except in `--live` runs; the dev launcher exits non-zero when the page server fails (F-04). Other main-project libraries are added by the feature that first uses them.
 31. **Production theme** - daisyUI with the main project's current `index.css` (`dark-euroleague`; the user supplies a fresh copy when this starts); existing tokens and classes mapped without collisions with daisyUI component classes; layout preserved.
@@ -67,13 +63,17 @@ Next, in build-plan order:
 33. **Live data tables** - endpoint rows keyed by season and game, written only on change, one transaction per game; live viewers keep reading memory over SSE.
 34. **Restart recovery and finished games** - games and collection state loaded at start so a restart resumes without repeating a final window; finished games served from the database where `data/` and `recordings/` do not exist; local `data/` playback unchanged.
 35. **Collector lease** - one row so only one instance polls; safe takeover on an overlapping deploy, released on shutdown.
+
+Next, in build-plan order:
+
+19. **Polling rate tuning** - testing showed faster polling is not needed. Supplementary endpoints every 1.5x the interval (default interval 10 s); failures back off 1.5x per consecutive failure up to 60 s core and 90 s supplementary, never below the endpoint's normal wait; at most 10 games at once; a failed schedule read retries from 10 s, doubling up to 5 min.
 28. **Hosted staging release** (last) - one always-on paid Render web service that also serves the built frontend; compiled backend; `DATABASE_URL` secret; migrations before start; `/healthz`; graceful shutdown closing the database pool; SSE validated on the Render URL, then through Cloudflare.
 
 > Delivery split: live games use SSE (22); finished games use a cached download (21). Over plain HTTP/1.1 a browser keeps about 6 connections per site, so more than about 5 live tabs stall locally; HTTPS (HTTP/2) in production lifts the limit.
 
 ## Data model
 
-Live state is in memory per server process, rebuilt from the feed after a restart until 32 to 35 ship. Per game: normalized endpoint data, source health, and collection state. Per service: the cached schedule, schedule and collection status, and any restriction. Types live in `shared/model.ts`, shared by server and client; extend them there rather than duplicating.
+Live state is in memory per server process. With a database (32 to 35) a live run also writes it to Postgres and a restart restores it from there; without one it is rebuilt from the feed after a restart. Per game: normalized endpoint data, source health, and collection state. Per service: the cached schedule, schedule and collection status, and any restriction. Types live in `shared/model.ts`, shared by server and client; extend them there rather than duplicating.
 
 ### GameState (one per game; sent whole as a `snapshot`)
 
@@ -100,7 +100,7 @@ Live state is in memory per server process, rebuilt from the feed after a restar
 
 `Player`: id, name, number, minutes, starter, playing, points, rebounds, assists, steals, blocks, turnovers, pir, plusMinus (nullable), two/three/ft (`made/attempted`).
 
-### Postgres `live` schema (planned, 32 to 35)
+### Postgres `live` schema (32 to 35)
 
 One row set per game, keyed by `(season, game)`; the feed's arrays hold flat rows, so each maps to a table:
 
