@@ -144,7 +144,7 @@ A `--live` run with a database also prints `Database: writing live data` and sto
 
 | Table | One row per | Primary key |
 | --- | --- | --- |
-| `live.games` | game: the Header (null until one arrives), the derived phase, and the play-by-play period and end flag | season, game |
+| `live.games` | game: the Header (null until one arrives), the derived phase, the play-by-play period and end flag, and the collection state below | season, game |
 | `live.quarter_scores` | team and quarter (`Quarter1`..., `Extra1`...) | season, game, team, quarter |
 | `live.team_box_lines` | team: name and totals line | season, game, team |
 | `live.player_box_lines` | player, in roster order (`ord`) | season, game, team, player_id |
@@ -161,12 +161,40 @@ viewers carry on, and the game's next burst writes everything still missing, or,
 finished, expired, or polling halted), a retry once a minute does. A connection that drops during a write (a server
 restart, a failover) is such a failure, not a crash, and a statement that gets no answer within 30 s fails the same way.
 On shutdown the writes in flight finish and every game whose last write failed gets one more attempt before the
-connection closes. Viewers are always served from memory over
-the event stream, so they never cause a database read. Nothing reads these tables yet; restart recovery is build-plan 34.
+connection closes. Viewers of a game being collected are served from memory over the event stream, so they never cause a
+database read.
+
+`live.games` also holds where each game is in collection, so a restart or deploy carries on instead of starting over:
+`collection` (`scheduled`, `collecting`, `excluded`, `finished`, `expired`), `opened_at` (when polling opened),
+`final_since` (when the final was first seen; the 10-minute correction window runs from there), `schedule` (the start
+time and facts from the season schedule, as JSON), and `data_endpoints` (which endpoints hold data, so an empty list comes
+back as empty). At startup, after the migration check, a `--live` run with a database restores:
+
+| Run | Restored |
+| --- | --- |
+| `--games` | each listed code stored as `collecting`, `finished`, or `expired` |
+| `--auto` | every `--season` game stored as `collecting`, and every `finished` or `expired` one that started within the last 12 h (or starts within 24 h), so it stays listed exactly as long as it would have without the restart |
+
+- A `collecting` game comes back with all its data and polls on the first tick, without waiting for its opening again.
+  In its correction window it polls only for the time left; if the window ran out while the server was down it is
+  `finished` at once, with no request.
+- A `finished` or `expired` game is listed from its `games` row and never polled. Its other rows are read the first time
+  someone opens it (one read per game per run, shared by viewers who arrive together), then kept in memory; the stream
+  sends that final or last state and ends with `final` or `expired`. If that read fails the stream request gets
+  `503 {"error":"Game unavailable"}`, the error is logged without credentials, and the page retries.
+- Everything else starts fresh, as before: `scheduled` and `excluded` games, games outside the `--auto` window (which
+  drop off 12 h after their start, as they always have), and games with no stored row. A stored row this service could
+  not have written is logged as `<game> not restored: <reason>; starting fresh`.
+- Startup prints one line per restored game (`E2026:54 restored: collecting, correction window ends <time>`,
+  `E2026:48 restored: finished`) and `Database: restored <n> games (<a> collecting, <b> finished, <c> expired)`. A
+  query that fails during the restore stops the run with exit code 1 (`Database restore failed: ...`).
+- Source health, a 403/429 halt, and the run's options are not stored: a restart still clears a halt. A stored finished
+  game is collected again only when it is not restored: its rows were deleted, its row cannot be restored, or, in
+  `--auto`, it has no stored start.
 
 The database tests need `LOCAL_DB_URL` on `localhost` and skip without it. They drop and recreate the `live` schema in that
-database, so `npm test` clears `live` data left by local runs; other schemas are never touched. After the tests, run
-`npm run db:migrate` (with `DB_TARGET=local`) before a local `--live` run with the database.
+database, so `npm test` clears `live` data left by local runs; other schemas are never touched. After the tests, or after
+pulling a new migration, run `npm run db:migrate` (with `DB_TARGET=local`) before a local `--live` run with the database.
 
 ### Terminal log
 

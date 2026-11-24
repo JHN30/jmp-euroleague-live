@@ -1,4 +1,4 @@
-import type { GameState, Player } from "../../../shared/model.ts";
+import { endpoints, type CollectionState, type GameSchedule, type GameState, type Player } from "../../../shared/model.ts";
 
 // A game's state as table rows (build-plan 33), and what changed between two sets of rows. Pure: no database. Columns use
 // the database names (db/schema.ts declares the same tables; a test keeps the two in step). `updated_at` is not part of a
@@ -14,7 +14,7 @@ export const TABLES = [
   "comparisons",
 ] as const;
 export type TableName = (typeof TABLES)[number];
-export type Row = Record<string, string | number | boolean | string[] | null>;
+export type Row = Record<string, string | number | boolean | string[] | GameSchedule | null>;
 /** Per table, each row by its primary key (the key columns' values as a JSON array). */
 export type GameRows = Record<TableName, Map<string, Row>>;
 export type TableChange = { upsert: Row[]; remove: Row[] };
@@ -31,7 +31,16 @@ export const PRIMARY_KEYS: Record<TableName, string[]> = {
   comparisons: ["season", "game", "kind", "ord"],
 };
 
+/**
+ * Where a game is in collection, as the poller holds it (build-plan 34): its state, when polling opened, and when its
+ * final was first seen (epoch ms, null when not yet). Stored on the game's row so a restart can resume it.
+ */
+export type Lifecycle = { collection: CollectionState; openedAt: number | null; finalSince: number | null };
+/** A game no poller has opened: what the column defaults say. */
+export const NO_LIFECYCLE: Lifecycle = { collection: "scheduled", openedAt: null, finalSince: null };
+
 const TEAMS = ["home", "away"] as const;
+const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
 const stats = (p: Player): Row => ({
   minutes: p.minutes,
@@ -55,8 +64,11 @@ const stats = (p: Player): Row => ({
 
 const keyOf = (table: TableName, row: Row) => JSON.stringify(PRIMARY_KEYS[table].map((c) => row[c]));
 
-/** The rows of a game's current state; an endpoint without data yet has none (the games row always exists). */
-export function rowsOf(state: GameState): GameRows {
+/**
+ * The rows of a game's current state and lifecycle; an endpoint without data yet has none (the games row always exists
+ * and lists the endpoints that have data).
+ */
+export function rowsOf(state: GameState, lifecycle: Lifecycle = NO_LIFECYCLE): GameRows {
   const id = { season: state.season, game: Number(state.game) };
   const rows = Object.fromEntries(TABLES.map((t) => [t, new Map<string, Row>()])) as GameRows;
   const add = (table: TableName, row: Row) => rows[table].set(keyOf(table, row), row);
@@ -93,6 +105,11 @@ export function rowsOf(state: GameState): GameRows {
     phase: state.phase,
     actual_period: playbyplay?.actualPeriod ?? null,
     play_by_play_ended: playbyplay?.ended ?? null,
+    collection: lifecycle.collection,
+    opened_at: iso(lifecycle.openedAt),
+    final_since: iso(lifecycle.finalSince),
+    schedule: state.schedule ?? null,
+    data_endpoints: endpoints.filter((e) => state.data[e] !== undefined),
   });
 
   boxscore?.forEach((box, i) => {

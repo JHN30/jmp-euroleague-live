@@ -153,3 +153,8 @@ test("server --help prints the options and exits 0 without starting or writing a
   assert.equal(out, `${usage}\n`);
   assert.equal(logs(), before);
 });
+
+test("--games codes drop leading zeros, so 048 is the same game as 48", () => {
+  assert.deepEqual(parse(["--live", "--games", "048,0007,50"]).games, ["48", "7", "50"]);
+  assert.deepEqual(parse(["--games", "066"]).games, ["66"]);
+});

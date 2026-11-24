@@ -9,7 +9,8 @@
 //  MOCK_SCHEDULE          the v2 season schedule: unset or `fail` answers 503, `429` answers 429, otherwise a JSON map
 //                         of game code to seconds from the request until its start, e.g. {"48":1500}. The body also
 //                         holds entries with bad dates and other codes, which the server must skip.
-//  MOCK_UPSTREAM_TRACE    set to 1 to print `mock-upstream <host><path>` on stderr for every upstream request.
+//  MOCK_UPSTREAM_TRACE    set to 1 to print `mock-upstream <host><path>` (plus ` gamecode=<n>` for game requests) on stderr
+//                         for every upstream request.
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {loadRecording} from '../../backend/src/recordings.ts';
@@ -42,7 +43,7 @@ const scheduleBody=()=>{
 };
 globalThis.fetch=async(input,init)=>{
  const url=new URL(input instanceof Request?input.url:String(input));
- if(process.env.MOCK_UPSTREAM_TRACE==='1'&&url.hostname.endsWith('euroleague.net'))process.stderr.write(`mock-upstream ${url.hostname}${url.pathname}\n`);
+ if(process.env.MOCK_UPSTREAM_TRACE==='1'&&url.hostname.endsWith('euroleague.net'))process.stderr.write(`mock-upstream ${url.hostname}${url.pathname}${url.searchParams.has('gamecode')?` gamecode=${url.searchParams.get('gamecode')}`:''}\n`);
  if(url.hostname==='api-live.euroleague.net'){
   if(latency)await delay(latency);
   if(!url.pathname.endsWith('/games'))return respond('',404);

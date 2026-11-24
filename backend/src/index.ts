@@ -8,16 +8,17 @@ import { finishedGame } from "./timeline.ts";
 import { gamesRouter } from "./routes/games.ts";
 import { eventsRouter, type StreamWindow } from "./routes/events.ts";
 import type { GameListing, ServiceStatus } from "../../shared/model.ts";
-import { Poller, describeSchedule, timestamp } from "./live.ts";
+import { FINAL_WINDOW_MS, Poller, describeSchedule, timestamp } from "./live.ts";
 import { OPEN_BEFORE_MS } from "./schedule.ts";
 import { LIST_AFTER_MS, LIST_BEFORE_MS } from "./fixtures.ts";
 import { Recorder } from "./recorder.ts";
 import { ResourceMonitor } from "./resources.ts";
 import { MAX_GAMES, parseOptions, usage } from "./options.ts";
 import { backendRoot } from "./paths.ts";
-import { databaseConfig, databaseHost, redact } from "./db/env.ts";
+import { databaseConfig, databaseHost, errorText, redact } from "./db/env.ts";
 import { openDatabase } from "./db/migrate.ts";
 import { createWriter, type Writer } from "./db/writer.ts";
+import { dataFromRows, readGameRows, readStoredGames, restorable, restoredStore, storedGame, type StoredGame } from "./db/restore.ts";
 // The backend package folder: data/, logs/, recordings/, and ../frontend/dist are relative to it.
 const root = backendRoot;
 const options = parseOptions(process.argv.slice(2), process.env);
@@ -131,7 +132,34 @@ const serviceStatus = (): ServiceStatus => ({
     : null,
   maxTrackingHours: options.maxTrackingHours,
 });
-const events = eventsRouter(() => stores, listings, windowOf, port, log, publicOrigin, serviceStatus);
+// Restored finished and expired games whose rows have not been read yet: they hold only their games row (header, phase,
+// schedule), so they are never handed to the writer, whose first write of a game replaces its rows. The first stream
+// request reads the rest, once (concurrent requests share the read), and keeps it.
+const unread = new Set<string>();
+const loading = new Map<string, Promise<void>>();
+let redactDatabase = (message: string) => message;
+const readRows = (store: GameStore): Promise<void> | null => {
+  const { key, season: s, game } = store.state;
+  if (!unread.has(key) || !database) return null;
+  let read = loading.get(key);
+  if (!read) {
+    read = readGameRows(database.pool, s, [game])
+      .then((rows) => {
+        store.state.data = dataFromRows(rows.get(game)!);
+        unread.delete(key);
+      })
+      .catch((e: unknown) => {
+        throw Error(redactDatabase(errorText(e)));
+      })
+      .finally(() => loading.delete(key));
+    loading.set(key, read);
+  }
+  return read;
+};
+const write = (store: GameStore) => {
+  if (!unread.has(store.state.key)) writer?.update(store);
+};
+const events = eventsRouter(() => stores, listings, windowOf, port, log, publicOrigin, serviceStatus, readRows);
 // Process health only: it answers while the server serves HTTP, whatever the schedule, the polling, or a 403/429 say, so
 // a platform health check never restarts the service to resume polling. No upstream calls.
 app.get("/api/status", (_req, res) => {
@@ -157,7 +185,7 @@ let writer: Writer | null = null;
 poller = live
   ? new Poller(stores, interval, (store) => {
       events.broadcast(store);
-      writer?.update(store);
+      write(store);
     }, log, (store, endpoint, result) => {
       recorderFor(store)?.record(endpoint, result);
       monitor?.countRequest(result.bytes);
@@ -174,9 +202,12 @@ poller = live
         for (const key of removed) {
           recorders.delete(key);
           writer?.forget(key);
+          unread.delete(key);
         }
         events.sync();
       },
+      // A new collection state, opening, or final first seen is stored for a restart (nothing goes to viewers).
+      onLifecycle: write,
     })
   : null;
 let resourceTimer: NodeJS.Timeout | null = null;
@@ -187,8 +218,58 @@ const address =
     : `listening on ${host.includes(":") ? `[${host}]` : host}:${port}${publicOrigin ? ` · public origin ${publicOrigin}` : ""}`;
 let database: Awaited<ReturnType<typeof openDatabase>> | null = null;
 let databaseLine: string | null = null;
+// Printed after the startup banner: one line per restored game, then the count.
+const restoreLines: string[] = [];
+/**
+ * Puts the stored games this run restores (db/restore.ts `restorable`) in place before polling starts: a collecting game
+ * with all its rows, a finished or expired one with its games row only. A failed query stops the run; a row that cannot
+ * be restored is logged and its game starts fresh.
+ */
+async function restoreGames(pool: NonNullable<typeof database>["pool"]) {
+  const candidates: StoredGame[] = [];
+  for (const row of await readStoredGames(pool, season, auto ? null : games)) {
+    try {
+      candidates.push(storedGame(row));
+    } catch (e) {
+      restoreLines.push(`${timestamp()} ${season}:${String(row.game)} not restored: ${errorText(e)}; starting fresh`);
+    }
+  }
+  const chosen = restorable(candidates, auto ? null : games, Date.now());
+  const collecting = chosen.filter((g) => g.lifecycle.collection === "collecting").map((g) => g.game);
+  const rows = collecting.length ? await readGameRows(pool, season, collecting) : new Map();
+  const counts = { collecting: 0, finished: 0, expired: 0 };
+  for (const stored of chosen) {
+    const { collection, finalSince } = stored.lifecycle;
+    const key = `${season}:${stored.game}`;
+    let data = null;
+    if (collection === "collecting") {
+      try {
+        data = dataFromRows(rows.get(stored.game));
+      } catch (e) {
+        restoreLines.push(`${timestamp()} ${key} not restored: ${errorText(e)}; starting fresh`);
+        continue;
+      }
+    }
+    const store = restoredStore(stored, data);
+    const i = stores.findIndex((s) => s.state.key === key);
+    if (i >= 0) stores[i] = store;
+    else stores.push(store);
+    if (collection !== "collecting") unread.add(key);
+    poller!.restore(key, stored.lifecycle);
+    counts[collection as keyof typeof counts]++;
+    const window = collection === "collecting" && finalSince !== null ? `, correction window ends ${new Date(finalSince + FINAL_WINDOW_MS).toISOString()}` : "";
+    restoreLines.push(`${timestamp()} ${key} restored: ${collection}${window}`);
+  }
+  events.sync();
+  for (const store of stores) events.reset(store);
+  const n = counts.collecting + counts.finished + counts.expired;
+  restoreLines.push(`Database: restored ${n} game${n === 1 ? "" : "s"} (${counts.collecting} collecting, ${counts.finished} finished, ${counts.expired} expired)`);
+}
 // Installed before the startup database check, so a stop during it is not lost (see below).
 let stopping = false;
+// Startup and shutdown may both close the pool (a stop can land during the startup restore); pg refuses a second end().
+let poolEnded: Promise<void> | null = null;
+const endPool = () => (database ? (poolEnded ??= database.pool.end()) : Promise.resolve());
 const shutdown = async () => {
   if (stopping) return;
   stopping = true;
@@ -199,7 +280,7 @@ const shutdown = async () => {
   if (server.listening) server.close();
   // Writes in flight finish, and a failed one gets a last attempt, before the pool closes.
   await writer?.close();
-  await database?.pool.end();
+  await endPool();
 };
 process.on("SIGINT", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
@@ -211,17 +292,26 @@ if (live) {
   if (config.url) {
     const url = config.url;
     database = await openDatabase(url, (message) => log(`${timestamp()} Database: idle connection error: ${message}`));
-    writer = createWriter(database.pool, log, (message) => redact(message, url));
+    redactDatabase = (message) => redact(message, url);
+    writer = createWriter(database.pool, log, redactDatabase, { lifecycle: (key) => poller!.lifecycle(key) });
+    if (!stopping)
+      await restoreGames(database.pool).catch(async (e: unknown) => {
+        // A stop during the restore closes the pool under it: that is the stop, not a failure.
+        if (stopping) return;
+        await endPool();
+        throw Error(`Database restore failed: ${redactDatabase(errorText(e))}`);
+      });
     const n = database.applied;
     databaseLine = `Database: connected · ${config.target} · ${databaseHost(config.url)} · live schema · ${n} migration${n === 1 ? "" : "s"} applied`;
   } else databaseLine = "Database: none (in memory only)";
 }
 // A stop that arrived during the database check: close what was opened and never serve or poll.
-if (stopping) await database?.pool.end();
+if (stopping) await endPool();
 else server.listen(port, host, () => {
   log(`JMP Live · ${mode} · ${production ? "production" : "dev"} · ${address}`);
   if (databaseLine) log(databaseLine);
   if (writer) log("Database: writing live data");
+  for (const line of restoreLines) log(line);
   for (const g of finished.values())
     log(`Playback ${g.listing.key}: ${g.listing.header?.homeCode ?? "?"}–${g.listing.header?.awayCode ?? "?"}, ${g.listing.phase} (timeline built on first request)`);
   if (poller) {

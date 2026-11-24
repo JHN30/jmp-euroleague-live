@@ -13,6 +13,7 @@ import { GameStore, type Outcome } from "./state.ts";
 import { planCollection, planDiscovery } from "./fixtures.ts";
 import { MAX_GAMES } from "./options.ts";
 import { OPEN_BEFORE_MS, SCHEDULE_REFRESH_MS, fetchSchedule, scheduleRetryDelay, type ScheduleResult } from "./schedule.ts";
+import type { Lifecycle } from "./db/rows.ts";
 
 // body is the raw text only when it parsed as JSON; error covers HTTP, network, empty, JSON, and schema failures.
 export type FetchResult = {
@@ -121,6 +122,8 @@ export type ScheduleOptions = {
  * have changed; `maxTrackingMs` stops a collecting game that has no final that long after its start (null: no maximum).
  * `auto` lists games from the cached schedule (planDiscovery) instead of a fixed set, mutating `stores` in place;
  * `onGames` runs once per tick in which a game was added, removed, or changed collection state, with the removed keys.
+ * `onLifecycle` runs for a game whenever its lifecycle (collection state, opening time, final first seen) changes, so it
+ * can be stored; it never pushes to viewers.
  */
 export type PollerOptions = {
   now?: () => number;
@@ -128,6 +131,7 @@ export type PollerOptions = {
   maxTrackingMs?: number | null;
   auto?: boolean;
   onGames?: (removed: string[]) => void;
+  onLifecycle?: (store: GameStore) => void;
 };
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
@@ -185,6 +189,27 @@ export class Poller {
     if (this.finished.has(key)) return "finished";
     if (this.opened.has(key)) return "collecting";
     return this.excluded.has(key) ? "excluded" : "scheduled";
+  }
+
+  /** The game's lifecycle as stored for a restart (build-plan 34). */
+  lifecycle(key: string): Lifecycle {
+    return { collection: this.collectionState(key), openedAt: this.openedAt.get(key) ?? null, finalSince: this.finalSince.get(key) ?? null };
+  }
+
+  /**
+   * Puts a game read back from the database (one of `stores`) where it was before the restart: a collecting game polls on
+   * the next tick and finishes only what is left of its correction window; a finished or expired game is never polled.
+   * Call before `run`. A scheduled or excluded game needs nothing: it is planned like a new one.
+   */
+  restore(key: string, { collection, openedAt, finalSince }: Lifecycle) {
+    const store = this.stores.find((s) => s.state.key === key);
+    if (!store || (collection !== "collecting" && collection !== "finished" && collection !== "expired")) return;
+    this.opened.add(key);
+    this.openedAt.set(key, openedAt ?? this.now());
+    if (finalSince !== null) this.finalSince.set(key, finalSince);
+    if (collection === "collecting") return;
+    (collection === "finished" ? this.finished : this.expired).add(key);
+    for (const s of Object.values(store.state.sources)) s.nextCheckAt = null;
   }
 
   /** Keys of the games due without a slot, in the order they would get one. */
@@ -399,6 +424,7 @@ export class Poller {
       const store = byKey.get(key)!;
       this.expired.add(key);
       for (const s of Object.values(store.state.sources)) s.nextCheckAt = null;
+      this.hooks.onLifecycle?.(store);
       const hours = this.maxTrackingMs! / 3_600_000;
       this.log(
         `${timestamp()} ${key} tracking expired: no final ${hours} h after its ${store.state.schedule ? "start" : "opening"}; polling stopped`,
@@ -411,14 +437,17 @@ export class Poller {
       const admitted = this.excluded.delete(key);
       if (admitted) this.log(`${timestamp()} ${key} collecting: a slot freed`);
       else if (byKey.get(key)!.state.schedule) this.log(`${timestamp()} ${key} polling opens`);
+      this.hooks.onLifecycle?.(byKey.get(key)!);
     }
     for (const key of plan.exclude) {
       this.excluded.add(key);
       this.log(`${timestamp()} ${key} excluded: ${MAX_GAMES} games collecting`);
+      this.hooks.onLifecycle?.(byKey.get(key)!);
     }
     for (const key of plan.release) {
       this.excluded.delete(key);
       this.log(`${timestamp()} ${key} waiting: polling opens ${byKey.get(key)!.state.schedule!.opensAt}`);
+      this.hooks.onLifecycle?.(byKey.get(key)!);
     }
     // reportGames cleared the flag at the end of the last tick, so here it means this tick's discovery changed the list.
     const transitions = plan.expire.length + plan.open.length + plan.admit.length + plan.exclude.length + plan.release.length;
@@ -459,17 +488,22 @@ export class Poller {
   private finalDone(store: GameStore) {
     const { key } = store.state;
     if (store.state.phase !== "final") {
-      this.finalSince.delete(key);
+      // A correction took the final back: the window starts again when the final returns.
+      if (this.finalSince.delete(key)) this.hooks.onLifecycle?.(store);
       this.finished.delete(key);
       return false;
     }
-    if (!this.finalSince.has(key)) this.finalSince.set(key, this.now());
+    if (!this.finalSince.has(key)) {
+      this.finalSince.set(key, this.now());
+      this.hooks.onLifecycle?.(store);
+    }
     if (this.now() - this.finalSince.get(key)! <= FINAL_WINDOW_MS) return false;
     if (!this.finished.has(key)) {
       this.finished.add(key);
       for (const s of Object.values(store.state.sources)) s.nextCheckAt = null;
       this.log(`${timestamp()} ${key} final for ${FINAL_WINDOW_MS / 60_000} min: polling finished for this game`);
       this.gamesChanged = true;
+      this.hooks.onLifecycle?.(store);
       this.changed(store);
       this.hooks.onStatus?.();
     }
@@ -534,7 +568,9 @@ export class Poller {
       for (const store of this.stores) {
         const { key } = store.state;
         if (this.done) break;
-        if (this.bursts.has(key) || !this.opened.has(key) || this.expired.has(key) || this.finalDone(store)) continue;
+        // A finished game stays finished: only polling could bring a correction, and it is not polled (a restored one may
+        // hold no final-first-seen time).
+        if (this.bursts.has(key) || !this.opened.has(key) || this.expired.has(key) || this.finished.has(key) || this.finalDone(store)) continue;
         const due = endpoints.filter((e) => (this.next.get(`${key}:${e}`) ?? 0) <= this.now());
         if (!due.length) continue;
         const burst = this.burst(store, due)

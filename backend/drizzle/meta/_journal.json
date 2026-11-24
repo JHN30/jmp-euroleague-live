@@ -15,6 +15,13 @@
       "when": 1795478685028,
       "tag": "0001_live_data_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795520375902,
+      "tag": "0002_restart_recovery",
+      "breakpoints": true
     }
   ]
 }

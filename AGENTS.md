@@ -362,7 +362,12 @@ checks do not make the Blueprint unusable.
   live run writes every collected game to the eight `live` tables (`games`, `quarter_scores`, `team_box_lines`,
   `player_box_lines`, `plays`, `shots`, `evolution`, `comparisons`): changed rows only, one transaction per game per poll
   burst; a failed write is logged and retried with the next burst or once a minute, with a last attempt on shutdown; viewers
-  never read the database
+  of collected games never read the database. `live.games` also stores each game's collection state (`collection`,
+  `opened_at`, `final_since`, `schedule`, `data_endpoints`, migration `0002`), and a restart restores from it: the
+  `--games` codes, or in `--auto` every collecting game plus finished/expired ones inside the 12 h listing window.
+  Collecting games resume polling (a correction window only for its remaining time); finished/expired games are never
+  polled and their rows are read on first view (once per run; a failed read answers the stream 503). Run
+  `npm run db:migrate` locally again after pulling `0002`
 - Typecheck: `npm run typecheck` (TypeScript 7)
 - Convert live recordings into playback games (writes `backend/data/<season>-<game>.json.gz`; offline; folder paths
   are relative to `backend/`): `npm run record -- recordings/monitor-E2026-86-live-only [more folders]`

@@ -12,13 +12,13 @@ import { parse } from "dotenv";
 import pg from "pg";
 import { QUERY_TIMEOUT_MS, migrateDatabase, migrationCount, openDatabase, pendingMigrations } from "../backend/src/db/migrate.ts";
 import { createWriter, type WriterPool } from "../backend/src/db/writer.ts";
-import { TABLES, rowsOf } from "../backend/src/db/rows.ts";
+import { TABLES, rowsOf, type Lifecycle } from "../backend/src/db/rows.ts";
 import { redact } from "../backend/src/db/env.ts";
 import { loadRecording } from "../backend/src/recordings.ts";
 import { GameStore } from "../backend/src/state.ts";
 import { randomPort, root, startServer } from "./support/server.ts";
 import { openStream } from "./support/events.ts";
-import type { GameState } from "../shared/model.ts";
+import { endpoints, type GameListing, type GameState } from "../shared/model.ts";
 
 const envFile = join(root, "backend/.env");
 const localUrl = process.env.LOCAL_DB_URL ?? (existsSync(envFile) ? parse(readFileSync(envFile)).LOCAL_DB_URL : undefined) ?? "";
@@ -287,6 +287,38 @@ test("the writer stores a game's rows, writes nothing when nothing changed, and 
     assert.deepEqual(after, { gone: "0", points: box[0]!.players[0]!.points });
     assert.deepEqual(await tableCounts(), expectedCounts(store));
     assert.deepEqual(lines, []);
+  } finally {
+    await pool.end();
+    await dropLive();
+  }
+});
+
+test("the games row carries the lifecycle the writer is given, the schedule in its own field order, and the endpoints with data", { skip: needsDatabase, timeout: 60000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const pool = new pg.Pool({ connectionString: local(), max: 2 });
+  try {
+    const store = replayed();
+    store.setSchedule({ start: "2026-10-22T18:45:00.000Z", opensAt: "2026-10-22T18:35:00.000Z", tvCodes: ["CZV", "PAN"], round: 9 });
+    const lifecycle: Lifecycle = { collection: "collecting", openedAt: Date.parse("2026-10-22T18:35:00.250Z"), finalSince: null };
+    const writer = createWriter(pool, () => {}, undefined, { lifecycle: () => lifecycle });
+    writer.update(store);
+    await writer.flush();
+    const read = () =>
+      withClient(async (c) => (await c.query(`select collection, opened_at, final_since, schedule::text as schedule, data_endpoints from "live"."games" where season = 'E2026' and game = 66`)).rows[0]);
+    let row = await read();
+    assert.equal(row.collection, "collecting");
+    assert.equal(row.opened_at.toISOString(), "2026-10-22T18:35:00.250Z");
+    assert.equal(row.final_since, null);
+    assert.equal(row.schedule, JSON.stringify(store.state.schedule));
+    assert.deepEqual(row.data_endpoints, ["header", "boxscore", "playbyplay", "points", "evolution", "comparison", "shootinggraphic"]);
+    // A lifecycle change alone is written with the next update.
+    lifecycle.collection = "finished";
+    lifecycle.finalSince = Date.parse("2026-10-22T20:30:00.000Z");
+    writer.update(store);
+    await writer.flush();
+    row = await read();
+    assert.deepEqual([row.collection, row.final_since.toISOString()], ["finished", "2026-10-22T20:30:00.000Z"]);
   } finally {
     await pool.end();
     await dropLive();
@@ -680,6 +712,295 @@ test("a --live run writes the streamed game to the live tables, viewers cause no
     assert.ok(Date.now() - started < 5000, `stopped in ${Date.now() - started} ms`);
   } finally {
     if (!stopped) await server.stop();
+    await dropLive();
+  }
+});
+
+// Restart recovery (build-plan 34): a --live run with a database starts from what the last run stored.
+const HOUR_MS = 3_600_000;
+/** Game 66's recording replayed as another game code, to its end or its `n`th observation. */
+const gameAs = (code: string, n = recording.events.length) => {
+  const store = new GameStore("E2026", code, "live");
+  for (const e of recording.events.slice(0, n)) store.apply(e);
+  return store;
+};
+/** Stores games as an earlier run's writer would have, each with its lifecycle. */
+async function seed(entries: [GameStore, Lifecycle][]) {
+  const pool = new pg.Pool({ connectionString: local(), max: 1 });
+  try {
+    for (const [store, lifecycle] of entries) {
+      const writer = createWriter(pool, () => {}, undefined, { lifecycle: () => lifecycle });
+      writer.update(store);
+      await writer.flush();
+    }
+  } finally {
+    await pool.end();
+  }
+}
+/** Each endpoint's data as JSON in endpoint order (the store keeps endpoints in arrival order, which nothing compares). */
+const canonical = (data: GameState["data"]) => JSON.stringify(Object.fromEntries(endpoints.filter((e) => data[e] !== undefined).map((e) => [e, data[e]])));
+const listed = async (base: string) => (await (await fetch(`${base}/api/games`)).json()) as GameListing[];
+/** Upstream game requests the mock answered for a game code (MOCK_UPSTREAM_TRACE=1). */
+const requestsFor = (output: string, code: string) => [...output.matchAll(new RegExp(`^mock-upstream \\S+ gamecode=${code}$`, "gm"))].length;
+const liveScans = () =>
+  withClient(async (c) => Number((await c.query(`select coalesce(sum(coalesce(seq_scan, 0) + coalesce(idx_scan, 0)), 0) as n from pg_stat_user_tables where schemaname = 'live' and relname <> '__drizzle_migrations'`)).rows[0].n));
+const settleStats = () => new Promise((r) => setTimeout(r, 2500)); // statistics reach pg_stat_user_tables after about a second
+const restartEnv = (extra: Record<string, string> = {}) => ({ DB_TARGET: "local", LOCAL_DB_URL: local(), MOCK_UPSTREAM_TRACE: "1", ...extra });
+
+test("a restart restores a finished game without polling it and a collecting game with its data, which polls on", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const now = Date.now();
+  const done = gameAs("48"),
+    playing = gameAs("49", Math.floor(recording.events.length / 2));
+  await seed([
+    [done, { collection: "finished", openedAt: now - 3 * HOUR_MS, finalSince: now - HOUR_MS }],
+    [playing, { collection: "collecting", openedAt: now - HOUR_MS, finalSince: null }],
+  ]);
+  // Every game request fails, so the restored data stays as stored while the collecting game polls.
+  const server = await startServer(["--live", "--no-log", "--no-record", "--games", "48,49", "--interval", "3"], { env: restartEnv({ MOCK_UPSTREAM_PATTERN: "503" }) });
+  try {
+    const output = server.output();
+    assert.match(output, /E2026:48 restored: finished$/m);
+    assert.match(output, /E2026:49 restored: collecting$/m);
+    assert.match(output, /^Database: restored 2 games \(1 collecting, 1 finished, 0 expired\)$/m);
+    const games = await listed(server.base);
+    const [g48, g49] = ["E2026:48", "E2026:49"].map((k) => games.find((g) => g.key === k)!);
+    assert.deepEqual([g48!.collection, g48!.phase, g48!.header?.score], ["finished", "final", done.state.data.header!.score]);
+    assert.deepEqual([g49!.collection, g49!.header?.score], ["collecting", playing.state.data.header!.score]);
+    await new Promise((r) => setTimeout(r, 4000));
+    assert.ok(requestsFor(server.output(), "49") > 0, "the collecting game polls");
+    assert.equal(requestsFor(server.output(), "48"), 0, "the finished game is never polled");
+  } finally {
+    await server.stop();
+    await dropLive();
+  }
+});
+
+test("a restored finished game's rows are read on its first view only; an expired one ends with expired; a failed read is a 503 the next request recovers from", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const now = Date.now();
+  const done = gameAs("48"),
+    stopped = gameAs("50", Math.floor(recording.events.length / 2)),
+    later = gameAs("51");
+  await seed([
+    [done, { collection: "finished", openedAt: now - 3 * HOUR_MS, finalSince: now - HOUR_MS }],
+    [stopped, { collection: "expired", openedAt: now - 7 * HOUR_MS, finalSince: null }],
+    [later, { collection: "finished", openedAt: now - 3 * HOUR_MS, finalSince: now - HOUR_MS }],
+  ]);
+  // No game here is polled: nothing writes while the scan counters are read.
+  const server = await startServer(["--live", "--no-log", "--no-record", "--games", "48,50,51", "--interval", "3"], { env: restartEnv() });
+  try {
+    await settleStats();
+    const before = await liveScans();
+    const first = await openStream(server.base, "E2026:48");
+    assert.equal(first.status, 200);
+    const snapshot = await first.first<GameState>("snapshot", 10000);
+    assert.equal(canonical(snapshot.data), canonical(done.state.data), "the final state as it was stored");
+    assert.deepEqual(await first.first("end", 10000), { reason: "final" });
+    first.close();
+    await settleStats();
+    const read = await liveScans();
+    assert.ok(read > before, "the first view reads the game's rows");
+    for (let i = 0; i < 3; i++) {
+      const again = await openStream(server.base, "E2026:48");
+      assert.equal(canonical((await again.first<GameState>("snapshot", 10000)).data), canonical(done.state.data));
+      await again.first("end", 10000);
+      again.close();
+    }
+    await settleStats();
+    assert.equal(await liveScans(), read, "later views are served from memory");
+
+    const expired = await openStream(server.base, "E2026:50");
+    assert.equal(canonical((await expired.first<GameState>("snapshot", 10000)).data), canonical(stopped.state.data));
+    assert.deepEqual(await expired.first("end", 10000), { reason: "expired" });
+    expired.close();
+
+    // A table that cannot be read fails the first view with 503; the game stays listed and the next request reads it.
+    await withClient((c) => c.query(`alter table "live"."comparisons" rename to "comparisons_off"`));
+    try {
+      const failed = await fetch(`${server.base}/api/games/E2026/51/events`);
+      assert.equal(failed.status, 503);
+      assert.deepEqual(await failed.json(), { error: "Game unavailable" });
+    } finally {
+      await withClient((c) => c.query(`alter table "live"."comparisons_off" rename to "comparisons"`));
+    }
+    assert.match(server.output(), /stream rejected: E2026:51 could not be read from the database: /);
+    assert.doesNotMatch(server.output(), /postgres(ql)?:\/\//, "no URL in the log");
+    assert.ok((await listed(server.base)).some((g) => g.key === "E2026:51" && g.collection === "finished"));
+    const recovered = await openStream(server.base, "E2026:51");
+    assert.equal(recovered.status, 200);
+    assert.equal(canonical((await recovered.first<GameState>("snapshot", 10000)).data), canonical(later.state.data));
+    recovered.close();
+  } finally {
+    await server.stop();
+    await dropLive();
+  }
+});
+
+test("a 429 halt pushes every game, but a restored finished game whose rows were not read keeps them untouched", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const now = Date.now();
+  const done = gameAs("48");
+  await seed([
+    [done, { collection: "finished", openedAt: now - 3 * HOUR_MS, finalSince: now - HOUR_MS }],
+    [gameAs("49", Math.floor(recording.events.length / 2)), { collection: "collecting", openedAt: now - HOUR_MS, finalSince: null }],
+  ]);
+  const snapshot = () =>
+    withClient(async (c) => {
+      const out: Record<string, unknown> = {};
+      for (const t of TABLES) out[t] = Number((await c.query(`select count(*) as n from "live"."${t}" where season = 'E2026' and game = 48`)).rows[0].n);
+      out.updated = (await c.query(`select updated_at from "live"."games" where season = 'E2026' and game = 48`)).rows[0].updated_at.toISOString();
+      return out;
+    });
+  const stored = await snapshot();
+  assert.deepEqual(Object.fromEntries(TABLES.map((t) => [t, stored[t]])), expectedCounts(done));
+  const server = await startServer(["--live", "--no-log", "--no-record", "--games", "48,49", "--interval", "3"], { env: restartEnv({ MOCK_UPSTREAM_PATTERN: "429" }) });
+  try {
+    for (let i = 0; i < 100; i++) {
+      const status = (await (await fetch(`${server.base}/api/status`)).json()) as { collection: { state: string } };
+      if (status.collection.state === "halted") break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.match(server.output(), /ACCESS RESTRICTED: HTTP 429/);
+    await new Promise((r) => setTimeout(r, 2000)); // writes started by the halt settle
+    assert.deepEqual(await snapshot(), stored);
+  } finally {
+    await server.stop();
+    await dropLive();
+  }
+});
+
+test("--auto restores a stored finished game still inside the listing window, not one that left it, and polls neither", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const now = Date.now();
+  const at = (ms: number) => new Date(ms).toISOString();
+  const recent = gameAs("48"),
+    old = gameAs("49");
+  recent.setSchedule({ start: at(now - 2 * HOUR_MS), opensAt: at(now - 2 * HOUR_MS - 600_000) });
+  old.setSchedule({ start: at(now - 13 * HOUR_MS), opensAt: at(now - 13 * HOUR_MS - 600_000) });
+  await seed([
+    [recent, { collection: "finished", openedAt: now - 2 * HOUR_MS - 600_000, finalSince: now - HOUR_MS }],
+    [old, { collection: "finished", openedAt: now - 13 * HOUR_MS - 600_000, finalSince: now - 11 * HOUR_MS }],
+  ]);
+  const server = await startServer(["--live", "--auto", "--season", "E2026", "--no-log", "--no-record", "--interval", "3"], {
+    env: restartEnv({ MOCK_SCHEDULE: JSON.stringify({ 48: -7200, 49: -46800 }) }),
+  });
+  try {
+    assert.match(server.output(), /E2026:48 restored: finished$/m);
+    assert.match(server.output(), /^Database: restored 1 game \(0 collecting, 1 finished, 0 expired\)$/m);
+    for (let i = 0; i < 50 && !/schedule E2026 HTTP 200/.test(server.output()); i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 2000)); // discovery has run on the schedule read
+    const games = await listed(server.base);
+    assert.deepEqual(games.map((g) => [g.key, g.collection]), [["E2026:48", "finished"]]);
+    assert.equal(requestsFor(server.output(), "48") + requestsFor(server.output(), "49"), 0, "neither game is polled");
+  } finally {
+    await server.stop();
+    await dropLive();
+  }
+});
+
+test("a restore query that fails stops the run with exit code 1, naming the restore and not the URL", { skip: needsDatabase, timeout: 60000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  await seed([[gameAs("48", Math.floor(recording.events.length / 2)), { collection: "collecting", openedAt: Date.now() - HOUR_MS, finalSince: null }]]);
+  // The collecting game's rows cannot be read: one of its tables is missing.
+  await withClient((c) => c.query(`alter table "live"."plays" rename to "plays_off"`));
+  try {
+    const output = await failedStart(["--live", "--no-log", "--no-record", "--games", "48", "--interval", "3"], restartEnv());
+    assert.match(output, /Database restore failed: /);
+    assert.doesNotMatch(output, /JMP Live ·/);
+    assert.doesNotMatch(output, /postgres(ql)?:\/\//);
+  } finally {
+    await dropLive();
+  }
+});
+
+test("a stop while the startup restore waits on the database ends the run cleanly, whether the restore then finishes or fails", { skip: needsDatabase, timeout: 90000 }, async () => {
+  for (const after of ["finishes", "fails"] as const) {
+    await dropLive();
+    await migrateDatabase(local());
+    // A finished game needs only the games read, so with the lock released the restore completes after the stop; a
+    // collecting game needs a second read, which is the query terminated in the "fails" case.
+    const collection = after === "finishes" ? "finished" : "collecting";
+    await seed([[gameAs("48", Math.floor(recording.events.length / 2)), { collection, openedAt: Date.now() - HOUR_MS, finalSince: null }]]);
+    // Another session holds live.games, so the restore's first read waits on it.
+    const holder = new pg.Client({ connectionString: local() });
+    await holder.connect();
+    await holder.query(`begin; lock table "live"."games" in access exclusive mode`);
+    const child = spawn(process.execPath, ["--import", "tsx", "--import", "./tests/support/mock-upstream.ts", "backend/src/index.ts", ...liveArgs, "--port", String(randomPort())], {
+      cwd: root,
+      env: { ...process.env, DB_URL: "", DB_TARGET: "local", LOCAL_DB_URL: local() },
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+    });
+    let output = "";
+    child.stdout!.on("data", (d) => (output += d));
+    child.stderr!.on("data", (d) => (output += d));
+    const waiting = () =>
+      withClient(async (c) => (await c.query<{ pid: number }>(`select pid from pg_locks where not granted and relation = '"live"."games"'::regclass`)).rows.map((r) => r.pid));
+    try {
+      let pids: number[] = [];
+      for (let i = 0; i < 200 && !pids.length; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        pids = await waiting();
+      }
+      assert.ok(pids.length, `the restore is waiting on the lock:\n${output}`);
+      child.send("shutdown");
+      await new Promise((r) => setTimeout(r, 500));
+      // The restore's query then either completes or fails while the pool is already closing.
+      if (after === "fails") await withClient((c) => c.query("select pg_terminate_backend(pid) from unnest($1::int[]) as pid", [pids]));
+      await holder.query("rollback");
+      const [code] = (await Promise.race([once(child, "exit"), new Promise((_, reject) => setTimeout(() => reject(Error(`still running 10 s after the stop:\n${output}`)), 10000))])) as [number];
+      assert.equal(code, 0, `${after}: ${output}`);
+      assert.doesNotMatch(output, /Called end on pool more than once|Database restore failed|JMP Live ·/, after);
+    } finally {
+      if (child.exitCode === null) {
+        child.kill();
+        await once(child, "exit");
+      }
+      await holder.end().catch(() => {});
+      await dropLive();
+    }
+  }
+});
+
+test("stored games that cannot be restored are logged and start fresh; a restored game in its correction window says when it ends", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const now = Date.now();
+  const half = Math.floor(recording.events.length / 2);
+  const finalSince = now - 4 * 60_000;
+  await seed([
+    [gameAs("48"), { collection: "collecting", openedAt: now - 2 * HOUR_MS, finalSince }],
+    [gameAs("49", half), { collection: "collecting", openedAt: now - HOUR_MS, finalSince: null }],
+    [gameAs("50", half), { collection: "collecting", openedAt: now - HOUR_MS, finalSince: null }],
+  ]);
+  // 49: a games row this service never writes; 50: play-by-play listed as data without its status.
+  await withClient(async (c) => {
+    await c.query(`update "live"."games" set schedule = '{"start":"soon"}' where season = 'E2026' and game = 49`);
+    await c.query(`update "live"."games" set play_by_play_ended = null where season = 'E2026' and game = 50`);
+  });
+  const server = await startServer(["--live", "--no-log", "--no-record", "--games", "48,49,50", "--interval", "3"], { env: restartEnv({ MOCK_UPSTREAM_PATTERN: "503" }) });
+  try {
+    const output = server.output();
+    assert.match(output, new RegExp(`E2026:48 restored: collecting, correction window ends ${new Date(finalSince + 600_000).toISOString().replace(/\./g, "\\.")}$`, "m"));
+    assert.match(output, /E2026:49 not restored: bad schedule; starting fresh$/m);
+    assert.match(output, /E2026:50 not restored: play-by-play without its status; starting fresh$/m);
+    assert.match(output, /^Database: restored 1 game \(1 collecting, 0 finished, 0 expired\)$/m);
+    const games = await listed(server.base);
+    for (const key of ["E2026:49", "E2026:50"]) {
+      const g = games.find((x) => x.key === key);
+      assert.ok(g, `${key} is listed`);
+      assert.equal(g!.header, undefined, `${key} starts with no data`);
+      assert.equal(g!.collection, "collecting");
+    }
+    await new Promise((r) => setTimeout(r, 4000));
+    assert.ok(requestsFor(server.output(), "49") > 0 && requestsFor(server.output(), "50") > 0, "both are polled as fresh games");
+  } finally {
+    await server.stop();
     await dropLive();
   }
 });

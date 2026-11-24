@@ -1,4 +1,4 @@
-import { boolean, doublePrecision, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, integer, json, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 // Everything this service stores lives in one schema of the main JMP database, never touching the main app's tables.
 export const live = pgSchema("live");
@@ -64,6 +64,14 @@ export const games = live.table(
     phase: text("phase").notNull(),
     actualPeriod: integer("actual_period"),
     playByPlayEnded: boolean("play_by_play_ended"),
+    // Restart recovery (build-plan 34): where the game is in collection, when polling opened, when the final was first
+    // seen (its correction window ends FINAL_WINDOW_MS later), the schedule facts as GameState holds them (json, not
+    // jsonb, so the field order comes back as written), and which endpoints hold data (an empty list is still data).
+    collection: text("collection").notNull().default("scheduled"),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    finalSince: timestamp("final_since", { withTimezone: true }),
+    schedule: json("schedule"),
+    dataEndpoints: text("data_endpoints").array().notNull().default([]),
     ...updatedAt,
   },
   (t) => [primaryKey({ columns: [t.season, t.game] })],

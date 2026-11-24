@@ -42,7 +42,9 @@ export function originCheck(port: number, publicOrigin: string | null = null) {
  * periodic ping. Outside the polling window a stream gets the state once and `end`, and a push that leaves the window
  * ends the game's open streams; the page closes its EventSource on `end`, which would otherwise reconnect. The games
  * come from a getter: `sync()` follows a changed list, closing a removed game's streams without `end`, so the page's
- * EventSource reconnects, gets 404 with the current list, and follows it.
+ * EventSource reconnects, gets 404 with the current list, and follows it. `prepare` (build-plan 34) runs before a game's
+ * snapshot is sent: a restored finished game reads its rows from the database there, once; when it fails the request
+ * gets 503 and the page retries.
  */
 export function eventsRouter(
   games: () => GameStore[],
@@ -52,6 +54,7 @@ export function eventsRouter(
   log: (line: string) => void,
   publicOrigin: string | null = null,
   status: () => ServiceStatus | null = () => null,
+  prepare: (store: GameStore) => Promise<void> | null = () => null,
 ) {
   // The status last pushed to every open stream, serialized; a new stream gets the current one on open. Read lazily:
   // the getter may depend on things created after the router.
@@ -87,7 +90,7 @@ export function eventsRouter(
     log(`${timestamp()} stream ${id} ended ${store.state.key} (${data.reason})`);
   };
   const router = Router();
-  router.get("/games/:season/:game/events", (req, res) => {
+  router.get("/games/:season/:game/events", async (req, res) => {
     const { season, game } = req.params;
     if (!/^E\d{4}$/.test(season) || !/^\d{1,4}$/.test(game)) {
       res.status(400).json({ error: "Invalid game" });
@@ -108,9 +111,22 @@ export function eventsRouter(
       res.status(403).json({ error: "Forbidden origin" });
       return;
     }
-    const key = `${season}:${game}`,
-      store = games().find((s) => s.state.key === key),
-      state = delivered.get(key),
+    const key = `${season}:${game}`;
+    let store = games().find((s) => s.state.key === key);
+    const pending = store && viewers.has(key) ? prepare(store) : null;
+    if (pending) {
+      try {
+        await pending;
+      } catch (e) {
+        log(`${timestamp()} stream rejected: ${key} could not be read from the database: ${e instanceof Error ? e.message : String(e)}`);
+        res.status(503).json({ error: "Game unavailable" });
+        return;
+      }
+      // The rows are in the store now; streams start from them. The game may have left the list meanwhile.
+      store = games().find((s) => s.state.key === key);
+      if (store && delivered.has(key)) delivered.set(key, structuredClone(store.state));
+    }
+    const state = delivered.get(key),
       watching = viewers.get(key);
     if (!store || !state || !watching) {
       log(`${timestamp()} stream rejected: unknown game ${key}`);
@@ -199,6 +215,10 @@ export function eventsRouter(
       sentStatus = now;
       const text = frame("status", now);
       for (const res of open()) res.write(text);
+    },
+    /** Starts a game's streams from its current state: a game restored at startup, before any stream opened. */
+    reset(store: GameStore) {
+      if (delivered.has(store.state.key)) delivered.set(store.state.key, structuredClone(store.state));
     },
     count: () => open().length,
     /** Tracked games, for tests: both maps return to their size when a game is added and removed again. */

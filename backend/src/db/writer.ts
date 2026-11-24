@@ -1,7 +1,7 @@
 import type pg from "pg";
 import type { GameStore } from "../state.ts";
 import { timestamp } from "../live.ts";
-import { PRIMARY_KEYS, TABLES, diffRows, isEmpty, rowsOf, type GameRows, type Row, type TableName } from "./rows.ts";
+import { NO_LIFECYCLE, PRIMARY_KEYS, TABLES, diffRows, isEmpty, rowsOf, type GameRows, type Lifecycle, type Row, type TableName } from "./rows.ts";
 import { errorText } from "./env.ts";
 
 // Writes each live game's rows to the `live` tables (build-plan 33): after a poll burst, only the rows that are new or
@@ -64,13 +64,13 @@ function deleteStatement(table: TableName, rows: Row[]): { text: string; values:
  * flight; `close` (shutdown, before the pool closes) stops the retries, gives each game whose last write failed one more
  * attempt, and waits; `forget` drops a game the poller removed. A failed write is logged (the message passed through
  * `redact`) and rolled back; the game's next update retries everything still missing, or, when none comes (its polling
- * ended), a retry every `retryMs` does.
+ * ended), a retry every `retryMs` does. `lifecycle` gives each game's collection state for its games row (the poller's).
  */
 export function createWriter(
   pool: WriterPool,
   log: (line: string) => void,
   redact: (message: string) => string = (m) => m,
-  { retryMs = RETRY_MS }: { retryMs?: number } = {},
+  { retryMs = RETRY_MS, lifecycle = () => NO_LIFECYCLE }: { retryMs?: number; lifecycle?: (key: string) => Lifecycle } = {},
 ) {
   const games = new Map<string, GameEntry>();
   let closing = false;
@@ -78,7 +78,7 @@ export function createWriter(
   /** Writes the entry's current state; false when the transaction failed. */
   async function writeOnce(entry: GameEntry): Promise<boolean> {
     const { season, game, key } = entry.store.state;
-    const next = rowsOf(entry.store.state);
+    const next = rowsOf(entry.store.state, lifecycle(key));
     const first = entry.committed === null;
     const diff = diffRows(entry.committed ?? (Object.fromEntries(TABLES.map((t) => [t, new Map()])) as GameRows), next);
     if (!first && isEmpty(diff)) return true;

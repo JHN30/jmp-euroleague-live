@@ -179,7 +179,8 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
     auto,
     production: parsed.has("--production"),
     season,
-    games: auto ? [] : games,
+    // One spelling per game: `048` is game 48, so its key, stored rows, and recording file are those of `48`.
+    games: auto ? [] : games.map((g) => String(Number(g))),
     intervalSeconds,
     host,
     port: Number(port ?? env.PORT ?? 3001),
