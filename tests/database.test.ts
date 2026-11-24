@@ -1188,7 +1188,8 @@ test("a run that finds the lease held waits on standby, serving /healthz only, a
 
     await withClient((c) => c.query(`delete from "live"."collector_lease"`));
     await until(() => /Collector lease: acquired after standby; restoring and starting collection/.test(server.output()), 8000, "the takeover");
-    assert.equal(await statusOf(server.base), "running");
+    // The line comes before the restore; "running" is reported only once the restore has finished.
+    await until(async () => (await statusOf(server.base)) === "running", 8000, "the restore after the takeover");
     assert.deepEqual((await listed(server.base)).map((g) => g.key), ["E2026:48"]);
     await until(async () => requestsFor(server.output(), "48") > 0 && (await game48Rows()) === 1, 10000, "polling and writing");
     assert.match((await leaseRow())!.holder, /:\d+:[0-9a-f]{8}$/);
@@ -1211,6 +1212,7 @@ test("when the holder stops gracefully it releases the lease and a standby run t
     await a.stop();
     assert.match(a.output(), /Collector lease: released/);
     await until(() => /acquired after standby/.test(b!.output()), 8000, "run B taking over");
+    await until(async () => (await statusOf(b!.base)) === "running", 8000, "run B's restore");
     assert.deepEqual((await listed(b.base)).map((g) => g.key), ["E2026:48"]);
     await b.stop();
     b = null;
