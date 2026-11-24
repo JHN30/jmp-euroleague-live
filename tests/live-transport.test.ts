@@ -182,6 +182,30 @@ test('a game that starts in 25 minutes is not polled, its stream sends the state
   assert.match(server.output(),/stream \d+ ended E2026:48 \(not-open\)/);
  }finally{await server.stop();}
 });
+test('crests from the season clubs list reach the game list and its stream; a failed clubs read leaves none and polling goes on',{timeout:60000},async()=>{
+ const crests=['https://img.example/czv.png','https://img.example/mun.png'];
+ for(const mode of ['list','404']){
+  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'{"48":-600}',MOCK_UPSTREAM_PATTERN:'change',MOCK_CLUBS:mode}});
+  try{
+   for(let i=0;i<50&&![...server.output().matchAll(fetchLine)].length;i++)await delay(100);
+   assert.ok([...server.output().matchAll(fetchLine)].length>0,`${mode}: the game polls`);
+   const listed=await (await fetch(server.base+'/api/games')).json() as GameListing[];
+   const stream=await openStream(server.base,'E2026:48');
+   const state=await stream.first<GameState>('snapshot');
+   stream.close();
+   assert.deepEqual([listed[0].schedule?.home,listed[0].schedule?.away],['CZV','MUN']);
+   if(mode==='list'){
+    assert.deepEqual(listed[0].schedule?.crests,crests);
+    assert.deepEqual(state.schedule?.crests,crests);
+    assert.match(server.output(),/clubs E2026 HTTP 200 \d+ms 2 crests/,'the unsafe and crest-less entries are skipped');
+   }else{
+    assert.equal(listed[0].schedule?.crests,undefined);
+    assert.equal(state.schedule?.crests,undefined);
+    assert.match(server.output(),/clubs E2026 HTTP 404 \d+ms unavailable: HTTP 404; retrying with the next schedule read/);
+   }
+  }finally{await server.stop();}
+ }
+});
 test('a game 2 seconds from opening starts polling then, and a stream reopened at the opening receives it',{timeout:30000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'{"48":302}',MOCK_UPSTREAM_PATTERN:'change'}});
  let stream=await openStream(server.base,'E2026:48');

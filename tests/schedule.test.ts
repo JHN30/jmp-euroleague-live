@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchSchedule } from "../backend/src/schedule.ts";
+import { fetchClubs, fetchSchedule } from "../backend/src/schedule.ts";
 
 const json = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
 
@@ -127,4 +127,79 @@ test("invalid JSON, a missing data list, no usable games, and network failures a
     assert.equal(result.httpStatus, name === "network" ? 0 : 200, name);
     assert.ok(result.error, name);
   }
+});
+
+test("a clubs list maps club codes to https crest URLs and asks the v2 clubs endpoint", async () => {
+  let url = "";
+  const result = await fetchClubs("E2026", async (input) => {
+    url = String(input);
+    return new Response(
+      JSON.stringify({
+        data: [
+          { code: "ULK", images: { crest: "https://media.example.com/crests/ulk.png" } },
+          { code: " PRS ", images: { crest: "https://media.example.com/crests/prs.png" } },
+        ],
+      }),
+    );
+  });
+  assert.equal(url, "https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/clubs");
+  assert.ok(result.ok);
+  assert.deepEqual([...result.crests], [
+    ["ULK", "https://media.example.com/crests/ulk.png"],
+    ["PRS", "https://media.example.com/crests/prs.png"],
+  ]);
+  assert.ok(result.bytes > 0);
+});
+
+test("clubs entries with an unsafe crest URL or a missing code are skipped", async () => {
+  const result = await fetchClubs(
+    "E2026",
+    json({
+      data: [
+        { code: "AAA", images: { crest: "http://x.example.com/a.png" } },
+        { code: "BBB", images: { crest: "javascript:alert(1)" } },
+        { code: "CCC", images: { crest: "data:image/png;base64,AAAA" } },
+        { code: "DDD", images: { crest: "/img/a.png" } },
+        { code: "EEE", images: { crest: "https//x" } },
+        { code: "FFF" },
+        { code: "GGG", images: {} },
+        { images: { crest: "https://x.example.com/n.png" } },
+        { code: "  ", images: { crest: "https://x.example.com/b.png" } },
+        null,
+        { code: "OK1", images: { crest: "https://x.example.com/ok.png" } },
+      ],
+    }),
+  );
+  assert.ok(result.ok);
+  assert.deepEqual([...result.crests], [["OK1", "https://x.example.com/ok.png"]]);
+});
+
+test("a clubs list with no usable crest is still a success with an empty map", async () => {
+  const result = await fetchClubs("E2026", json({ data: [{ code: "AAA", images: { crest: "http://x.example.com/a.png" } }] }));
+  assert.ok(result.ok);
+  assert.equal(result.crests.size, 0);
+});
+
+test("clubs HTTP failures report their status", async () => {
+  for (const status of [503, 403, 429]) {
+    const result = await fetchClubs("E2026", json({}, status));
+    assert.ok(!result.ok);
+    assert.equal(result.httpStatus, status);
+    assert.equal(result.error, `HTTP ${status}`);
+  }
+});
+
+test("a non-JSON clubs body fails", async () => {
+  const result = await fetchClubs("E2026", async () => new Response("<html>nope</html>"));
+  assert.ok(!result.ok);
+  assert.ok(result.error.length > 0);
+});
+
+test("a clubs network error fails with httpStatus 0", async () => {
+  const result = await fetchClubs("E2026", async () => {
+    throw new Error("socket hang up");
+  });
+  assert.ok(!result.ok);
+  assert.equal(result.httpStatus, 0);
+  assert.equal(result.error, "socket hang up");
 });

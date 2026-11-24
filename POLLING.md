@@ -18,6 +18,7 @@ the constants live in `backend/src/schedule.ts` (`OPEN_BEFORE_MS`, schedule refr
 | Games at once | at most **10** collected; others that are due wait as `excluded` |
 | Cost | about **0.57 requests/s per game** (3 core / 10 s + 4 supplementary / 15 s) |
 | Season schedule | read at startup, then every 60 min (`--schedule-refresh`); a failed read retries after 10 s, doubling up to 5 min |
+| Season clubs list (crests) | read once per run, right after the first successful schedule read; a failed read retries with the next schedule read; a 403/429 stops everything |
 | After a restart (database) | collecting games resume polling (a correction window only for its remaining time); finished or expired games are never polled again, their data is read from the database |
 
 `--interval` defaults to 10 s (minimum 3); every rate above that depends on it scales with it. `npm run dev -- --help`

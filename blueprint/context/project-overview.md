@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 64b5919e5fd6e8c10eac3555ca7b79c483e980984d6acced924d648282ef4bd0 -->
+<!-- blueprint:source-hash 2eb05e859b331ba20bed7640bfaac42fce3d3a67d7aa9703b1ee6d540936785c -->
 
 > The JMP live EuroLeague service: one server polls the official live feed and pushes game state over Server-Sent Events. A separate app from the main JMP repository for now, hosted on its own and consumed by the main app later; its page is the proving ground for presentation.
 
@@ -20,7 +20,7 @@ No accounts or access tiers.
 
 - Local, single-operator use (server binds `127.0.0.1`, the event stream accepts only localhost origins), or one unattended hosted instance. No auth or accounts. Never more than one polling instance.
 - Database (from 32): Postgres in the `live` schema of the main JMP database only; no other schema is created, migrated, or written.
-- Upstream: the seven `https://live.euroleague.net/api/` endpoints (Header, BoxScore, PlaybyPlay, Points, Evolution, Comparison, ShootingGraphic), plus the season schedule `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/games`, read only to discover games and time polling: at startup, then on a configurable refresh (hourly by default), retrying from 10 s after a failure, doubling up to 5 min; never per poll. No other v2/v3 APIs.
+- Upstream: the seven `https://live.euroleague.net/api/` endpoints (Header, BoxScore, PlaybyPlay, Points, Evolution, Comparison, ShootingGraphic), plus the season schedule `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/games`, read only to discover games and time polling: at startup, then on a configurable refresh (hourly by default), retrying from 10 s after a failure, doubling up to 5 min; never per poll. From 36, live runs also read the season's clubs list `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/clubs` once per season alongside the schedule, for crest links only; the browser loads the images, the server never downloads them. No other v2/v3 APIs.
 - Upstream request volume never grows with visitors: one central scheduler.
 - 403 or 429 from any upstream source stops all polling, with no automatic retry; the operator restarts after checking. Permitted rates are unknown, so raise any rate increase gradually. 7 games at a 10 s interval are proven (2026-10-30).
 - Up to 10 games collected at once. Codes supplied manually, or discovered with `--auto` (scheduled start, `utcDate`, on the current UTC day). The window only discovers: a collected game stays until its final correction window or maximum tracking time ends. Due games take slots ahead of finished ones.
@@ -63,10 +63,11 @@ Shipped, in build-plan order (1 to 9 adopted from existing code):
 33. **Live data tables** - endpoint rows keyed by season and game, written only on change, one transaction per game; live viewers keep reading memory over SSE.
 34. **Restart recovery and finished games** - games and collection state loaded at start so a restart resumes without repeating a final window; finished games served from the database where `data/` and `recordings/` do not exist; local `data/` playback unchanged.
 35. **Collector lease** - one row so only one instance polls; safe takeover on an overlapping deploy, released on shutdown.
+19. **Polling rate tuning** - Supplementary endpoints every 1.5x the interval (default interval 10 s); failures back off 1.5x per consecutive failure up to 60 s core and 90 s supplementary, never below the endpoint's normal wait; at most 10 games at once; a failed schedule read retries from 10 s, doubling up to 5 min.
 
 Next, in build-plan order:
 
-19. **Polling rate tuning** - testing showed faster polling is not needed. Supplementary endpoints every 1.5x the interval (default interval 10 s); failures back off 1.5x per consecutive failure up to 60 s core and 90 s supplementary, never below the endpoint's normal wait; at most 10 games at once; a failed schedule read retries from 10 s, doubling up to 5 min.
+36. **Team crests** - live runs read the clubs endpoint once per season alongside the schedule and attach each team's crest link (joined on club code) to the game; the browser loads crests from the image server; a missing crest or failed image keeps the placeholder; playback stays offline with placeholders.
 28. **Hosted staging release** (last) - one always-on paid Render web service that also serves the built frontend; compiled backend; `DATABASE_URL` secret; migrations before start; `/healthz`; graceful shutdown closing the database pool; SSE validated on the Render URL, then through Cloudflare.
 
 > Delivery split: live games use SSE (22); finished games use a cached download (21). Over plain HTTP/1.1 a browser keeps about 6 connections per site, so more than about 5 live tabs stall locally; HTTPS (HTTP/2) in production lifts the limit.
@@ -127,6 +128,8 @@ One row set per game, keyed by `(season, game)`; the feed's arrays hold flat row
 
 From the v2 games endpoint (`data[]`, 380 regular-season games), observed rather than a published contract: `gameCode` (same code as the live endpoints and `--games`), `utcDate`, `localDate`, `localTimeZone`, `confirmedDate`, `confirmedHour`, `played`, `gameStatus`, `local`/`road.club.code` and `.name`, `round`, `venue.name`, `venue.capacity`. The live Header is empty until about 8 minutes before the start, so it cannot supply the start time.
 
+From the v2 clubs endpoint (36; `data[]`, 20 clubs observed): `code` (club code, the join key), `name`, `tvCode`, `images.crest` (an absolute image URL on the image server). Only the crest link is used.
+
 ### Files on disk (live runs; optional, off in the unattended command)
 
 - `logs/<season>_<games>_<UTC start>.log` - every terminal line
@@ -163,7 +166,7 @@ The dashboard fits one desktop screen on load (sketch: `blueprint/reference/main
 | Key plays | | Key plays |
 | Shooting (heat map, click for shot chart) | Score evolution | Shooting |
 
-Updates animate. Phones get their own layout later (not yet planned). Crests and player photos are placeholders or initials: no live endpoint supplies images.
+Updates animate. Phones get their own layout later (not yet planned). Crests come from the clubs list in live runs (36); playback, a missing crest, or an image that fails to load shows the placeholder. Player photos are initials: no endpoint used supplies them.
 
 ## Deployment
 

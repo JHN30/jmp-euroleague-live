@@ -9,6 +9,9 @@
 //  MOCK_SCHEDULE          the v2 season schedule: unset or `fail` answers 503, `429` answers 429, otherwise a JSON map
 //                         of game code to seconds from the request until its start, e.g. {"48":1500}. The body also
 //                         holds entries with bad dates and other codes, which the server must skip.
+//  MOCK_CLUBS             the v2 season clubs list: unset answers 404 and the schedule entries carry no club codes;
+//                         `list` gives the schedule entries club codes CZV and MUN and answers a list with their crests
+//                         (plus entries the server must skip); `404` gives the codes but answers 404.
 //  MOCK_UPSTREAM_TRACE    set to 1 to print `mock-upstream <host><path>` (plus ` gamecode=<n>` for game requests) on stderr
 //                         for every upstream request.
 import {fileURLToPath} from 'node:url';
@@ -34,18 +37,24 @@ for(const endpoint of endpoints){
 const respond=(body:string,status=200)=>new Response(body,{status,headers:{'content-type':'application/json'}});
 const original=globalThis.fetch;
 const schedule=process.env.MOCK_SCHEDULE;
+const clubs=process.env.MOCK_CLUBS;
 const scheduleBody=()=>{
  const starts=JSON.parse(schedule!) as Record<string,number>;
  const data:unknown[]=[{gameCode:1,utcDate:'not a date'},{gameCode:'2',utcDate:'2026-10-01T18:00:00Z'},{gameCode:3},{gameCode:380,utcDate:'2027-05-01T18:00:00Z'}];
- // Names, round, and venue as the real schedule gives them; no club codes, so the recorded game keeps its own teams.
- for(const [code,seconds] of Object.entries(starts))data.push({gameCode:Number(code),utcDate:new Date(Date.now()+seconds*1000).toISOString(),round:9,local:{club:{name:'Crvena Zvezda Meridianbet Belgrade'}},road:{club:{name:'FC Bayern Munich'}},venue:{name:'BELGRADE ARENA'}});
+ // Names, round, and venue as the real schedule gives them; club codes only with MOCK_CLUBS, so otherwise the recorded
+ // game keeps its own teams.
+ const code=(c:string)=>clubs?{code:c}:{};
+ for(const [game,seconds] of Object.entries(starts))data.push({gameCode:Number(game),utcDate:new Date(Date.now()+seconds*1000).toISOString(),round:9,local:{club:{name:'Crvena Zvezda Meridianbet Belgrade',...code('CZV')}},road:{club:{name:'FC Bayern Munich',...code('MUN')}},venue:{name:'BELGRADE ARENA'}});
  return JSON.stringify({data,total:data.length});
 };
+export const MOCK_CRESTS={CZV:'https://img.example/czv.png',MUN:'https://img.example/mun.png'};
+const clubsBody=()=>JSON.stringify({data:[{code:'CZV',images:{crest:MOCK_CRESTS.CZV}},{code:'MUN',images:{crest:MOCK_CRESTS.MUN}},{code:'BAD',images:{crest:'javascript:alert(1)'}},{code:'IST'}]});
 globalThis.fetch=async(input,init)=>{
  const url=new URL(input instanceof Request?input.url:String(input));
  if(process.env.MOCK_UPSTREAM_TRACE==='1'&&url.hostname.endsWith('euroleague.net'))process.stderr.write(`mock-upstream ${url.hostname}${url.pathname}${url.searchParams.has('gamecode')?` gamecode=${url.searchParams.get('gamecode')}`:''}\n`);
  if(url.hostname==='api-live.euroleague.net'){
   if(latency)await delay(latency);
+  if(url.pathname.endsWith('/clubs'))return clubs==='list'?respond(clubsBody()):respond('',404);
   if(!url.pathname.endsWith('/games'))return respond('',404);
   if(!schedule||schedule==='fail')return respond('',503);
   return schedule==='429'?respond('',429):respond(scheduleBody());

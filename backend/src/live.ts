@@ -12,7 +12,7 @@ import {
 import { GameStore, type Outcome } from "./state.ts";
 import { planCollection, planDiscovery } from "./fixtures.ts";
 import { MAX_GAMES } from "./options.ts";
-import { OPEN_BEFORE_MS, SCHEDULE_REFRESH_MS, fetchSchedule, scheduleRetryDelay, type ScheduleResult } from "./schedule.ts";
+import { OPEN_BEFORE_MS, SCHEDULE_REFRESH_MS, fetchClubs, fetchSchedule, scheduleRetryDelay, type ScheduleResult } from "./schedule.ts";
 import type { Lifecycle } from "./db/rows.ts";
 
 // body is the raw text only when it parsed as JSON; error covers HTTP, network, empty, JSON, and schema failures.
@@ -171,6 +171,8 @@ export class Poller {
   scheduleError: string | null = null;
   scheduleAttemptAt: number | null = null;
   scheduleSuccessAt: number | null = null;
+  // Club code -> crest URL from the season's clubs list: null until a read succeeds, then kept for the whole run.
+  crests: Map<string, string> | null = null;
   halt: Halt | null = null;
   readonly now: () => number;
   private bursts = new Map<string, Promise<void>>();
@@ -331,14 +333,60 @@ export class Poller {
     this.scheduleDue = this.scheduleAttemptAt + refreshMs;
     this.hooks.onStatus?.();
     this.log(`${head} ${result.starts.size} games`);
+    const crestsLoaded = !this.crests && (await this.readClubs(options.season, options.fetcher));
+    if (this.stop.signal.aborted || this.blocked) return;
     for (const store of this.stores) {
-      if (this.opened.has(store.state.key)) continue;
+      if (this.opened.has(store.state.key)) {
+        if (crestsLoaded) this.addCrests(store);
+        continue;
+      }
       if (!result.starts.has(Number(store.state.game))) {
         if (!store.state.schedule) this.log(`${timestamp()} ${store.state.key} not in schedule: polling now`);
         continue;
       }
       this.applySchedule(store, result);
     }
+  }
+
+  /**
+   * Reads the season's clubs list for crests, after a successful schedule read until one succeeds. A failure leaves
+   * crests out and retries with the next schedule read; a 403/429 stops everything, as from any upstream source.
+   * Returns whether crests were loaded by this read.
+   */
+  private async readClubs(season: string, fetcher?: typeof fetch) {
+    const result = await fetchClubs(season, fetcher, this.stop.signal);
+    if (this.stop.signal.aborted) return false;
+    const head = `${timestamp()} clubs ${season} HTTP ${result.ok ? 200 : result.httpStatus || "---"} ${result.durationMs}ms`;
+    if (result.ok) {
+      this.crests = result.crests;
+      this.log(`${head} ${result.crests.size} crests`);
+      return true;
+    }
+    const restricted = result.httpStatus === 403 || result.httpStatus === 429;
+    this.log(`${head} unavailable: ${result.error}${restricted ? "" : "; retrying with the next schedule read"}`);
+    if (restricted) {
+      this.restrict(result.httpStatus, `clubs ${season}`);
+      for (const store of this.stores) this.changed(store);
+      this.hooks.onStatus?.();
+    }
+    return false;
+  }
+
+  /** Home and away crest URLs for a schedule's club codes ("" for a side without one); undefined when neither has one. */
+  private crestsFor(home?: string, away?: string): [string, string] | undefined {
+    if (!this.crests || !home || !away) return undefined;
+    const pair: [string, string] = [this.crests.get(home) ?? "", this.crests.get(away) ?? ""];
+    return pair[0] || pair[1] ? pair : undefined;
+  }
+
+  /** Gives an opened game, whose schedule no longer changes, its crests once the clubs list arrives. */
+  private addCrests(store: GameStore) {
+    const schedule = store.state.schedule;
+    const crests = this.crestsFor(schedule?.home, schedule?.away);
+    if (!schedule || !crests || JSON.stringify(schedule.crests) === JSON.stringify(crests)) return;
+    store.setSchedule({ ...schedule, crests });
+    this.log(`${timestamp()} ${store.state.key} crests added`);
+    this.changed(store);
   }
 
   /** Gives an unopened game its start and facts from a schedule read, logging and pushing only a real change. */
@@ -350,6 +398,7 @@ export class Poller {
     const capacity = cache.capacities.get(game);
     const tvCodes = cache.tvCodes.get(game);
     const facts = cache.facts.get(game);
+    const crests = this.crestsFor(home, away);
     const schedule: GameSchedule = {
       start: new Date(start).toISOString(),
       opensAt: new Date(start - OPEN_BEFORE_MS).toISOString(),
@@ -357,6 +406,7 @@ export class Poller {
       ...(tvCodes ? { tvCodes } : {}),
       ...(capacity ? { capacity } : {}),
       ...facts,
+      ...(crests ? { crests } : {}),
     };
     // Built in the same field order every time, so equal schedules serialize equally.
     if (JSON.stringify(store.state.schedule) === JSON.stringify(schedule)) return;

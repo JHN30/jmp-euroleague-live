@@ -47,7 +47,8 @@ function harness(
     requests.push(code);
     return game(code, input.pathname);
   }) as typeof fetch;
-  const fetcher = (async () => {
+  const fetcher = (async (input: string) => {
+    if (String(input).endsWith("/clubs")) return new Response("", { status: 404 });
     control.reads++;
     const s = control.schedule;
     return s === "fail" ? new Response("", { status: 503 }) : s === 429 ? new Response("", { status: 429 }) : new Response(scheduleBody(s));

@@ -1,5 +1,5 @@
 import { titleCase } from "./events.ts";
-import type { Header } from "../../../shared/model.ts";
+import type { GameSchedule, Header } from "../../../shared/model.ts";
 
 type Codes = Pick<Header, "homeCode" | "awayCode" | "tvCodes"> | undefined;
 
@@ -33,4 +33,18 @@ export function teamName(name: string) {
     .split(" ")
     .map((word) => (CLUB_INITIALS.has(word) ? word : titleCase(word)))
     .join(" ");
+}
+
+/**
+ * A side's crest image URL (0 home, 1 away) from the schedule, only when it is an absolute https URL, else null. The page
+ * re-checks because restored games come from the database, not from the schedule reader that already filters.
+ */
+export function crestUrl(schedule: GameSchedule | undefined, side: 0 | 1): string | null {
+  const url = schedule?.crests?.[side];
+  if (!url) return null;
+  try {
+    return new URL(url).protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
 }

@@ -1,11 +1,11 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { GameState, Play } from "../../../shared/model.ts";
 import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
 import { displayPeriod, gameStatus } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
 import { currentPeriod, currentRun, currentScore, reconcileBox, RUN_POINTS } from "../lib/scoring.ts";
-import { sideCodes, teamName } from "../lib/teams.ts";
+import { crestUrl, sideCodes, teamName } from "../lib/teams.ts";
 import { statusTone } from "../lib/styles.ts";
 import { Dot } from "./ui.tsx";
 
@@ -86,17 +86,43 @@ function PeriodScores({
  * width (beside it, it would narrow the name's column), and the name is title case (narrower than the feed's capitals),
  * small, at most three lines, and broken only between words, so the longest club names stay whole inside their slot.
  */
-function Team({ side, code, name, compact }: { side: "home" | "away"; code?: string; name?: string; compact: boolean }) {
+function Team({
+  side,
+  code,
+  name,
+  crest,
+  compact,
+}: {
+  side: "home" | "away";
+  code?: string;
+  name?: string;
+  crest?: string | null;
+  compact: boolean;
+}) {
   const home = side === "home";
+  // The crest that failed to load; a different URL shows again, a failed one falls back to the code badge.
+  const [failed, setFailed] = useState<string | null>(null);
+  const showCrest = !!crest && failed !== crest;
   const shown = name || (home ? "Home team" : "Away team");
   return (
     <div
       className={`flex min-w-0 flex-col items-center gap-2 text-center sm:gap-4 ${home ? "sm:flex-row sm:text-left" : "sm:flex-row-reverse sm:text-right"} ${compact ? "lg:flex-col lg:gap-1 lg:text-center" : ""}`}
     >
       <div
-        className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-extrabold tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-10 lg:text-sm 2xl:size-14 2xl:text-base" : ""} ${home ? "border-primary/40 bg-primary/10 text-primary" : "border-secondary/40 bg-secondary/10 text-secondary"}`}
+        className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-extrabold tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-10 lg:text-sm 2xl:size-14 2xl:text-base" : ""} ${home ? "border-primary/40" : "border-secondary/40"} ${showCrest ? "bg-base-100" : home ? "bg-primary/10 text-primary" : "bg-secondary/10 text-secondary"}`}
       >
-        {code || (home ? "A" : "B")}
+        {showCrest ? (
+          <img
+            src={crest}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="size-full object-contain p-1"
+            data-testid="team-crest"
+            onError={() => setFailed(crest)}
+          />
+        ) : (
+          code || (home ? "A" : "B")
+        )}
       </div>
       <div className="min-w-0">
         <span className="micro-label">{home ? "Home" : "Away"}</span>
@@ -201,7 +227,7 @@ export function Scoreboard({
       <div
         className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-6 sm:gap-6 sm:px-6 sm:py-8 ${fill ? "min-h-0 flex-1 lg:grid-cols-[minmax(5.5rem,1fr)_minmax(0,auto)_minmax(5.5rem,1fr)] lg:gap-4 lg:py-1 2xl:py-2" : ""}`}
       >
-        <Team side="home" code={codes?.[0]} name={names?.[0]} compact={fill} />
+        <Team side="home" code={codes?.[0]} name={names?.[0]} crest={crestUrl(game.schedule, 0)} compact={fill} />
         <div className="text-center" data-testid="score">
           <strong
             className={`block whitespace-nowrap stat-value text-4xl leading-none tracking-tight sm:text-6xl ${fill ? "lg:text-5xl 2xl:text-6xl" : ""}`}
@@ -253,7 +279,7 @@ export function Scoreboard({
           {!fill && statusChip}
           {!fill && clockNote}
         </div>
-        <Team side="away" code={codes?.[1]} name={names?.[1]} compact={fill} />
+        <Team side="away" code={codes?.[1]} name={names?.[1]} crest={crestUrl(game.schedule, 1)} compact={fill} />
       </div>
       {fill && !!game.data.boxscore?.length && (
         <div className="overflow-x-auto border-t border-base-300 px-3 py-2">

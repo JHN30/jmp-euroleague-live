@@ -6,7 +6,7 @@ import {normalize} from '../backend/src/adapters.ts';
 import {fetchSchedule} from '../backend/src/schedule.ts';
 import {gameStatus,keyMoments,teamKeyPlays} from '../frontend/src/lib/moments.ts';
 import {gameTiles} from '../frontend/src/lib/strip.ts';
-import {sideCodes,teamName,tvCode} from '../frontend/src/lib/teams.ts';
+import {crestUrl,sideCodes,teamName,tvCode} from '../frontend/src/lib/teams.ts';
 import type {GameListing,Header,Play} from '../shared/model.ts';
 const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
 const last=(ep:string)=>normalize(ep as never,recording.events.filter(e=>e.endpoint===ep&&e.data).at(-1)!.data);
@@ -61,4 +61,14 @@ test('a team name in capitals reads in title case with club initials kept; a mix
  assert.equal(teamName('LDLC ASVEL VILLEURBANNE'),'LDLC ASVEL Villeurbanne');
  assert.equal(teamName('FC Bayern Munich'),'FC Bayern Munich');
  assert.equal(teamName('Home team'),'Home team');
+});
+
+test('crestUrl accepts only absolute https crests',()=>{
+  const sched={crests:['https://x/h.png','https://x/a.png']} as never;
+  assert.equal(crestUrl(sched,0),'https://x/h.png');
+  assert.equal(crestUrl(sched,1),'https://x/a.png');
+  assert.equal(crestUrl(undefined,0),null);
+  assert.equal(crestUrl({} as never,0),null);
+  for(const bad of ['','http://x/a.png','javascript:alert(1)','data:image/png;base64,AA','/a.png','https//x'])
+    assert.equal(crestUrl({crests:[bad,bad]} as never,0),null,bad);
 });

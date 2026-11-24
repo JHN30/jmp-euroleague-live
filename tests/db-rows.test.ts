@@ -149,6 +149,10 @@ test("the games row gives back the lifecycle, phase, schedule, and header; value
   assert.deepEqual([game.season, game.game], ["E2026", "66"]);
   // Timestamps arrive from pg as Date objects.
   assert.deepEqual(storedGame({ ...row, opened_at: new Date(lifecycle.openedAt) }).lifecycle, lifecycle);
+  // Crests travel in the schedule JSON: a row with them restores them, and an older row without them is unchanged.
+  const withCrests = { ...state.schedule, crests: ["https://img.example/pan.png", ""] as [string, string] };
+  assert.equal(JSON.stringify(storedGame({ ...row, schedule: withCrests }).schedule), JSON.stringify(withCrests));
+  assert.equal(storedGame(row).schedule?.crests, undefined);
   for (const bad of [{ collection: "paused" }, { phase: "halftime" }, { data_endpoints: ["header", "odds"] }, { schedule: { start: "soon" } }, { final_since: "never" }])
     assert.throws(() => storedGame({ ...row, ...bad }), Error, JSON.stringify(bad));
 });

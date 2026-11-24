@@ -104,3 +104,59 @@ export async function fetchSchedule(
     return done(e instanceof Error ? e.message : String(e));
   }
 }
+
+export const clubsUrl = (season: string) => `https://api-live.euroleague.net/v2/competitions/E/seasons/${season}/clubs`;
+
+// crests maps a club code to its crest image URL. httpStatus is 0 for network, timeout, and parse failures.
+export type ClubsResult =
+  | { ok: true; crests: Map<string, string>; durationMs: number; bytes: number }
+  | { ok: false; httpStatus: number; error: string; durationMs: number; bytes: number };
+
+/**
+ * Reads the season clubs list once. `code` (trimmed, non-empty) and `images.crest` are required; the crest must be an
+ * absolute https URL and is stored normalized as `new URL(...).href`. Entries failing any rule are skipped, and a list
+ * with no usable crest is still a success with an empty map.
+ */
+export async function fetchClubs(
+  season: string,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<ClubsResult> {
+  const started = performance.now();
+  let httpStatus = 0,
+    bytes = 0;
+  const done = (error: string): ClubsResult => ({
+    ok: false,
+    httpStatus,
+    error,
+    durationMs: Math.round(performance.now() - started),
+    bytes,
+  });
+  try {
+    const response = await fetcher(clubsUrl(season), {
+      headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
+    });
+    httpStatus = response.status;
+    const body = await response.text();
+    bytes = Buffer.byteLength(body);
+    if (!response.ok) return done(`HTTP ${httpStatus}`);
+    const data = (JSON.parse(body) as { data?: unknown } | null)?.data;
+    if (!Array.isArray(data)) return done("Clubs list has no data list");
+    const crests = new Map<string, string>();
+    for (const entry of data as { code?: unknown; images?: { crest?: unknown } | null }[]) {
+      const code = typeof entry?.code === "string" ? entry.code.trim() : "";
+      const crest = entry?.images?.crest;
+      if (!code || typeof crest !== "string") continue;
+      try {
+        const url = new URL(crest.trim());
+        if (url.protocol === "https:") crests.set(code, url.href);
+      } catch {
+        // relative or malformed URL: skip this entry
+      }
+    }
+    return { ok: true, crests, durationMs: Math.round(performance.now() - started), bytes };
+  } catch (e) {
+    return done(e instanceof Error ? e.message : String(e));
+  }
+}

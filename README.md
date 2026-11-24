@@ -1,6 +1,6 @@
 # JMP Live — EuroLeague standalone demo
 
-React + TypeScript, a Node.js/TypeScript backend, and Server-Sent Events. Uses `https://live.euroleague.net/api/` for upstream game data, plus one read of the season schedule (`https://api-live.euroleague.net/v2/competitions/E/seasons/<season>/games`) to time when each game's polling starts. The original JMP EuroLeague repository is untouched. No database, Redis, account, or API key is required.
+React + TypeScript, a Node.js/TypeScript backend, and Server-Sent Events. Uses `https://live.euroleague.net/api/` for upstream game data, plus one read of the season schedule (`https://api-live.euroleague.net/v2/competitions/E/seasons/<season>/games`) to time when each game's polling starts, and one read of the season's clubs list (`https://api-live.euroleague.net/v2/competitions/E/seasons/<season>/clubs`) for team crests. The original JMP EuroLeague repository is untouched. No database, Redis, account, or API key is required.
 
 ## Run locally
 
@@ -50,6 +50,8 @@ npm run dev -- --live --season E2026 --games 55,56,57,58,59,60 --interval 30
 Server arguments must follow `--`; `npm run dev --interval 10` would hand the flag to npm, so the server refuses to start in that case. `--interval 10` and `--interval=10` are equivalent; unknown arguments and missing values are errors rather than silent defaults. Startup prints the games, the interval actually in use, and the resulting schedule. `npm run dev -- --help` lists every option; the full table is in [Command-line options](#command-line-options).
 
 Live mode reads the season schedule at startup and starts polling each game 5 minutes before its scheduled start (the page shows "Starts …" and a "Polling opens" time until then, and Source health shows the opening as Next check). With `--games`, a game that is not in the schedule, or any game when the schedule has never been read, is polled immediately; while some game has not opened, the schedule is re-read every `--schedule-refresh` minutes (default 60), so a moved start is followed, and once every game is open there are no further schedule requests. A failed read keeps the last schedule that was read and retries after 10 s, doubling up to 5 min. A 403 or 429 on the schedule stops all polling like any other restriction.
+
+After the first successful schedule read, live mode also reads the season's clubs list once for team crests and joins them to each game on its club codes. The score header (dashboard and Overview) then shows each team's crest, loaded by the browser straight from EuroLeague's image server; the server never downloads images. A failed clubs read is logged and retried with the next schedule read, and games keep the placeholder badge meanwhile; a 403 or 429 on it stops all polling, as on the schedule. A team without a crest, a crest that fails to load, and playback (which makes no upstream requests) show the placeholder badge. Crests are stored with each game's schedule, so a restart with the database keeps them.
 
 At most 10 games are collected at once (`--games` accepts at most 10). `--max-tracking <hours>` stops a game that never reports a final that long after its start; its tile reads "Stopped · no final" and its last data stays on the page. Without the flag, `--games` runs have no maximum.
 

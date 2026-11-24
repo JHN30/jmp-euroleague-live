@@ -23,8 +23,13 @@ function harness(games: string[], schedule: Responder) {
   const stores = games.map((g) => new GameStore("E2026", g, "live"));
   const lines: string[] = [];
   const requests: string[] = [];
-  const control = { schedule, scheduleCalls: 0 };
-  const fetcher = (async () => {
+  // The clubs list answers 404 unless a test sets `control.clubs`; its requests are counted apart from the schedule's.
+  const control = { schedule, scheduleCalls: 0, clubs: (async () => new Response("", { status: 404 })) as Responder, clubsCalls: 0 };
+  const fetcher = (async (input: string) => {
+    if (String(input).endsWith("/clubs")) {
+      control.clubsCalls++;
+      return control.clubs();
+    }
     control.scheduleCalls++;
     return control.schedule();
   }) as typeof fetch;
@@ -177,8 +182,13 @@ function clocked(games: string[], schedule: Responder, game: (path: string) => R
   const clock = { t: Date.now() };
   const stores = games.map((g) => new GameStore("E2026", g, "live"));
   const lines: string[] = [];
-  const control = { schedule, scheduleCalls: 0, statusCalls: 0 };
-  const fetcher = (async () => {
+  // The clubs list answers 404 unless a test sets `control.clubs`; its requests are counted apart from the schedule's.
+  const control = { schedule, scheduleCalls: 0, statusCalls: 0, clubs: (async () => new Response("", { status: 404 })) as Responder, clubsCalls: 0 };
+  const fetcher = (async (input: string) => {
+    if (String(input).endsWith("/clubs")) {
+      control.clubsCalls++;
+      return control.clubs();
+    }
     control.scheduleCalls++;
     return control.schedule();
   }) as typeof fetch;
@@ -293,6 +303,85 @@ test("a failed first read with no known starts says no retry, since every game o
     assert.match(h.text(), /unavailable: HTTP 503; games poll immediately$/m);
     assert.doesNotMatch(h.text(), /retrying in/);
     assert.equal(h.poller.scheduleStatus()!.nextAttemptAt, null);
+  } finally {
+    await h.finish();
+  }
+});
+
+const HOME_CREST = "https://img.example/hom.png";
+const clubsOk = async () =>
+  new Response(JSON.stringify({ data: [{ code: "HOM", images: { crest: HOME_CREST } }, { code: "OTH", images: { crest: "https://img.example/oth.png" } }] }));
+
+test("crests join an unopened game on its club codes, with \"\" for a side without one, from a single clubs read", async () => {
+  const start = Date.now() + 5 * 60 * MINUTE;
+  const h = clocked(["54"], async () => new Response(scheduleBody({ 54: start })));
+  h.control.clubs = clubsOk;
+  try {
+    await delay(600);
+    assert.equal(h.control.clubsCalls, 1);
+    assert.deepEqual(h.stores[0].state.schedule?.crests, [HOME_CREST, ""]);
+    assert.match(h.text(), /clubs E2026 HTTP 200 \d+ms 2 crests/);
+    await h.advance(60 * MINUTE);
+    await h.advance(60 * MINUTE);
+    assert.equal(h.control.scheduleCalls, 3, "the hourly refreshes ran");
+    assert.equal(h.control.clubsCalls, 1, "the clubs list is read once per run");
+    assert.deepEqual(h.stores[0].state.schedule?.crests, [HOME_CREST, ""]);
+  } finally {
+    await h.finish();
+  }
+});
+
+test("a failed clubs read leaves the placeholder, retries with the next schedule read, and then adds crests once to an opened game", async () => {
+  // 54 opens at once; 55 stays unopened, so the hourly schedule reads go on.
+  const now = Date.now();
+  const h = clocked(["54", "55"], async () => new Response(scheduleBody({ 54: now - MINUTE, 55: now + 5 * 60 * MINUTE })));
+  h.control.clubs = async () => new Response("", { status: 503 });
+  try {
+    await delay(600);
+    assert.equal(h.control.clubsCalls, 1);
+    assert.match(h.text(), /clubs E2026 HTTP 503 \d+ms unavailable: HTTP 503; retrying with the next schedule read/);
+    assert.ok(h.poller.opened.has("E2026:54"), "polling went on");
+    assert.equal(h.stores[0].state.schedule?.crests, undefined);
+    assert.equal(h.poller.halt, null);
+    h.control.clubs = clubsOk;
+    await h.advance(60 * MINUTE);
+    assert.equal(h.control.clubsCalls, 2, "retried with the hourly schedule read");
+    assert.deepEqual(h.stores[0].state.schedule?.crests, [HOME_CREST, ""], "the opened game gets them too");
+    assert.deepEqual(h.stores[1].state.schedule?.crests, [HOME_CREST, ""]);
+    assert.equal(h.text().match(/E2026:54 crests added/g)?.length, 1);
+    await h.advance(60 * MINUTE);
+    assert.equal(h.control.clubsCalls, 2);
+    assert.equal(h.text().match(/E2026:54 crests added/g)?.length, 1, "added once");
+  } finally {
+    await h.finish();
+  }
+});
+
+test("a clubs list without the game's clubs leaves its schedule without crests", async () => {
+  const start = Date.now() + 5 * 60 * MINUTE;
+  const h = clocked(["54"], async () => new Response(scheduleBody({ 54: start })));
+  h.control.clubs = async () => new Response(JSON.stringify({ data: [{ code: "OTH", images: { crest: "https://img.example/oth.png" } }] }));
+  try {
+    await delay(600);
+    assert.equal(h.control.clubsCalls, 1);
+    assert.equal(h.stores[0].state.schedule?.crests, undefined);
+  } finally {
+    await h.finish();
+  }
+});
+
+test("a 403 on the clubs list records the halt, and nothing is read again", async () => {
+  const start = Date.now() + 5 * 60 * MINUTE;
+  const h = clocked(["54"], async () => new Response(scheduleBody({ 54: start })));
+  h.control.clubs = async () => new Response("", { status: 403 });
+  try {
+    await delay(600);
+    assert.equal(h.poller.halt?.httpStatus, 403);
+    assert.equal(h.poller.halt?.source, "clubs E2026");
+    assert.equal(h.stores[0].state.halted, true);
+    await h.advance(60 * MINUTE);
+    assert.equal(h.control.scheduleCalls, 1, "no schedule read after the halt");
+    assert.equal(h.control.clubsCalls, 1);
   } finally {
     await h.finish();
   }

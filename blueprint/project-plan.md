@@ -70,6 +70,9 @@ Next:
   failures back off 1.5× per consecutive failure up to 60 s (core) and 90 s
   (supplementary), never below the endpoint's normal wait; at most 10 games at once; a
   failed schedule read retries from 10 s, doubling up to 5 min.
+- **Team crests (36):** live runs read the season's clubs list once, alongside the schedule,
+  and show each team's real crest in place of the placeholder. Playback stays offline with
+  placeholders.
 - **Hosted staging release (28):** the Render release, last. See §5 and §8.
 
 ## 4. Data - What are we storing?
@@ -159,7 +162,9 @@ orange/blue team accents.
 
 - **Left:** home key players, key plays, and shooting.
 - **Centre:** the score header (crests, period and clock, timeouts and TV timeouts, an
-  animated +1/+2/+3 under the team that scored) and score evolution.
+  animated +1/+2/+3 under the team that scored) and score evolution. Crests come from the
+  clubs list in live runs (36); playback, a missing crest, or an image that fails to load
+  shows the placeholder.
 - **Right:** the away equivalents.
 
 Updates animate so the page feels live. Each panel opens a detail page with the full
@@ -229,6 +234,11 @@ which keeps its own deployment and consumes this service.
   - The schedule is read only to discover games and to time each game's polling. It is
     read at startup, then on a configurable refresh (hourly by default), with retries from
     10 s after a failure, doubling up to 5 min. It is never read per poll.
+  - From build-plan 36, live runs also read the season's clubs list at
+    `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/clubs` once per season,
+    alongside the schedule, for each club's crest link (`images.crest`, joined on club
+    code). The crest images load in the browser straight from their image server; the
+    server never downloads them.
   - No other v2/v3 APIs are used.
   - Upstream request volume must not grow with visitors.
 - A 403 or 429 from any upstream source stops all polling, with no automatic retry; the
