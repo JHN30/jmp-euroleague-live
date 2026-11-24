@@ -252,6 +252,8 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.ok(markers.includes('circle')&&markers.includes('path'),'made and missed markers');
   // Dashboard shooting panels: both teams' heat maps first; a click on either switches both to shot charts, and back.
   await tab(browser,'Dashboard');
+  // Leaving a view this page opened goes Back in history, so the dashboard returns on the next hashchange.
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'the dashboard after the tab');
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=lead-chart]').length`),1);
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=lead-readout]').textContent`),/PAR 85, CZV 82.*PAR leads by 3/);
   // The header carries compact period scores under the TV codes; the total matches the final score.
