@@ -72,10 +72,14 @@ An npm workspace with two packages, `backend/` and `frontend/`; the root holds t
   middleware (production only) and the 404 handler. In dev the backend serves only the API; the page comes from the
   Vite dev server, which proxies `/api` and rewrites only its own `Origin` to the backend's. Add middleware
   only for a current requirement.
-- The server is authoritative. Browsers never call EuroLeague; they receive complete
-  `GameState` snapshots for the game room they watch.
-- Upstream access is limited to the seven `https://live.euroleague.net/api/` endpoints
-  in `shared/model.ts`. Do not add other EuroLeague APIs without an explicit decision.
+- The server is authoritative. Browsers get game data only from this server: complete
+  `GameState` snapshots for the game room they watch. The one exception is crest images,
+  which the score header loads straight from the image server named in the clubs list;
+  the server never downloads or proxies them.
+- Upstream API access is limited to the seven `https://live.euroleague.net/api/` endpoints
+  in `shared/model.ts`, plus the v2 season schedule (`…/seasons/<season>/games`) and clubs
+  list (`…/seasons/<season>/clubs`), both read by the single `Poller` on its schedule cycle.
+  Do not add other EuroLeague APIs without an explicit decision.
 - Upstream request volume must not depend on visitor count. All polling goes through
   the single `Poller`.
 - A 403 or 429 stops all polling for every game. Never add automatic retries after an

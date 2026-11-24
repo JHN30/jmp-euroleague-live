@@ -63,7 +63,7 @@ hold it 50 ms, decrement on `commit`); move `wrappedClients` above its first use
 `breakComparisons`. Nothing current is lost.
 **Resolution:**
 
-### F-19 [P3] open - The coding standards still say browsers never call EuroLeague and upstream is only the seven endpoints
+### F-19 [P3] fixed - The coding standards still say browsers never call EuroLeague and upstream is only the seven endpoints
 
 **File:** blueprint/context/coding-standards.md:75
 **Found:** 2026-11-24 by /audit independent (scope: current; lens: quality)
@@ -76,7 +76,7 @@ clubs read as a violation and "fix" them away. The spec's Docs list (README, AGE
 **Suggested fix:** Amend the two lines: browsers receive game data only from this server and load nothing from EuroLeague
 except crest images in the score header; upstream API access is the seven endpoints plus the v2 season schedule and
 clubs list, both read by the single `Poller`. Nothing current is lost.
-**Resolution:**
+**Resolution:** fixed by fix/coding-standards-describe-the-current-upstream-access - the two bullets now say browsers get game data only from this server, with crest images as the one exception loaded straight from the image server, and that upstream API access is the seven endpoints plus the v2 season schedule and clubs list, both read by the single `Poller`. Awaiting `/audit` re-review.
 
 ### F-20 [P3] open - No test proves playback makes no clubs request
 
