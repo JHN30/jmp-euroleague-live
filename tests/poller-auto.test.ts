@@ -12,7 +12,8 @@ import { OPEN_BEFORE_MS } from "../backend/src/schedule.ts";
 const MINUTE = 60_000,
   HOUR = 60 * MINUTE,
   DAY = 24 * HOUR;
-// Noon UTC today: the listing window is today's UTC day, so the clock tests start mid-day.
+// Noon UTC today: the listing window is today's UTC day, so every --auto test starts its fake clock mid-day and passes
+// at any real hour.
 const noon = () => Math.floor(Date.now() / DAY) * DAY + 12 * HOUR;
 const recording = loadRecording(fileURLToPath(new URL("../backend/data/E2026-66.json.gz", import.meta.url)));
 // The last recorded header: the game is over, so a store holding it is final.
@@ -114,7 +115,7 @@ test("a game is listed when the clock enters its UTC day and polled from OPEN_BE
 });
 
 test("a collecting game stays listed after a refresh moves its start 3 days out", async () => {
-  const clock = { t: Date.now() };
+  const clock = { t: noon() };
   const h = harness(clock, { 7: clock.t - MINUTE });
   try {
     await h.until(() => h.poller.collectionState("E2026:7") === "collecting", "collecting");
@@ -155,7 +156,7 @@ test("a finished game is removed at the next 00:00 UTC, while every schedule rea
 });
 
 test("a 429 on the first schedule read leaves no games, no game requests, and a halt", async () => {
-  const clock = { t: Date.now() };
+  const clock = { t: noon() };
   const h = harness(clock, 429);
   try {
     await h.until(() => h.poller.halt !== null, "halt");
@@ -172,7 +173,7 @@ test("a 429 on the first schedule read leaves no games, no game requests, and a 
 });
 
 test("a game with a burst in flight is removed only after the burst settles", async () => {
-  const clock = { t: Date.now() };
+  const clock = { t: noon() };
   const start = clock.t - MINUTE;
   let release: () => void = () => {};
   const held = new Promise<void>((r) => (release = r));
@@ -200,7 +201,7 @@ test("a game with a burst in flight is removed only after the burst settles", as
 });
 
 test("repeated listing, collection, expiry, and removal leave every map and listener at its baseline", async () => {
-  const clock = { t: Date.now() };
+  const clock = { t: noon() };
   const start = clock.t + HOUR;
   clock.t = start - 25 * HOUR;
   const h = harness(clock, { 7: start }, { maxTrackingMs: HOUR });
@@ -238,7 +239,7 @@ test("repeated listing, collection, expiry, and removal leave every map and list
 });
 
 test("an exclusion and a later admission are each reported through onGames", async () => {
-  const clock = { t: Date.now() };
+  const clock = { t: noon() };
   const starts: Record<number, number> = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, clock.t - 50 * MINUTE]));
   starts[11] = clock.t - 5 * MINUTE;
   const h = harness(clock, starts, { maxTrackingMs: HOUR });
