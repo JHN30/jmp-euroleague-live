@@ -78,7 +78,7 @@ except crest images in the score header; upstream API access is the seven endpoi
 clubs list, both read by the single `Poller`. Nothing current is lost.
 **Resolution:** fixed by fix/coding-standards-describe-the-current-upstream-access - the two bullets now say browsers get game data only from this server, with crest images as the one exception loaded straight from the image server, and that upstream API access is the seven endpoints plus the v2 season schedule and clubs list, both read by the single `Poller`. Awaiting `/audit` re-review.
 
-### F-20 [P3] open - No test proves playback makes no clubs request
+### F-20 [P3] fixed - No test proves playback makes no clubs request
 
 **File:** tests/poller-schedule.test.ts:310
 **Found:** 2026-11-24 by /audit independent (scope: current; lens: tests)
@@ -89,4 +89,4 @@ future change that reads the clubs list (or the schedule) outside the `Poller` w
 **Suggested fix:** Add one spawned-server playback check with `MOCK_UPSTREAM_TRACE=1` asserting no `mock-upstream` line
 after the page and `/api/games` are fetched (the `tests/live-transport.test.ts` `/healthz` test shows the pattern).
 Nothing current is lost.
-**Resolution:**
+**Resolution:** fixed by fix/prove-playback-makes-no-upstream-request - `tests/live-transport.test.ts` starts a playback server with `MOCK_UPSTREAM_TRACE=1` (the mock schedule and clubs list set, so a stray request would be answered), loads the page, `/api/games`, `/api/status`, and game 66's timeline, waits 2 s, and asserts no `mock-upstream` line and no `crests`; with a temporary clubs read added to the playback start path the test failed naming the clubs request. Awaiting `/audit` re-review.

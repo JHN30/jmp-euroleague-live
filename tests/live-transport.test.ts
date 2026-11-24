@@ -250,6 +250,20 @@ test('a 429 on the schedule stops all polling before any game request and tells 
   assert.equal([...server.output().matchAll(fetchLine)].length,0);
  }finally{await server.stop();}
 });
+test('playback makes no upstream request: no schedule, no clubs list, no game endpoint, and no crests',{timeout:30000},async()=>{
+ // The mock would answer the schedule and the clubs list, so any stray request shows as a traced line.
+ const server=await startServer(['--no-log','--no-record','--production'],{env:{MOCK_UPSTREAM_TRACE:'1',MOCK_SCHEDULE:'{"66":-600}',MOCK_CLUBS:'list'}});
+ try{
+  assert.equal((await fetch(server.base+'/')).status,200);
+  const listed=await (await fetch(server.base+'/api/games')).json() as GameListing[];
+  assert.ok(listed.some(g=>g.key==='E2026:66'),'game 66 is listed');
+  assert.ok(listed.every(g=>g.mode==='playback'&&g.schedule?.crests===undefined),'playback keeps the placeholder badges');
+  assert.equal((await fetch(server.base+'/api/status')).status,200);
+  assert.equal((await fetch(server.base+'/api/games/E2026/66/timeline')).status,200);
+  await delay(2000);
+  assert.deepEqual(server.output().match(/^mock-upstream .*$/gm)??[],[],'no upstream request in playback');
+ }finally{await server.stop();}
+});
 test('/healthz answers from the process alone: no upstream request, and still 200 after a 429 halted polling',{timeout:30000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'429',MOCK_UPSTREAM_TRACE:'1'}});
  try{
