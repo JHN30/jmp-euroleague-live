@@ -70,13 +70,25 @@ export function createWriter(
   pool: WriterPool,
   log: (line: string) => void,
   redact: (message: string) => string = (m) => m,
-  { retryMs = RETRY_MS, lifecycle = () => NO_LIFECYCLE }: { retryMs?: number; lifecycle?: (key: string) => Lifecycle } = {},
+  {
+    retryMs = RETRY_MS,
+    lifecycle = () => NO_LIFECYCLE,
+    fence,
+  }: {
+    retryMs?: number;
+    lifecycle?: (key: string) => Lifecycle;
+    /** The collector lease (build-plan 35): each transaction first checks that `holder` still holds it. */
+    fence?: { holder: string; onLost: (reason: string) => void };
+  } = {},
 ) {
   const games = new Map<string, GameEntry>();
   let closing = false;
+  // Set when a fenced transaction found the lease gone: nothing is written or retried after it.
+  let fenced = false;
 
   /** Writes the entry's current state; false when the transaction failed. */
   async function writeOnce(entry: GameEntry): Promise<boolean> {
+    if (fenced) return false;
     const { season, game, key } = entry.store.state;
     const next = rowsOf(entry.store.state, lifecycle(key));
     const first = entry.committed === null;
@@ -94,6 +106,15 @@ export function createWriter(
       client.on("error", onError);
       const updatedAt = new Date();
       await client.query("begin");
+      // Fenced: the lease row is locked for share until commit, so no takeover lands in the middle of this write, and a
+      // write from an instance that lost the lease commits nothing.
+      if (fence) {
+        const { rows } = await client.query(
+          `select 1 from "live"."collector_lease" where "id" = 1 and "holder" = $1 and "expires_at" > now() for share`,
+          [fence.holder],
+        );
+        if (!rows.length) throw new LeaseLost();
+      }
       // The first write in this process replaces the game's rows, so nothing from an earlier run lingers.
       if (first) for (const table of TABLES) await client.query(`delete from ${target(table)} where "season" = $1 and "game" = $2`, [season, Number(game)]);
       for (const table of TABLES) {
@@ -112,6 +133,13 @@ export function createWriter(
       return true;
     } catch (e) {
       failure ??= e instanceof Error ? e : Error(String(e));
+      if (e instanceof LeaseLost) {
+        if (!fenced) {
+          fenced = true;
+          fence!.onLost("a write found another instance holds it");
+        }
+        return false;
+      }
       log(`${timestamp()} ${key} database write failed: ${redact(errorText(e))}`);
       return false;
     } finally {
@@ -127,10 +155,10 @@ export function createWriter(
     do {
       entry.again = false;
       ok = await writeOnce(entry);
-    } while (entry.again);
+    } while (entry.again && !fenced);
     entry.failed = !ok;
     // A failure is retried later even if no burst follows; a newer update would start a write sooner.
-    if (!ok && !closing && !entry.retry && !entry.gone) {
+    if (!ok && !closing && !fenced && !entry.retry && !entry.gone) {
       entry.retry = setTimeout(() => {
         entry.retry = null;
         if (!entry.writing && entry.failed) start(entry);
@@ -160,6 +188,7 @@ export function createWriter(
   return {
     /** Writes the store's game once its current write (if any) is done; called after each poll burst. */
     update(store: GameStore) {
+      if (fenced) return;
       let entry = games.get(store.state.key);
       if (!entry) {
         entry = { store, committed: null, writing: null, again: false, failed: false, retry: null, gone: false };
@@ -175,14 +204,16 @@ export function createWriter(
      * Shutdown: no more retries. The writes in flight finish first; then each game whose last write failed (including one
      * that failed while this waited) gets one more attempt; resolves when those are done.
      */
-    async close() {
+    async close({ lastAttempt = true }: { lastAttempt?: boolean } = {}) {
       closing = true;
+      if (!lastAttempt) fenced = true;
       for (const entry of games.values())
         if (entry.retry) {
           clearTimeout(entry.retry);
           entry.retry = null;
         }
       await flush();
+      if (fenced) return;
       for (const entry of games.values()) if (entry.failed && !entry.writing) start(entry);
       await flush();
     },
@@ -204,3 +235,10 @@ export function createWriter(
   };
 }
 export type Writer = ReturnType<typeof createWriter>;
+
+/** A fenced transaction found that this instance no longer holds the collector lease. */
+class LeaseLost extends Error {
+  constructor() {
+    super("collector lease lost");
+  }
+}

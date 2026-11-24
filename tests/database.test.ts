@@ -12,13 +12,14 @@ import { parse } from "dotenv";
 import pg from "pg";
 import { QUERY_TIMEOUT_MS, migrateDatabase, migrationCount, openDatabase, pendingMigrations } from "../backend/src/db/migrate.ts";
 import { createWriter, type WriterPool } from "../backend/src/db/writer.ts";
+import { createLease } from "../backend/src/db/lease.ts";
 import { TABLES, rowsOf, type Lifecycle } from "../backend/src/db/rows.ts";
 import { redact } from "../backend/src/db/env.ts";
 import { loadRecording } from "../backend/src/recordings.ts";
 import { GameStore } from "../backend/src/state.ts";
 import { randomPort, root, startServer } from "./support/server.ts";
 import { openStream } from "./support/events.ts";
-import { endpoints, type GameListing, type GameState } from "../shared/model.ts";
+import { endpoints, type GameListing, type GameState, type ServiceStatus } from "../shared/model.ts";
 
 const envFile = join(root, "backend/.env");
 const localUrl = process.env.LOCAL_DB_URL ?? (existsSync(envFile) ? parse(readFileSync(envFile)).LOCAL_DB_URL : undefined) ?? "";
@@ -119,7 +120,7 @@ test("migrations create only the live schema and its record table, and a second 
     assert.deepEqual(after.filter((s) => !before.includes(s)), ["live"], "no schema other than live is created");
     assert.equal(await withClient(async (c) => (await c.query(`select to_regclass('"live"."__drizzle_migrations"') as t`)).rows[0].t), "live.__drizzle_migrations");
     const tables = await withClient(async (c) => (await c.query<{ name: string }>("select tablename as name from pg_tables where schemaname = 'live' order by 1")).rows.map((r) => r.name));
-    assert.deepEqual(tables, ["__drizzle_migrations", ...TABLES].sort());
+    assert.deepEqual(tables, ["__drizzle_migrations", "collector_lease", ...TABLES].sort());
     assert.equal(await migrateDatabase(local()), 0);
     assert.equal(await withClient((c) => pendingMigrations(c)), 0);
   } finally {
@@ -690,7 +691,7 @@ test("a --live run writes the streamed game to the live tables, viewers cause no
 
     // Reading the game as viewers do touches no live table: the scan counters stay still.
     const scans = () =>
-      withClient(async (c) => Number((await c.query(`select coalesce(sum(coalesce(seq_scan, 0) + coalesce(idx_scan, 0)), 0) as n from pg_stat_user_tables where schemaname = 'live' and relname <> '__drizzle_migrations'`)).rows[0].n));
+      withClient(async (c) => Number((await c.query(`select coalesce(sum(coalesce(seq_scan, 0) + coalesce(idx_scan, 0)), 0) as n from pg_stat_user_tables where schemaname = 'live' and relname not in ('__drizzle_migrations', 'collector_lease')`)).rows[0].n));
     const before = await scans();
     for (let i = 0; i < 3; i++) {
       const s = await openStream(server.base, "E2026:48");
@@ -743,7 +744,7 @@ const listed = async (base: string) => (await (await fetch(`${base}/api/games`))
 /** Upstream game requests the mock answered for a game code (MOCK_UPSTREAM_TRACE=1). */
 const requestsFor = (output: string, code: string) => [...output.matchAll(new RegExp(`^mock-upstream \\S+ gamecode=${code}$`, "gm"))].length;
 const liveScans = () =>
-  withClient(async (c) => Number((await c.query(`select coalesce(sum(coalesce(seq_scan, 0) + coalesce(idx_scan, 0)), 0) as n from pg_stat_user_tables where schemaname = 'live' and relname <> '__drizzle_migrations'`)).rows[0].n));
+  withClient(async (c) => Number((await c.query(`select coalesce(sum(coalesce(seq_scan, 0) + coalesce(idx_scan, 0)), 0) as n from pg_stat_user_tables where schemaname = 'live' and relname not in ('__drizzle_migrations', 'collector_lease')`)).rows[0].n));
 const settleStats = () => new Promise((r) => setTimeout(r, 2500)); // statistics reach pg_stat_user_tables after about a second
 const restartEnv = (extra: Record<string, string> = {}) => ({ DB_TARGET: "local", LOCAL_DB_URL: local(), MOCK_UPSTREAM_TRACE: "1", ...extra });
 
@@ -1001,6 +1002,391 @@ test("stored games that cannot be restored are logged and start fresh; a restore
     assert.ok(requestsFor(server.output(), "49") > 0 && requestsFor(server.output(), "50") > 0, "both are polled as fresh games");
   } finally {
     await server.stop();
+    await dropLive();
+  }
+});
+
+// The collector lease (build-plan 35).
+const leaseRow = () =>
+  withClient(async (c) => (await c.query<{ holder: string; expires_at: Date }>(`select holder, expires_at from "live"."collector_lease" where id = 1`)).rows[0]);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+test("the collector lease is taken when free or expired, refused while held, renewed, and released only by its holder", { skip: needsDatabase, timeout: 60000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const pool = new pg.Pool({ connectionString: local(), max: 2 });
+  try {
+    const a = createLease(pool, { holder: "a", ttlMs: 1500, renewMs: 200 });
+    const b = createLease(pool, { holder: "b", ttlMs: 1500, renewMs: 200 });
+    assert.deepEqual(await a.acquire(), { held: true });
+    const refused = await b.acquire();
+    assert.equal(refused.held, false);
+    assert.equal(refused.held === false && refused.holder, "a");
+    assert.ok(refused.held === false && Date.parse(refused.expiresAt) > Date.now());
+    const first = (await leaseRow())!.expires_at.getTime();
+    const lost: string[] = [];
+    a.start((reason) => lost.push(reason));
+    await sleep(700);
+    assert.ok((await leaseRow())!.expires_at.getTime() > first, "renewal pushes the expiry ahead");
+    assert.deepEqual(lost, []);
+    // The holder stops renewing (it died): once the lease expires, another instance takes it.
+    a.stop();
+    assert.equal((await b.acquire()).held, false, "still held right after the last renewal");
+    await sleep(1700);
+    assert.deepEqual(await b.acquire(), { held: true });
+    assert.equal((await leaseRow())!.holder, "b");
+    // Release deletes only the caller's own lease.
+    assert.equal(await a.release(), false);
+    assert.equal((await leaseRow())!.holder, "b");
+    assert.equal(await b.release(), true);
+    assert.equal(await leaseRow(), undefined);
+    // The table holds one row at most.
+    await assert.rejects(withClient((c) => c.query(`insert into "live"."collector_lease" values (2, 'x', now(), now())`)));
+  } finally {
+    await pool.end();
+    await dropLive();
+  }
+});
+
+test("a holder learns it lost the lease when another instance holds it, or when no renewal succeeds for the TTL", { skip: needsDatabase, timeout: 60000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const pool = new pg.Pool({ connectionString: local(), max: 2 });
+  try {
+    const taken = createLease(pool, { holder: "a", ttlMs: 3000, renewMs: 200 });
+    await taken.acquire();
+    const lost: string[] = [];
+    taken.start((reason) => lost.push(reason));
+    await withClient((c) => c.query(`update "live"."collector_lease" set holder = 'other'`));
+    await sleep(600);
+    assert.deepEqual(lost, ["another instance holds it"]);
+    assert.equal(taken.lost(), "another instance holds it");
+    assert.equal(await taken.release(), false, "a lost lease is not released");
+    assert.equal((await leaseRow())!.holder, "other");
+
+    // The database stops answering: errors are logged and retried until the TTL has passed since the last success.
+    await withClient((c) => c.query(`delete from "live"."collector_lease"`));
+    let down = false;
+    const flaky = { query: ((...args: Parameters<pg.Pool["query"]>) => (down ? Promise.reject(Error("connection refused")) : pool.query(...args))) as pg.Pool["query"] };
+    const lines: string[] = [];
+    const stalled = createLease(flaky, { holder: "b", ttlMs: 1200, renewMs: 150, log: (l) => lines.push(l) });
+    assert.deepEqual(await stalled.acquire(), { held: true });
+    const reasons: string[] = [];
+    stalled.start((reason) => reasons.push(reason));
+    await sleep(300);
+    down = true;
+    await sleep(500);
+    assert.deepEqual(reasons, [], "not lost before the TTL has passed");
+    assert.ok(lines.some((l) => /Collector lease: renewal failed: connection refused/.test(l)));
+    await sleep(900);
+    assert.deepEqual(reasons, ["no renewal succeeded for 1.2 s"]);
+  } finally {
+    await pool.end();
+    await dropLive();
+  }
+});
+
+test("a fenced writer commits nothing once another instance holds the lease, and a takeover waits for a write in progress", { skip: needsDatabase, timeout: 60000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const pool = new pg.Pool({ connectionString: local(), max: 3 });
+  try {
+    const lease = createLease(pool, { holder: "a" });
+    await lease.acquire();
+    const lost: string[] = [];
+    const lines: string[] = [];
+    const writer = createWriter(pool, (l) => lines.push(l), undefined, { fence: { holder: "a", onLost: (r) => lost.push(r) } });
+    const store = replayed(Math.floor(recording.events.length / 2));
+    writer.update(store);
+    await writer.flush();
+    assert.ok((await gameRows()) > 0, "written while the lease is held");
+    const before = await withClient(async (c) => (await c.query(`select updated_at from "live"."games" where game = 66`)).rows[0].updated_at.getTime());
+
+    await withClient((c) => c.query(`update "live"."collector_lease" set holder = 'b'`));
+    for (const e of recording.events.slice(Math.floor(recording.events.length / 2))) store.apply(e);
+    writer.update(store);
+    await writer.flush();
+    assert.deepEqual(lost, ["a write found another instance holds it"]);
+    assert.deepEqual(lines, [], "a lost lease is not a write failure");
+    const after = await withClient(async (c) => (await c.query(`select updated_at, phase from "live"."games" where game = 66`)).rows[0]);
+    assert.equal(after.updated_at.getTime(), before, "nothing committed");
+    writer.update(store);
+    await writer.flush();
+    await writer.close();
+    assert.deepEqual(lost, ["a write found another instance holds it"], "reported once; no write or retry after it");
+  } finally {
+    await pool.end();
+    await dropLive();
+  }
+
+  // A takeover statement blocks on the fenced write's lock until that write commits.
+  await dropLive();
+  await migrateDatabase(local());
+  const held = new pg.Pool({ connectionString: local(), max: 2 });
+  try {
+    await createLease(held, { holder: "a" }).acquire();
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let fenced = false;
+    const writer = createWriter(
+      hookedPool(held, async (text) => {
+        if (text.includes("collector_lease")) fenced = true;
+        else if (fenced && text.startsWith("insert")) await gate;
+      }),
+      () => {},
+      undefined,
+      { fence: { holder: "a", onLost: () => assert.fail("not lost") } },
+    );
+    writer.update(replayed());
+    while (!fenced) await sleep(20);
+    let takenAt = 0;
+    const takeover = withClient((c) => c.query(`update "live"."collector_lease" set holder = 'b'`)).then(() => (takenAt = Date.now()));
+    await sleep(400);
+    assert.equal(takenAt, 0, "the takeover waits for the write");
+    const releasedAt = Date.now();
+    release();
+    await writer.flush();
+    await takeover;
+    assert.ok(takenAt >= releasedAt);
+    assert.equal((await leaseRow())!.holder, "b");
+    assert.ok((await gameRows()) > 0, "the write that held the lock committed");
+  } finally {
+    await held.end();
+    await dropLive();
+  }
+});
+
+// End to end: --live runs against the local database with the collector lease.
+const holdLease = (holder: string, seconds: number) =>
+  withClient((c) => c.query(`insert into "live"."collector_lease" values (1, $1, now(), now() + $2 * interval '1 second')`, [holder, seconds]));
+const leaseArgs = ["--live", "--no-log", "--no-record", "--games", "48", "--interval", "3"];
+const game48Rows = () => withClient(async (c) => Number((await c.query(`select count(*) as n from "live"."games" where season = 'E2026' and game = 48`)).rows[0].n));
+/** Waits until `check` holds, polling every 200 ms; fails with `what` after `ms`. */
+async function until(check: () => boolean | Promise<boolean>, ms: number, what: string) {
+  const end = Date.now() + ms;
+  while (!(await check())) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
+    await sleep(200);
+  }
+}
+const statusOf = async (base: string) => ((await (await fetch(`${base}/api/status`)).json()) as ServiceStatus).collection.state;
+
+test("a run that finds the lease held waits on standby, serving /healthz only, and takes over once the lease is free", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  await holdLease("elsewhere:1:abcd", 60);
+  const server = await startServer(leaseArgs, { env: restartEnv({ MOCK_UPSTREAM_PATTERN: "same" }), gracefulStop: true });
+  try {
+    assert.match(server.output(), /Collector lease: held by elsewhere:1:abcd until \S+; standby, retrying every 5 s/);
+    assert.equal((await fetch(`${server.base}/healthz`)).status, 200);
+    assert.equal(await statusOf(server.base), "standby");
+    assert.deepEqual(await listed(server.base), []);
+    assert.equal((await fetch(`${server.base}/api/games/E2026/48/events`)).status, 404);
+    await sleep(6000);
+    assert.equal(requestsFor(server.output(), "48"), 0, "no upstream request on standby");
+    assert.equal(await game48Rows(), 0, "no write on standby");
+
+    await withClient((c) => c.query(`delete from "live"."collector_lease"`));
+    await until(() => /Collector lease: acquired after standby; restoring and starting collection/.test(server.output()), 8000, "the takeover");
+    assert.equal(await statusOf(server.base), "running");
+    assert.deepEqual((await listed(server.base)).map((g) => g.key), ["E2026:48"]);
+    await until(async () => requestsFor(server.output(), "48") > 0 && (await game48Rows()) === 1, 10000, "polling and writing");
+    assert.match((await leaseRow())!.holder, /:\d+:[0-9a-f]{8}$/);
+  } finally {
+    await server.stop();
+    await dropLive();
+  }
+});
+
+test("when the holder stops gracefully it releases the lease and a standby run takes over; an expired lease is taken at startup", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const env = restartEnv({ MOCK_UPSTREAM_PATTERN: "same" });
+  const a = await startServer(leaseArgs, { env, gracefulStop: true });
+  let b: Awaited<ReturnType<typeof startServer>> | null = null;
+  try {
+    assert.match(a.output(), /Collector lease: acquired \(\S+\); renewed every 10 s, expires 30 s after the last renewal/);
+    b = await startServer(leaseArgs, { env, gracefulStop: true });
+    assert.match(b.output(), /standby, retrying every 5 s/);
+    await a.stop();
+    assert.match(a.output(), /Collector lease: released/);
+    await until(() => /acquired after standby/.test(b!.output()), 8000, "run B taking over");
+    assert.deepEqual((await listed(b.base)).map((g) => g.key), ["E2026:48"]);
+    await b.stop();
+    b = null;
+    assert.equal(await leaseRow(), undefined, "a graceful stop leaves no lease row");
+
+    // A holder that died leaves an expired row: the next run takes it at once, with no standby.
+    await holdLease("dead:1:0000", -1);
+    const c = await startServer(leaseArgs, { env, gracefulStop: true });
+    try {
+      assert.match(c.output(), /Collector lease: acquired \(/);
+      assert.doesNotMatch(c.output(), /standby/);
+    } finally {
+      await c.stop();
+    }
+  } finally {
+    await a.stop();
+    await b?.stop();
+    await dropLive();
+  }
+});
+
+test("a run whose lease another instance takes stops polling and writing at once and exits with code 1", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const port = randomPort();
+  // The recorded feed replays as it happened, so the game keeps changing and the run keeps writing.
+  const child = spawn(process.execPath, ["--import", "tsx", "--import", "./tests/support/mock-upstream.ts", "backend/src/index.ts", ...leaseArgs, "--port", String(port)], {
+    cwd: root,
+    env: { ...process.env, DB_URL: "", DB_TARGET: "local", LOCAL_DB_URL: local(), MOCK_UPSTREAM_TRACE: "1" },
+    // No IPC channel: the mock's message listener would keep the process alive after its own exit path.
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout!.on("data", (d) => (output += d));
+  child.stderr!.on("data", (d) => (output += d));
+  const exited = once(child, "exit");
+  try {
+    await until(async () => (await game48Rows()) === 1, 20000, "the first write");
+    await withClient((c) => c.query(`update "live"."collector_lease" set holder = 'thief:1:ffff'`));
+    const updated = await withClient(async (c) => (await c.query(`select updated_at from "live"."games" where game = 48`)).rows[0].updated_at.getTime());
+    const [code] = (await Promise.race([exited, sleep(20000).then(() => assert.fail(`still running 20 s after the takeover:\n${output}`))])) as [number];
+    assert.equal(code, 1, output);
+    assert.match(output, /Collector lease lost: (another instance holds it|a write found another instance holds it); polling stopped, exiting/);
+    assert.doesNotMatch(output, /Collector lease: released/);
+    assert.equal((await leaseRow())!.holder, "thief:1:ffff", "the new holder's lease is left alone");
+    const after = await withClient(async (c) => (await c.query(`select updated_at from "live"."games" where game = 48`)).rows[0].updated_at.getTime());
+    assert.equal(after, updated, "nothing written after the takeover");
+    // Polling stops once the loss is found (at the next write or renewal): no new game request starts after that line.
+    assert.equal(requestsFor(output.slice(output.indexOf("Collector lease lost")), "48"), 0, "no request after the loss");
+  } finally {
+    if (child.exitCode === null) {
+      child.kill();
+      await exited;
+    }
+    await dropLive();
+  }
+});
+
+test("a renewal still in flight when the holder releases is not a loss", { skip: needsDatabase, timeout: 60000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const pool = new pg.Pool({ connectionString: local(), max: 3 });
+  try {
+    let inFlight = false;
+    // Renewals reach the database 400 ms late, so release's delete lands first.
+    const slow = {
+      query: (async (...args: Parameters<pg.Pool["query"]>) => {
+        if (typeof args[0] === "string" && args[0].startsWith("update")) {
+          inFlight = true;
+          await sleep(400);
+        }
+        return pool.query(...args);
+      }) as pg.Pool["query"],
+    };
+    const lease = createLease(slow, { holder: "a", ttlMs: 5000, renewMs: 100 });
+    await lease.acquire();
+    const lost: string[] = [];
+    lease.start((reason) => lost.push(reason));
+    await until(() => inFlight, 2000, "a renewal in flight");
+    assert.equal(await lease.release(), true);
+    await sleep(700);
+    assert.deepEqual(lost, []);
+    assert.equal(lease.lost(), null);
+    assert.equal(await leaseRow(), undefined);
+  } finally {
+    await pool.end();
+    await dropLive();
+  }
+});
+
+/** A --live run on the local database, spawned without the test server helper, with an IPC channel for a graceful stop. */
+function spawnLive(env: Record<string, string> = {}) {
+  const child = spawn(process.execPath, ["--import", "tsx", "--import", "./tests/support/mock-upstream.ts", "backend/src/index.ts", ...leaseArgs, "--port", String(randomPort())], {
+    cwd: root,
+    env: { ...process.env, DB_URL: "", DB_TARGET: "local", LOCAL_DB_URL: local(), MOCK_UPSTREAM_PATTERN: "same", ...env },
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+  });
+  let output = "";
+  child.stdout!.on("data", (d) => (output += d));
+  child.stderr!.on("data", (d) => (output += d));
+  const exited = once(child, "exit");
+  return {
+    child,
+    output: () => output,
+    exit: async () => ((await Promise.race([exited, sleep(15000).then(() => assert.fail(`still running:\n${output}`))])) as [number])[0],
+    kill: async () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill();
+        await exited;
+      }
+    },
+  };
+}
+
+test("the lease is renewed while a slow startup restore runs", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  await seed([[gameAs("48", Math.floor(recording.events.length / 2)), { collection: "collecting", openedAt: Date.now() - HOUR_MS, finalSince: null }]]);
+  // The restore's first read waits on this lock for longer than one renewal period.
+  const holder = new pg.Client({ connectionString: local() });
+  await holder.connect();
+  await holder.query(`begin; lock table "live"."games" in access exclusive mode`);
+  const run = spawnLive();
+  try {
+    await until(async () => !!(await leaseRow()), 15000, "the lease to be taken");
+    const first = (await leaseRow())!.expires_at.getTime();
+    await sleep(11500);
+    assert.ok((await leaseRow())!.expires_at.getTime() > first, "renewed while the restore waited");
+    assert.doesNotMatch(run.output(), /JMP Live ·/, "still restoring");
+    await holder.query("rollback");
+    await until(() => /JMP Live ·/.test(run.output()), 15000, "the server to start");
+    run.child.send("shutdown");
+    assert.equal(await run.exit(), 0, run.output());
+    assert.equal(await leaseRow(), undefined);
+  } finally {
+    await holder.end().catch(() => {});
+    await run.kill();
+    await dropLive();
+  }
+});
+
+test("a lease taken while the run stops, or before a failed startup restore, is released", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  // The startup acquire waits on a lock on the lease table; the stop arrives meanwhile, then the acquire completes.
+  const holder = new pg.Client({ connectionString: local() });
+  await holder.connect();
+  await holder.query(`begin; lock table "live"."collector_lease" in access exclusive mode`);
+  const run = spawnLive();
+  try {
+    await until(
+      () => withClient(async (c) => (await c.query(`select 1 from pg_locks where not granted and relation = '"live"."collector_lease"'::regclass`)).rowCount! > 0),
+      15000,
+      "the acquire to wait on the lock",
+    );
+    run.child.send("shutdown");
+    await sleep(500);
+    await holder.query("rollback");
+    assert.equal(await run.exit(), 0, run.output());
+    assert.match(run.output(), /Collector lease: released/);
+    assert.equal(await leaseRow(), undefined, "the lease taken during the stop is released");
+  } finally {
+    await holder.end().catch(() => {});
+    await run.kill();
+  }
+
+  // A startup restore that fails releases the lease it took before stopping.
+  await dropLive();
+  await migrateDatabase(local());
+  await seed([[gameAs("48", Math.floor(recording.events.length / 2)), { collection: "collecting", openedAt: Date.now() - HOUR_MS, finalSince: null }]]);
+  await withClient((c) => c.query(`alter table "live"."plays" rename to "plays_off"`));
+  try {
+    const output = await failedStart(leaseArgs, restartEnv());
+    assert.match(output, /Database restore failed: /);
+    assert.equal(await leaseRow(), undefined, "released before the run stopped");
+  } finally {
     await dropLive();
   }
 });

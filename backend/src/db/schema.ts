@@ -1,4 +1,5 @@
-import { boolean, doublePrecision, integer, json, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, check, doublePrecision, integer, json, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 // Everything this service stores lives in one schema of the main JMP database, never touching the main app's tables.
 export const live = pgSchema("live");
@@ -170,4 +171,19 @@ export const comparisons = live.table(
     ...updatedAt,
   },
   (t) => [primaryKey({ columns: [t.season, t.game, t.kind, t.ord] })],
+);
+
+/**
+ * The collector lease (build-plan 35): at most one row (id 1). Only the instance named in `holder` may poll and write;
+ * `expires_at` (database time) is pushed 30 s ahead by each renewal, so a holder that died frees it on its own.
+ */
+export const collectorLease = live.table(
+  "collector_lease",
+  {
+    id: integer("id").primaryKey(),
+    holder: text("holder").notNull(),
+    acquiredAt: timestamp("acquired_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [check("collector_lease_one_row", sql`${t.id} = 1`)],
 );

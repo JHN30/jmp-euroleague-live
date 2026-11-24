@@ -109,6 +109,9 @@ npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-
 - `GET /api/status` reports the schedule read, which games are collected or waiting, any 403/429 halt, the listing window, and the maximum tracking time, from memory. The page receives the same status over its event stream.
 - A 403 or 429 stops all polling until the process is restarted; nothing resumes on its own.
 - To debug one game on a host, use `--games <code>` instead of `--auto`.
+- With a database, only the instance holding the collector lease polls and writes (see Database). A deploy that
+  overlaps the old instance is safe: the new one waits on standby, answering `/healthz`, and takes over when the old one
+  releases the lease on shutdown.
 
 Deployment to Render (configuration, build, health check wiring) is build-plan feature 28 and has not been done yet.
 
@@ -191,6 +194,25 @@ back as empty). At startup, after the migration check, a `--live` run with a dat
 - Source health, a 403/429 halt, and the run's options are not stored: a restart still clears a halt. A stored finished
   game is collected again only when it is not restored: its rows were deleted, its row cannot be restored, or, in
   `--auto`, it has no stored start.
+
+Only one instance polls and writes per database. Before restoring anything, a `--live` run with a database takes the
+collector lease: the single row of `live.collector_lease` (`holder`, `acquired_at`, `expires_at`, all times from the
+database clock). The holder id is `<hostname>:<pid>:<random>`.
+
+- Free, expired, or already its own: the run takes the lease, prints `Collector lease: acquired (<holder>); renewed
+  every 10 s, expires 30 s after the last renewal`, and starts as described above.
+- Held by another instance (an overlapping deploy, or a local run pointed at the hosted database): the run prints
+  `Collector lease: held by <holder> until <time>; standby, retrying every 5 s` and waits. It answers `/healthz`;
+  `/api/status` says `standby`; it lists and streams no games, and restores, polls, and writes nothing. The page shows
+  "Another instance is collecting. This one takes over when it stops." Once the lease is free it prints `Collector
+  lease: acquired after standby; restoring and starting collection` and starts with what the last holder wrote.
+- Every write transaction first checks, under a lock, that this instance still holds the lease, so a takeover never
+  lands in the middle of a write and an instance that lost the lease commits nothing.
+- The lease is lost when a renewal finds another holder, a write finds it gone, or no renewal has succeeded for 30 s.
+  The run then prints `Collector lease lost: <reason>; polling stopped, exiting`, stops polling and writing at once,
+  leaves the lease alone, and exits with code 1. A platform restarts it, and it starts again on standby.
+- On a graceful stop the holder releases the lease after its last writes (`Collector lease: released`), so a standby
+  instance takes over within 5 s. If the holder dies, its lease expires 30 s after its last renewal.
 
 The database tests need `LOCAL_DB_URL` on `localhost` and skip without it. They drop and recreate the `live` schema in that
 database, so `npm test` clears `live` data left by local runs; other schemas are never touched. After the tests, or after

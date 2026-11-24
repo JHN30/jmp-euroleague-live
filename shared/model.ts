@@ -28,7 +28,7 @@ export type GameListing = {schedule?:GameSchedule;key:string;season:string;game:
 export type ScheduleStatus = {state:'loading'|'ok'|'retrying';fixtures:number|null;lastAttemptAt:string|null;lastSuccessAt:string|null;nextAttemptAt:string|null;error:string|null};
 export type Halt = {httpStatus:403|429;source:string;at:string};
 /** Service state built from memory, no upstream call: the schedule read, and whether collection runs or a 403/429 halted it. */
-export type ServiceStatus = {mode:'auto'|'manual'|'playback';schedule:ScheduleStatus|null;collection:{state:'running'|'halted';halt:Halt|null;limit:number;collecting:string[];excluded:string[]};/** --auto only: the listing window when the status was built, ISO. */window:{from:string;to:string}|null;maxTrackingHours:number|null};
+export type ServiceStatus = {mode:'auto'|'manual'|'playback';schedule:ScheduleStatus|null;collection:{state:'running'|'halted'|'standby';halt:Halt|null;limit:number;collecting:string[];excluded:string[]};/** --auto only: the listing window when the status was built, ISO. */window:{from:string;to:string}|null;maxTrackingHours:number|null};
 /** The next list is previous.slice(0, keep).concat(add); keep is the common prefix, so upstream corrections are covered. */
 export type ListPatch<T> = {keep:number;add:T[]};
 export type TimelineChange = {header?:Header;boxscore?:TeamBox[];evolution?:EndpointData['evolution'];comparison?:Comparison;shootinggraphic?:Comparison;playbyplay?:{plays:ListPatch<Play>;actualPeriod:number;ended:boolean};points?:ListPatch<Shot>};

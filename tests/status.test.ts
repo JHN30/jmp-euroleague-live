@@ -79,3 +79,10 @@ test("--auto with a read schedule and no games shows the no-games panel; manual 
   assert.equal(serviceMessage(service(schedule("loading"), false, "auto"), 0).panel, "Reading the season schedule…");
   assert.equal(serviceMessage(service(schedule("retrying", "2026-11-10T19:05:00.000Z"), false, "auto"), 0).panel, "No fixtures known yet.");
 });
+
+test("on standby the page says another instance is collecting, with no alert, whatever the schedule says", () => {
+  const standby = (s: ScheduleStatus | null): ServiceStatus => ({ ...service(s, false, "auto"), collection: { ...service(s).collection, state: "standby" } });
+  for (const s of [schedule("loading"), schedule("retrying"), null])
+    assert.deepEqual(serviceMessage(standby(s), 0), { alert: null, panel: "Another instance is collecting. This one takes over when it stops." });
+  assert.deepEqual(serviceMessage(standby(schedule("loading")), 1), { alert: null, panel: null });
+});

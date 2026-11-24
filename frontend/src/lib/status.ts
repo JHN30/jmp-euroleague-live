@@ -12,13 +12,17 @@ export const hourMinute = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /**
- * What the page shows about the service itself: a halt wins over a schedule retry, and with no games a panel says why.
+ * What the page shows about the service itself: standby (another instance collects) first, then a halt over a schedule
+ * retry, and with no games a panel says why.
  * Error and source text come from the server and are rendered as plain text.
  */
 export function serviceMessage(status: ServiceStatus | null, gamesCount: number): ServiceMessage {
   const none = { alert: null, panel: null };
   if (!status) return none;
   const { halt } = status.collection;
+  // Another instance holds the collector lease: this one lists nothing until it takes over.
+  if (status.collection.state === "standby")
+    return { alert: null, panel: gamesCount ? null : "Another instance is collecting. This one takes over when it stops." };
   if (status.collection.state === "halted" && halt)
     return {
       alert: {

@@ -18,6 +18,7 @@ import { backendRoot } from "./paths.ts";
 import { databaseConfig, databaseHost, errorText, redact } from "./db/env.ts";
 import { openDatabase } from "./db/migrate.ts";
 import { createWriter, type Writer } from "./db/writer.ts";
+import { LEASE_RENEW_MS, LEASE_RETRY_MS, LEASE_TTL_MS, createLease, type Lease } from "./db/lease.ts";
 import { dataFromRows, readGameRows, readStoredGames, restorable, restoredStore, storedGame, type StoredGame } from "./db/restore.ts";
 // The backend package folder: data/, logs/, recordings/, and ../frontend/dist are relative to it.
 const root = backendRoot;
@@ -89,8 +90,12 @@ const recorderFor = (store: GameStore) => {
 };
 // Created after the router and its listings (the poller reports to them), so read through this variable.
 let poller: Poller | null = null;
+// On standby another instance holds the collector lease (build-plan 35): nothing is restored, polled, or written, and no
+// game is listed or streamed until this instance takes the lease over.
+let standby = false;
+const visible = () => (standby ? [] : stores);
 const listings = (): GameListing[] => [
-  ...stores.map(({ state: s }) => ({
+  ...visible().map(({ state: s }) => ({
     key: s.key,
     season: s.season,
     game: s.game,
@@ -118,11 +123,11 @@ const serviceStatus = (): ServiceStatus => ({
   mode: auto ? "auto" : live ? "manual" : "playback",
   schedule: poller?.scheduleStatus() ?? null,
   collection: {
-    state: poller?.halt ? "halted" : "running",
+    state: standby ? "standby" : poller?.halt ? "halted" : "running",
     halt: poller?.halt ?? null,
     limit: MAX_GAMES,
-    collecting: poller?.collecting() ?? [],
-    excluded: poller?.excludedKeys() ?? [],
+    collecting: standby ? [] : (poller?.collecting() ?? []),
+    excluded: standby ? [] : (poller?.excludedKeys() ?? []),
   },
   window: auto
     ? {
@@ -159,7 +164,7 @@ const readRows = (store: GameStore): Promise<void> | null => {
 const write = (store: GameStore) => {
   if (!unread.has(store.state.key)) writer?.update(store);
 };
-const events = eventsRouter(() => stores, listings, windowOf, port, log, publicOrigin, serviceStatus, readRows);
+const events = eventsRouter(visible, listings, windowOf, port, log, publicOrigin, serviceStatus, readRows);
 // Process health only: it answers while the server serves HTTP, whatever the schedule, the polling, or a 403/429 say, so
 // a platform health check never restarts the service to resume polling. No upstream calls.
 app.get("/api/status", (_req, res) => {
@@ -267,6 +272,41 @@ async function restoreGames(pool: NonNullable<typeof database>["pool"]) {
 }
 // Installed before the startup database check, so a stop during it is not lost (see below).
 let stopping = false;
+// The collector lease: held (taken at startup or after standby), lost (this instance stops and exits 1), or neither.
+let lease: Lease | null = null;
+let leaseHeld = false;
+let leaseLost = false;
+let standbyTimer: NodeJS.Timeout | null = null;
+// The acquire in progress (startup or standby): a stop waits for it, so a lease it takes is still released.
+let acquiring: Promise<unknown> | null = null;
+/** Takes the lease if free; marks it held as soon as it is, whatever else is happening, so shutdown releases it. */
+const tryAcquire = (l: Lease) => {
+  const attempt = l.acquire().then((result) => {
+    if (result.held) leaseHeld = true;
+    return result;
+  });
+  acquiring = attempt.finally(() => (acquiring = null)).catch(() => {});
+  return attempt;
+};
+/** Releases the lease when this instance took it and has not lost it; at most once. */
+let released: Promise<void> | null = null;
+const releaseLease = () =>
+  (released ??=
+    lease && leaseHeld && !leaseLost
+      ? lease
+          .release()
+          .then((done) => void (done && log(`${timestamp()} Collector lease: released`)))
+          .catch((e: unknown) => log(`${timestamp()} Collector lease: release failed: ${redactDatabase(errorText(e))}`))
+      : Promise.resolve());
+/** Another instance holds the lease now: stop polling and writing at once, release nothing, and exit 1. */
+const loseLease = (reason: string) => {
+  if (leaseLost) return;
+  leaseLost = true;
+  lease?.lose(reason);
+  log(`${timestamp()} Collector lease lost: ${reason}; polling stopped, exiting`);
+  process.exitCode = 1;
+  void shutdown();
+};
 // Startup and shutdown may both close the pool (a stop can land during the startup restore); pg refuses a second end().
 let poolEnded: Promise<void> | null = null;
 const endPool = () => (database ? (poolEnded ??= database.pool.end()) : Promise.resolve());
@@ -275,11 +315,17 @@ const shutdown = async () => {
   stopping = true;
   if (resourceTimer) clearInterval(resourceTimer);
   if (monitor) log(monitor.summary());
+  if (standbyTimer) clearInterval(standbyTimer);
   poller?.stop.abort();
   events.close();
   if (server.listening) server.close();
-  // Writes in flight finish, and a failed one gets a last attempt, before the pool closes.
-  await writer?.close();
+  // Writes in flight finish, and a failed one gets a last attempt, before the pool closes; after a lost lease nothing more
+  // is written. The lease is then released so a standby instance takes over at once.
+  await writer?.close({ lastAttempt: !leaseLost });
+  // An acquire still in flight (a stop during startup or a standby retry) may yet take the lease: wait, then release it.
+  await acquiring;
+  lease?.stop();
+  await releaseLease();
   await endPool();
 };
 process.on("SIGINT", () => void shutdown());
@@ -293,28 +339,103 @@ if (live) {
     const url = config.url;
     database = await openDatabase(url, (message) => log(`${timestamp()} Database: idle connection error: ${message}`));
     redactDatabase = (message) => redact(message, url);
-    writer = createWriter(database.pool, log, redactDatabase, { lifecycle: (key) => poller!.lifecycle(key) });
-    if (!stopping)
+    lease = createLease(database.pool, { log, redact: redactDatabase });
+    writer = createWriter(database.pool, log, redactDatabase, {
+      lifecycle: (key) => poller!.lifecycle(key),
+      fence: { holder: lease.holder, onLost: loseLease },
+    });
+    // Only the lease holder restores, polls, and writes; restoring after taking it reads what the last holder wrote.
+    const first = stopping
+      ? null
+      : await tryAcquire(lease).catch(async (e: unknown) => {
+          if (stopping) return null;
+          await endPool();
+          throw Error(`Collector lease failed: ${redactDatabase(errorText(e))}`);
+        });
+    if (first?.held && !stopping) {
+      // Renewed from now on, so a slow restore cannot let the lease expire under it.
+      lease.start(loseLease);
+      restoreLines.push(
+        `Collector lease: acquired (${lease.holder}); renewed every ${LEASE_RENEW_MS / 1000} s, expires ${LEASE_TTL_MS / 1000} s after the last renewal`,
+      );
       await restoreGames(database.pool).catch(async (e: unknown) => {
         // A stop during the restore closes the pool under it: that is the stop, not a failure.
         if (stopping) return;
+        // The run stops here: free the lease first, so a standby instance does not wait for it to expire.
+        lease!.stop();
+        await releaseLease();
         await endPool();
         throw Error(`Database restore failed: ${redactDatabase(errorText(e))}`);
       });
+    } else if (first && !first.held) {
+      standby = true;
+      events.sync();
+      restoreLines.push(
+        `Collector lease: held by ${first.holder} until ${first.expiresAt}; standby, retrying every ${LEASE_RETRY_MS / 1000} s`,
+      );
+    }
     const n = database.applied;
     databaseLine = `Database: connected · ${config.target} · ${databaseHost(config.url)} · live schema · ${n} migration${n === 1 ? "" : "s"} applied`;
   } else databaseLine = "Database: none (in memory only)";
 }
-// A stop that arrived during the database check: close what was opened and never serve or poll.
-if (stopping) await endPool();
-else server.listen(port, host, () => {
+// A stop that arrived during the database check: close what was opened and never serve or poll. A lease taken meanwhile
+// is released first (shutdown does the same; both share one release and one pool end).
+if (stopping) {
+  await acquiring;
+  await releaseLease();
+  await endPool();
+}
+if (!stopping) server.listen(port, host, () => {
   log(`JMP Live · ${mode} · ${production ? "production" : "dev"} · ${address}`);
   if (databaseLine) log(databaseLine);
   if (writer) log("Database: writing live data");
   for (const line of restoreLines) log(line);
   for (const g of finished.values())
     log(`Playback ${g.listing.key}: ${g.listing.header?.homeCode ?? "?"}–${g.listing.header?.awayCode ?? "?"}, ${g.listing.phase} (timeline built on first request)`);
-  if (poller) {
+  if (poller && standby) waitForLease();
+  else if (poller) startPolling();
+});
+/** On standby: retries the lease every LEASE_RETRY_MS; once it is ours, restores, lists the games, and starts polling. */
+function waitForLease() {
+  let trying = false;
+  standbyTimer = setInterval(async () => {
+    if (stopping || trying || !lease || !database) return;
+    trying = true;
+    try {
+      const attempt = await tryAcquire(lease);
+      // A stop that landed meanwhile releases what this attempt took (shutdown waits for it).
+      if (!attempt.held || stopping) return;
+      clearInterval(standbyTimer!);
+      standbyTimer = null;
+      lease.start(loseLease);
+      log(`${timestamp()} Collector lease: acquired after standby; restoring and starting collection`);
+      restoreLines.length = 0;
+      try {
+        await restoreGames(database.pool);
+      } catch (e) {
+        if (stopping) return;
+        log(`${timestamp()} Database restore failed: ${redactDatabase(errorText(e))}`);
+        process.exitCode = 1;
+        void shutdown();
+        return;
+      }
+      for (const line of restoreLines) log(line);
+      if (stopping) return;
+      standby = false;
+      events.sync();
+      events.pushStatus();
+      startPolling();
+    } catch (e) {
+      log(`${timestamp()} Collector lease: acquire failed: ${redactDatabase(errorText(e))}`);
+    } finally {
+      trying = false;
+    }
+  }, LEASE_RETRY_MS);
+}
+/** The poller's startup lines, then the poll loop. */
+function startPolling() {
+  if (!poller) return;
+  {
     log(
       auto
         ? `Games: discovered from the season schedule (started within ${LIST_BEFORE_MS / 3_600_000} h or starting within ${LIST_AFTER_MS / 3_600_000} h; at most ${MAX_GAMES} collected) · --interval ${intervalSeconds}s`
@@ -335,4 +456,4 @@ else server.listen(port, host, () => {
       process.exitCode = 1;
     });
   }
-});
+}
