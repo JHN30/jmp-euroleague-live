@@ -150,7 +150,7 @@ export function PlayByPlayTab({
             type="search"
             aria-label="Search plays by player or event"
             placeholder="Player or event"
-            className={`w-40 border border-base-300 bg-base-100 px-2.5 py-1 text-sm text-base-content placeholder:text-base-content/60 ${focusRing}`}
+            className={`min-h-10 w-40 border border-base-300 bg-base-100 px-2.5 py-1 text-sm text-base-content placeholder:text-base-content/60 ${focusRing}`}
             value={search}
             onChange={(e) => set({ search: e.target.value })}
             data-testid="pbp-search"

@@ -71,9 +71,9 @@ function Row({
   const pct = (s: number) => `${(s / length) * 100}%`;
   return (
     <div className="contents" data-testid="rotation-row">
-      <div className="sticky left-0 z-10 flex h-5 items-center gap-1.5 bg-base-100 pr-2 text-xs font-semibold">
+      <div className="sticky left-0 z-10 flex min-h-5 items-center gap-1.5 bg-base-100 pr-2 text-xs font-semibold leading-tight">
         {p.onCourt && <Dot tone="live" />}
-        <span className="truncate" title={name}>
+        <span className="min-w-0 break-words" title={name}>
           {playerName(p.player.name)}
         </span>
       </div>
@@ -150,7 +150,7 @@ function TeamPanel({
       <div className="relative mb-1.5 flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="flex min-w-0 items-center gap-2 text-sm font-bold tracking-tight">
           <span className={`font-extrabold ${tones[side]}`}>{code}</span>
-          <span className="truncate">
+          <span className="min-w-0 break-words">
             <TeamName full={name} short={short} />
           </span>
           <Hint text={LEGEND} label="About this chart" />
@@ -171,7 +171,7 @@ function TeamPanel({
       <div className="grid gap-x-4 gap-y-2 xl:grid-cols-[minmax(0,1fr)_29rem] 2xl:grid-cols-1">
         <div className="min-w-0">
           <div className="overflow-x-auto">
-            <div className="grid min-w-[34rem] grid-cols-[6.5rem_1fr_2.75rem_2.25rem] items-stretch">
+            <div className="grid min-w-[34rem] grid-cols-[6.5rem_1fr_2.75rem_2.25rem] items-stretch" data-testid="rotations-timeline">
               <div className="sticky left-0 z-10 bg-base-100" />
               <div className={`relative h-4 ${heading}`}>
                 {periods(length).map((q) => (
@@ -187,7 +187,7 @@ function TeamPanel({
               ))}
             </div>
           </div>
-          <p className="mt-1 min-h-4 truncate text-xs leading-4 text-base-content/70" aria-live="polite" data-testid="stint-detail">
+          <p className="mt-1 min-h-4 break-words text-xs leading-4 text-base-content/70" aria-live="polite" data-testid="stint-detail">
             {detail}
           </p>
         </div>
@@ -196,13 +196,13 @@ function TeamPanel({
           {team.lineups.length ? (
             <ol data-testid="lineups">
               {team.lineups.map((l) => (
-                <li key={l.ids.join("|")} className="relative flex h-5 items-center gap-2 overflow-hidden rounded-field px-1 text-xs">
+                <li key={l.ids.join("|")} className="relative flex min-h-5 items-center gap-2 overflow-hidden rounded-field px-1 py-0.5 text-xs leading-tight">
                   <i
                     className={`absolute inset-y-0 left-0 opacity-20 ${fills[side]}`}
                     style={{ width: `${(l.seconds / top) * 100}%` }}
                     aria-hidden="true"
                   />
-                  <span className="relative min-w-0 flex-1 truncate font-semibold" title={l.names.join(", ")}>
+                  <span className="relative min-w-0 flex-1 break-words font-semibold" title={l.names.join(", ")}>
                     {l.names.join(" · ")}
                   </span>
                   <span className="relative tabular-nums text-base-content/80">{gameTime(l.seconds)}</span>

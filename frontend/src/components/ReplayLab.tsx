@@ -17,7 +17,7 @@ export function ReplayLab({
 }) {
   const shortcut = `text-xs font-semibold text-base-content/70 hover:text-primary ${focusRing}`;
   return (
-    <section className="panel p-3">
+    <section className="panel p-3" data-testid="replay-lab">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <b className="text-sm font-bold text-primary">↻ Replay lab</b>
         <span className="order-3 w-full text-xs text-base-content/65 sm:order-none sm:w-auto">

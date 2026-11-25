@@ -1118,3 +1118,108 @@ test('below 640 px the score header shows the clubs list short names, from 640 p
   }finally{await browser.close();await server.stop();}
  }
 });
+
+// Feature 40: what "usable on a small screen" means, checked in the page. Dev-only views (the Replay lab, Source health)
+// and hidden elements are skipped. Returns one line per violation: rule · selector · size.
+const layoutViolations=`(()=>{
+ const out=[],skip=e=>!!e.closest('[data-testid=replay-lab],[data-testid=source-health]');
+ const shown=e=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1&&e.checkVisibility({visibilityProperty:true,opacityProperty:false});};
+ const name=e=>{const id=e.dataset.testid?'[data-testid='+e.dataset.testid+']':'';const t=(e.getAttribute('aria-label')||e.textContent||'').trim().replace(/\s+/g,' ').slice(0,30);return e.tagName.toLowerCase()+id+(t?' "'+t+'"':'');};
+ const de=document.documentElement;
+ if(de.scrollWidth>de.clientWidth)out.push('page overflow · html · '+de.scrollWidth+' > '+de.clientWidth+' ('+[...document.querySelectorAll('body *')].filter(e=>!skip(e)&&e.getBoundingClientRect().right>de.clientWidth+1&&getComputedStyle(e).position!=='fixed'&&![...document.querySelectorAll('*')].some(a=>a!==e&&a.contains(e)&&/auto|scroll|hidden|clip/.test(getComputedStyle(a).overflowX))).slice(0,3).map(name).join(', ')+')');
+ for(const e of document.querySelectorAll('body *')){
+  if(skip(e)||!shown(e))continue;
+  if(getComputedStyle(e).textOverflow==='ellipsis'&&e.scrollWidth>e.clientWidth+1)out.push('cut text · '+name(e)+' · '+e.scrollWidth+' > '+e.clientWidth);
+ }
+ // Rotations stints are chart marks sized by playing time, not controls with a fixed size: exempt from the 40 px rule
+ // (each one is also reachable by keyboard, and its details show in the panel line).
+ for(const e of document.querySelectorAll('button,a[href],input,select,[role=tab]')){
+  if(skip(e)||!shown(e)||e.dataset.testid==='stint')continue;
+  const r=e.getBoundingClientRect();
+  if(Math.round(r.width)<40||Math.round(r.height)<40)out.push('tap target · '+name(e)+' · '+Math.round(r.width)+'x'+Math.round(r.height));
+ }
+ // Text a fixed-height box cuts off at the bottom (overflow hidden), such as wrapped lineup names.
+ for(const e of document.querySelectorAll('body *')){
+  if(skip(e)||!shown(e)||!e.textContent.trim())continue;
+  const s=getComputedStyle(e);
+  if(/hidden|clip/.test(s.overflowY)&&s.textOverflow!=='ellipsis'&&e.scrollHeight>e.clientHeight+2)out.push('clipped text · '+name(e)+' · '+e.scrollHeight+' > '+e.clientHeight);
+ }
+ // Rows that a box clips sideways (overflow hidden, no ellipsis), such as Key plays.
+ for(const e of document.querySelectorAll('[data-testid=key-plays]')){
+  if(shown(e)&&e.scrollWidth>e.clientWidth+1)out.push('clipped rows · '+name(e)+' · '+e.scrollWidth+' > '+e.clientWidth);
+ }
+ for(const t of document.querySelectorAll('table')){
+  if(skip(t)||!shown(t)||t.closest('.sr-only'))continue;
+  const box=t.parentElement;
+  if(t.scrollWidth<=box.clientWidth+1)continue;
+  const scrolls=/auto|scroll/.test(getComputedStyle(box).overflowX);
+  const cell=t.querySelector('tbody tr > :first-child');
+  const sticky=!!cell&&getComputedStyle(cell).position==='sticky';
+  if(!scrolls||!sticky)out.push('wide table · '+name(t)+(t.getAttribute('aria-label')?'':' '+(t.caption?.textContent??''))+' · '+(scrolls?'':'no scroll box ')+(sticky?'':'no sticky first column'));
+ }
+ for(const g of document.querySelectorAll('[data-testid=rotations-timeline]')){
+  if(!shown(g)||g.scrollWidth<=g.parentElement.clientWidth+1)continue;
+  const first=g.firstElementChild;
+  if(!first||getComputedStyle(first).position!=='sticky')out.push('wide table · rotations timeline · no sticky name column');
+ }
+ return out;
+})()`;
+const FAN_TABS=['Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play'];
+const DETAILS=['game-summary','score-evolution','players','plays','shooting'];
+const WIDTHS=[320,375,425,768,1024];
+const setWidth=(b:Browser,width:number)=>b.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<768});
+const settle=()=>new Promise(r=>setTimeout(r,350));
+test('small screens: every fan view at 320, 375, 425, 768, and 1024 px has no sideways scroll, no cut text, 40 px tap targets, and wide tables in their own box',{skip,timeout:300000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ const found:string[]=[];
+ try{
+  await setWidth(browser,1024);
+  const page=await server.page();
+  await browser.send('Page.navigate',{url:`${page}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
+  // The final state, so every panel, table, and chart is full.
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Final state').click(),true`);
+  await settle();
+  for(const width of WIDTHS){
+   await setWidth(browser,width);
+   const views:[string,()=>Promise<unknown>][]=[
+    ['Dashboard',async()=>{await browser.evaluate(`location.hash='',true`);await tab(browser,'Dashboard');}],
+    ...FAN_TABS.map(t=>[t,()=>tab(browser,t)] as [string,()=>Promise<unknown>]),
+    ...DETAILS.map(d=>[`detail ${d}`,async()=>{await tab(browser,'Dashboard');await browser.evaluate(`location.hash='#/dashboard/${d}',true`);}] as [string,()=>Promise<unknown>]),
+   ];
+   for(const [view,open] of views){
+    await open();
+    await settle();
+    for(const v of await browser.evaluate<string[]>(layoutViolations))found.push(`${width} · ${view} · ${v}`);
+    // Review screenshots (OS temp folder, never the repository).
+    if((width===320||width===1024)&&['Dashboard','Shooting','Rotations'].includes(view)){
+     const shot=await browser.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
+     writeFileSync(join(tmpdir(),`jmp-small-${view.toLowerCase()}-${width}.png`),Buffer.from(shot.data,'base64'));
+    }
+   }
+  }
+  await browser.evaluate(`location.hash='',true`);
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(found,[],`${found.length} layout violations:\n${found.join('\n')}`);
+ }finally{await browser.close();await server.stop();}
+});
+test('small screens: the games strip on a phone scrolls in its own box, its tiles are whole tap targets, and their status wraps',{skip,timeout:120000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48,49,50','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":-600,"49":-300,"50":1500}',MOCK_UPSTREAM_PATTERN:'change'}});
+ const browser=await launchBrowser(chrome!);
+ const found:string[]=[];
+ try{
+  await setWidth(browser,320);
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=game-tile]').length`,n=>n===3,30000,'three game tiles');
+  await settle();
+  for(const width of [320,375]){
+   await setWidth(browser,width);
+   await settle();
+   for(const v of await browser.evaluate<string[]>(layoutViolations))found.push(`${width} · strip page · ${v}`);
+   const strip=await browser.evaluate<{scroll:string;wider:boolean}>(`(()=>{const s=document.querySelector('[data-testid=game-strip]');return {scroll:getComputedStyle(s).overflowX,wider:s.scrollWidth>s.clientWidth};})()`);
+   assert.match(strip.scroll,/auto|scroll/,`${width}: the strip scrolls in its own box`);
+  }
+  assert.deepEqual(found,[],`${found.length} layout violations:\n${found.join('\n')}`);
+ }finally{await browser.close();await server.stop();}
+});

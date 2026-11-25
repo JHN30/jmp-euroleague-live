@@ -128,7 +128,7 @@ export function DetailPage({
         <button
           type="button"
           onClick={onBack}
-          className={`rounded-field border border-base-300 px-3 py-1.5 text-sm font-bold hover:border-primary/60 hover:text-primary ${focusRing}`}
+          className={`min-h-10 rounded-field border border-base-300 px-3 py-1.5 text-sm font-bold hover:border-primary/60 hover:text-primary ${focusRing}`}
           data-testid="detail-back"
         >
           ← Dashboard

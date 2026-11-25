@@ -34,7 +34,7 @@ function ShooterList({
   chosen: string | null;
   onChoose: (player: string | null) => void;
 }) {
-  const row = `flex w-full min-w-0 items-baseline justify-between gap-2 rounded-field px-1.5 py-px text-left text-xs leading-[1.125rem] hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-base-200 aria-pressed:font-bold`;
+  const row = `flex min-h-10 w-full min-w-0 items-center xl:min-h-0 justify-between gap-2 rounded-field px-1.5 py-px text-left text-xs leading-[1.125rem] hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-base-200 aria-pressed:font-bold`;
   return (
     <div className="min-w-0" role="group" aria-label={`${code} shooters`} data-testid="shooter-list">
       <button type="button" className={`${row} font-semibold ${tones[side]}`} aria-pressed={!chosen} onClick={() => onChoose(null)}>

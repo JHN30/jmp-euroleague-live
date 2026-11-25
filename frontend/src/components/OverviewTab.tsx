@@ -103,7 +103,7 @@ function PeriodTable({ box, codes, period }: { box: TeamBox[]; codes: [string, s
   const dash = <span className="text-base-content/60">–</span>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse whitespace-nowrap text-sm" data-testid="overview-periods">
+      <table className="data-table-sticky w-full border-collapse whitespace-nowrap text-sm" data-testid="overview-periods">
         <caption className="sr-only">Points by period and the score after each</caption>
         <thead>
           <tr className="text-[0.7rem] font-extrabold uppercase tracking-wider text-base-content/60">
@@ -264,7 +264,7 @@ export function OverviewTab({ game, plays, onCompare }: { game: GameState; plays
             <button
               type="button"
               onClick={onCompare}
-              className={`justify-self-center rounded-field border border-base-300 px-3 py-1 text-xs font-bold text-base-content/70 hover:border-primary/60 hover:text-primary ${focusRing}`}
+              className={`min-h-10 justify-self-center rounded-field border border-base-300 px-3 py-1 text-xs font-bold text-base-content/70 hover:border-primary/60 hover:text-primary ${focusRing}`}
               data-testid="full-comparison"
             >
               Full comparison ›

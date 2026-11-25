@@ -221,14 +221,15 @@ export function DashboardTab({
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-2 text-xs text-base-content/70">
           <div role="group" aria-label="Shooting view for both teams" data-testid="dashboard-shooting-switch" className="flex items-center gap-2">
             <span>Both courts</span>
+            {/* Transparent padding makes each a 40 px tap target without moving the row; the bordered chip is inside. */}
             {(["zones", "shots"] as const).map(view => <button key={view} type="button" aria-pressed={shooting === view}
-              onClick={() => setShooting(view)} className={`rounded-field border px-2 py-1 ${shooting === view ? "border-primary text-primary" : "border-base-300"}`}>
-              {view === "zones" ? "Zones" : "Shots"}
+              onClick={() => setShooting(view)} className="-my-[7px] py-[7px]">
+              <span className={`block rounded-field border px-2 py-1 ${shooting === view ? "border-primary text-primary" : "border-base-300"}`}>{view === "zones" ? "Zones" : "Shots"}</span>
             </button>)}
           </div>
           {lag.length > 0 && <div className="group relative" data-testid="catching-up">
             {/* Which feed is behind is a developer detail (Source health); fans only learn that figures are settling. */}
-            <button type="button" className="text-warning" aria-label="Catching up: some stats are still updating">Catching up</button>
+            <button type="button" className="-my-3 py-3 text-warning" aria-label="Catching up: some stats are still updating">Catching up</button>
             <div role="tooltip" className="absolute right-0 bottom-full z-20 hidden w-64 max-w-[80vw] rounded-field border border-base-300 bg-base-100 p-3 text-xs shadow-lg group-hover:block group-focus-within:block">
               <p>Some stats are still updating</p>
             </div>

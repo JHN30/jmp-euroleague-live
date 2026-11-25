@@ -31,7 +31,8 @@ function PointsBars({ split, codes }: { split: [PointsSplit, PointsSplit]; codes
           <span className={`text-sm/5 font-extrabold ${side ? "text-secondary" : "text-primary"}`}>{codes[side]}</span>
           <div className="flex h-5 gap-0.5 overflow-hidden rounded-field" style={{ width: `${(s.total / top) * 100}%` }}>
             {parts.map(([k, label], i) => (
-              // The text wraps below the 1 px spacer, out of sight, when the part is narrower than it.
+              // The text wraps below the 1 px spacer, out of sight, when the part is narrower than it. Below 640 px the parts
+              // are too narrow for any label, so only the colours show (the title and the table keep the numbers).
               <span
                 key={k}
                 className={`flex h-5 basis-0 flex-wrap overflow-hidden text-[0.7rem]/5 font-bold tabular-nums ${shades[side][i]} ${inks[side][i]}`}
@@ -39,7 +40,7 @@ function PointsBars({ split, codes }: { split: [PointsSplit, PointsSplit]; codes
                 title={`${label} ${s[k]}${s.total > 0 ? ` (${Math.round((100 * s[k]) / s.total)}%)` : ""}`}
               >
                 <i className="h-5 w-px shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap px-1">
+                <span className="hidden whitespace-nowrap px-1 sm:inline">
                   {label} {s[k]}
                 </span>
               </span>

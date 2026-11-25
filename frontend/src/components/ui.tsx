@@ -30,9 +30,12 @@ export function Hint({ text, mark = "i", label, testId }: { text: string; mark?:
         type="button"
         aria-label={label}
         aria-describedby={id}
-        className={`ml-1 inline-grid size-4 cursor-help place-items-center rounded-full border border-base-content/30 align-middle text-[0.65rem] font-bold leading-none text-base-content/65 hover:border-primary/60 hover:text-primary ${focusRing}`}
+        className={`group/mark -my-3 -mr-3 -ml-2 inline-grid size-10 cursor-help place-items-center align-middle ${focusRing}`}
       >
-        {mark}
+        {/* The 16 px mark; the button around it is the 40 px tap target, its negative margins keep the text in place. */}
+        <span className="inline-grid size-4 place-items-center rounded-full border border-base-content/30 text-[0.65rem] font-bold leading-none text-base-content/65 group-hover/mark:border-primary/60 group-hover/mark:text-primary">
+          {mark}
+        </span>
       </button>
       <span
         id={id}
@@ -93,12 +96,15 @@ export function DetailsButton({
       type="button"
       onClick={() => onOpen(view, from)}
       aria-label={`Open ${detailViews[view]} details${team ? ` (${team})` : ""}`}
-      className={`shrink-0 rounded-field border border-base-300 px-2 py-0.5 text-[0.65rem] font-bold text-base-content/70 hover:border-primary/60 hover:text-primary ${focusRing}`}
+      className={`group/open -my-[9px] min-w-10 shrink-0 py-[9px] ${focusRing}`}
       data-testid="detail-open"
       data-detail={view}
       data-from={from}
     >
-      {buttonLabels[view]} ›
+      {/* The visible chip; the button's transparent padding makes a 40 px tap target without moving the panel header. */}
+      <span className="block rounded-field border border-base-300 px-2 py-0.5 text-[0.65rem] font-bold text-base-content/70 group-hover/open:border-primary/60 group-hover/open:text-primary">
+        {buttonLabels[view]} ›
+      </span>
     </button>
   );
 }

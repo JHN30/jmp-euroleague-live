@@ -31,7 +31,7 @@ function PeriodScores({
   const current = periodNumber(period);
   const cell = "px-2 py-0.5 text-center tabular-nums sm:px-3";
   return (
-    <table className="mx-auto text-xs" data-testid="period-scores">
+    <table className="data-table-sticky mx-auto text-xs" data-testid="period-scores">
       <caption className="sr-only">Points by period</caption>
       <thead>
         <tr className="micro-label text-[0.65rem]">

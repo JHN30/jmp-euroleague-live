@@ -21,7 +21,8 @@ export function KeyPlays({ plays, code, header, gameKey }: { plays: Play[]; code
   const rows = size ? Math.max(MIN_ROWS, Math.floor(size.height / ROW_PX)) : MIN_ROWS;
   return (
     <div ref={area} className="mt-1 min-h-24 flex-1 lg:min-h-0">
-      <div className="overflow-x-hidden overflow-y-auto" style={{ height: rows * ROW_PX }} data-testid="key-plays">
+      {/* -mx-2 px-2: room for the rows' tint (.event-row reaches 0.5rem past the text) without clipping or moving the text. */}
+      <div className="-mx-2 overflow-x-hidden overflow-y-auto px-2" style={{ height: rows * ROW_PX }} data-testid="key-plays">
         {moments.map((m) => (
           <EventRow key={m.id} row={momentRow(m)} header={header} fresh={fresh.has(m.id)} compact />
         ))}

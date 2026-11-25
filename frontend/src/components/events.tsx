@@ -22,7 +22,7 @@ export function EventRow({
   const name = row.team === "" ? "" : home ? header?.home : row.team === header?.awayCode ? header?.away : row.team;
   return (
     <div
-      className={`event-row${enter ? " event-enter" : ""} grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-base-300/60 last:border-b-0 ${compact ? "h-12" : "py-3"}`}
+      className={`event-row${enter ? " event-enter" : ""} grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-base-300/60 last:border-b-0 ${compact ? "min-h-12 py-1 sm:h-12 sm:py-0" : "py-3"}`}
       data-fresh={fresh || undefined}
       data-testid="event-row"
     >

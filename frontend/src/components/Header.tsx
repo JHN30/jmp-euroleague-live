@@ -31,7 +31,7 @@ export function Header({
       <div
         className="mx-auto flex w-full items-center justify-between gap-3 px-3 py-3 sm:px-5 lg:px-6"
       >
-        <a className={`flex items-center gap-3 ${focusRing}`} href="/" aria-label="JMP Live home">
+        <a className={`flex min-h-10 items-center gap-3 ${focusRing}`} href="/" aria-label="JMP Live home">
           <span className="grid size-8 -skew-x-6 place-items-center rounded-field bg-primary text-xl font-extrabold text-primary-content">
             J
           </span>
@@ -112,7 +112,7 @@ function ThemeToggle() {
       onClick={toggle}
       aria-label={label}
       title={label}
-      className={`-my-0.5 grid size-9 shrink-0 place-items-center text-base-content/70 transition-colors hover:text-base-content ${focusRing}`}
+      className={`-my-1 grid size-10 shrink-0 place-items-center text-base-content/70 transition-colors hover:text-base-content ${focusRing}`}
       data-testid="theme-toggle"
     >
       {theme === "dark-euroleague" ? <IconMoon size={18} aria-hidden /> : <IconSun size={18} aria-hidden />}

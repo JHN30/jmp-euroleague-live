@@ -98,13 +98,14 @@ export function Compare({ rows }: { rows: StatRow[] }) {
         const best = betterSide(r);
         return (
           <div key={r.label} className="relative" data-testid="compare-row">
-            <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 leading-[1.125rem]">
+            {/* Below 640 px the label goes on its own line above the two values, so a long label never squeezes them. */}
+            <div className="grid grid-cols-2 items-baseline gap-x-2 leading-[1.125rem] sm:grid-cols-[1fr_auto_1fr] sm:gap-2">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums">
                 <strong className="text-sm/[1.125rem] font-extrabold text-primary">{r.display?.[0] ?? show(r.home)}</strong>
                 {r.detail && <span className={detail}>{r.detail[0]}</span>}
                 {best === 0 && <Better className="self-center text-primary" />}
               </div>
-              <div className="text-center">
+              <div className="order-first col-span-2 text-center sm:order-none sm:col-span-1">
                 <span className="text-xs/[1.125rem] font-semibold text-base-content/70">{r.label}</span>
                 {(r.hint || r.note) && (
                   <Hint text={[r.hint, r.note].filter(Boolean).join(" ")} mark="*" label={`About ${r.label}`} />

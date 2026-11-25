@@ -77,7 +77,7 @@ export function PbpRow({ row, header, fresh = false }: { row: Row; header?: Head
           ))}
         </p>
         {row.detail && (
-          <span className="min-w-0 shrink-[9999] truncate text-xs text-base-content/60" title={row.detail}>
+          <span className="min-w-0 break-words text-xs text-base-content/60">
             {row.detail}
           </span>
         )}

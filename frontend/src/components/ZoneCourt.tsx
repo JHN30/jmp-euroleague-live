@@ -205,7 +205,8 @@ export function ZoneCourt({
           <ZoneLabel key={row.zone} row={row} animate={animate} settled={settled} large={fillSpace} />
         ))}
       </svg>
-      <table className="sr-only">
+      <div className="sr-only">
+      <table>
         <caption>{team} field goals by zone</caption>
         <thead>
           <tr>
@@ -226,6 +227,7 @@ export function ZoneCourt({
           ))}
         </tbody>
       </table>
+      </div>
     </figure>
   );
 }
