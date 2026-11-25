@@ -380,7 +380,18 @@ test('an open page follows a server restart with a different game, without a ref
   assert.doesNotMatch(await browser.evaluate<string>(`document.body.textContent`),/Replay lab|Source health/);
   // Nor developer wording: response times, polling, feed states, the demo footer, or a season / game code pair.
   assert.doesNotMatch(await browser.evaluate<string>(`document.body.textContent`),/Last valid response|Polling|Awaiting feed|experimental demo|research demo|E2026 \/ 48|Live feed/);
-  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=footer]').textContent`),'JMPLIVE');
+  // The JMP Live logo in the header and footer, loaded from the built page's public files, and the tab icons.
+  const logos=`[...document.querySelectorAll('[data-testid=logo], [data-testid=footer] img')].map(i=>[i.alt,i.complete&&i.naturalWidth>0])`;
+  await waitFor<[string,boolean][]>(browser,logos,v=>v.length===2&&v.every(([,ok])=>ok),10000,'logos loaded');
+  assert.deepEqual(await browser.evaluate<[string,boolean][]>(logos),[['JMP Live',true],['JMP Live',true]]);
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=footer]').textContent`),'');
+  const icons=await browser.evaluate<string[]>(`[...document.querySelectorAll('link[rel=icon], link[rel=apple-touch-icon]')].map(l=>new URL(l.href).pathname)`);
+  assert.deepEqual(icons,['/favicon.ico','/favicon-32x32.png','/favicon-16x16.png','/apple-touch-icon.png']);
+  for(const path of icons){
+   const res=await fetch(server.base+path);
+   assert.equal(res.status,200,path);
+   assert.match(res.headers.get('content-type')??'',/^image\//,path);
+  }
   const loads=browser.state.navigations;
   await server.stop();
   await waitFor<string>(browser,`document.querySelector('[data-testid=connection]').textContent`,v=>v.startsWith('Reconnecting'),10000,'disconnect');

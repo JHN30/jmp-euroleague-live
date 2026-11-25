@@ -32,12 +32,7 @@ export function Header({
         className="mx-auto flex w-full items-center justify-between gap-3 px-3 py-3 sm:px-5 lg:px-6"
       >
         <a className={`flex min-h-10 items-center gap-3 ${focusRing}`} href="/" aria-label="JMP Live home">
-          <span className="grid size-8 -skew-x-6 place-items-center rounded-field bg-primary text-xl font-extrabold text-primary-content">
-            J
-          </span>
-          <b className="text-xl font-extrabold tracking-tight">
-            JMP<span className="ml-1 text-xs font-bold tracking-widest text-primary">LIVE</span>
-          </b>
+          <img className="h-8 w-auto" src="/jmp-live-512x171.png" alt="JMP Live" width={512} height={171} data-testid="logo" />
           <small className="micro-label hidden border-l border-base-300 pl-3 sm:inline">EuroLeague</small>
         </a>
         <div className="flex items-center gap-3">
