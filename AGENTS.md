@@ -373,7 +373,8 @@ checks do not make the Blueprint unusable.
   live run writes every collected game to the eight `live` tables (`games`, `quarter_scores`, `team_box_lines`,
   `player_box_lines`, `plays`, `shots`, `evolution`, `comparisons`): changed rows only, one transaction per game per poll
   burst; a failed write is logged and retried with the next burst or once a minute, with a last attempt on shutdown; viewers
-  of collected games never read the database. `live.games` also stores each game's collection state (`collection`,
+  of collected games never read the database. Games are removed 7 days after their scheduled start (`db/prune.ts`, by
+  the lease holder: before each restore, then every 24 h; collecting and in-memory games are kept). `live.games` also stores each game's collection state (`collection`,
   `opened_at`, `final_since`, `schedule`, `data_endpoints`, migration `0002`), and a restart restores from it: the
   `--games` codes, or in `--auto` every collecting game plus finished/expired ones that started on the current UTC day.
   Collecting games resume polling (a correction window only for its remaining time); finished/expired games are never

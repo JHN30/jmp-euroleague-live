@@ -253,6 +253,14 @@ database clock). The holder id is `<hostname>:<pid>:<random>`.
 - On a graceful stop the holder releases the lease after its last writes (`Collector lease: released`), so a standby
   instance takes over within 5 s. If the holder dies, its lease expires 30 s after its last renewal.
 
+Collected games are kept for 7 days after their scheduled start, long enough to cover finished games until the main
+project's daily stats refresh, then removed from all eight `live` tables (one transaction per game). The lease holder
+removes them before each restore (at startup and after a standby takeover) and then once every 24 hours; a game with no
+readable start goes 7 days after its last write. A game being collected, and one the run holds in memory, is never
+removed. A removal prints `Database: removed <n> games older than 7 days` (nothing when there is none); a failed pass is
+logged without credentials and tried again at the next one, and the run carries on. A removal that finds the lease gone
+is a lost lease, as for a write. A stop ends a pass after the game it is removing, before the lease is released.
+
 The database tests use a local database of their own, named by `TEST_DB_URL` (the environment or `backend/.env`), and
 skip without it. Create it once (for example `createdb jmp_live_test`) and add
 `TEST_DB_URL=postgresql://<user>:<password>@localhost:5432/jmp_live_test`; the tests create its `live` schema themselves.

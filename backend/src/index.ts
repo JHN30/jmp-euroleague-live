@@ -20,6 +20,7 @@ import { openDatabase } from "./db/migrate.ts";
 import { createWriter, type Writer } from "./db/writer.ts";
 import { LEASE_RENEW_MS, LEASE_RETRY_MS, LEASE_TTL_MS, createLease, type Lease } from "./db/lease.ts";
 import { dataFromRows, readGameRows, readStoredGames, restorable, restoredStore, storedGame, type StoredGame } from "./db/restore.ts";
+import { KEEP_MS, PRUNE_EVERY_MS, PruneLeaseLost, pruneGames } from "./db/prune.ts";
 // The backend package folder: data/, logs/, recordings/, and ../frontend/dist are relative to it.
 const root = backendRoot;
 // A startup failure (an invalid option, a missing recording, an unreachable database, a port in use) prints one line and
@@ -242,6 +243,8 @@ const restoreLines: string[] = [];
  * be restored is logged and its game starts fresh.
  */
 async function restoreGames(pool: NonNullable<typeof database>["pool"]) {
+  // A stop that arrived during the removal pass before it: the pool is closing, so nothing is read.
+  if (stopping) return;
   const candidates: StoredGame[] = [];
   for (const row of await readStoredGames(pool, season, auto ? null : games)) {
     try {
@@ -318,6 +321,32 @@ const loseLease = (reason: string) => {
   process.exitCode = 1;
   void shutdown();
 };
+// Games are removed from the database KEEP_MS after their start (db/prune.ts): by the lease holder only, before each
+// restore (nothing is held yet, so an old --games code starts fresh; its lines join the restore lines) and then every
+// PRUNE_EVERY_MS, keeping the games this run holds in memory. A failed pass is logged and retried at the next one; it
+// never stops the run.
+let pruneTimer: NodeJS.Timeout | null = null;
+let pruning: Promise<void> | null = null;
+function prunePass(held: ReadonlySet<string>, report: (line: string) => void = log): Promise<void> {
+  if (!database || !lease || stopping || leaseLost) return Promise.resolve();
+  const days = KEEP_MS / 86_400_000;
+  pruning = pruneGames(database.pool, lease.holder, held, { stopped: () => stopping || leaseLost })
+    .then((n) => void (n && report(`${timestamp()} Database: removed ${n} game${n === 1 ? "" : "s"} older than ${days} days`)))
+    .catch((e: unknown) => {
+      // While stopping, the pass ends before the lease is released, so a missing lease then is a real loss only if it
+      // came first; either way the stop is already under way and nothing more is reported.
+      if (stopping) return;
+      if (e instanceof PruneLeaseLost) loseLease("a removal found another instance holds it");
+      else report(`${timestamp()} Database: removing games older than ${days} days failed: ${redactDatabase(errorText(e))}`);
+    })
+    .finally(() => (pruning = null));
+  return pruning;
+}
+function startPruneTimer() {
+  if (!database || pruneTimer || stopping) return;
+  pruneTimer = setInterval(() => void (pruning ?? prunePass(new Set(stores.map((s) => s.state.key)))), PRUNE_EVERY_MS);
+  pruneTimer.unref();
+}
 // Startup and shutdown may both close the pool (a stop can land during the startup restore); pg refuses a second end().
 let poolEnded: Promise<void> | null = null;
 const endPool = () => (database ? (poolEnded ??= database.pool.end()) : Promise.resolve());
@@ -327,12 +356,15 @@ const shutdown = async () => {
   if (resourceTimer) clearInterval(resourceTimer);
   if (monitor) log(monitor.summary());
   if (standbyTimer) clearInterval(standbyTimer);
+  if (pruneTimer) clearInterval(pruneTimer);
   poller?.stop.abort();
   events.close();
   if (server.listening) server.close();
   // Writes in flight finish, and a failed one gets a last attempt, before the pool closes; after a lost lease nothing more
   // is written. The lease is then released so a standby instance takes over at once.
   await writer?.close({ lastAttempt: !leaseLost });
+  // A removal pass in flight ends after its current game (it checks `stopping`); it finishes while the lease is held.
+  await pruning;
   // An acquire still in flight (a stop during startup or a standby retry) may yet take the lease: wait, then release it.
   await acquiring;
   lease?.stop();
@@ -369,6 +401,8 @@ if (live) {
       restoreLines.push(
         `Collector lease: acquired (${lease.holder}); renewed every ${LEASE_RENEW_MS / 1000} s, expires ${LEASE_TTL_MS / 1000} s after the last renewal`,
       );
+      await prunePass(new Set(), (line) => restoreLines.push(line));
+      startPruneTimer();
       await restoreGames(database.pool).catch(async (e: unknown) => {
         // A stop during the restore closes the pool under it: that is the stop, not a failure.
         if (stopping) return;
@@ -392,6 +426,7 @@ if (live) {
 // A stop that arrived during the database check: close what was opened and never serve or poll. A lease taken meanwhile
 // is released first (shutdown does the same; both share one release and one pool end).
 if (stopping) {
+  await pruning;
   await acquiring;
   await releaseLease();
   await endPool();
@@ -422,6 +457,8 @@ function waitForLease() {
       lease.start(loseLease);
       log(`${timestamp()} Collector lease: acquired after standby; restoring and starting collection`);
       restoreLines.length = 0;
+      await prunePass(new Set(), (line) => restoreLines.push(line));
+      startPruneTimer();
       try {
         await restoreGames(database.pool);
       } catch (e) {

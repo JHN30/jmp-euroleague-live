@@ -16,6 +16,7 @@ import { QUERY_TIMEOUT_MS, migrateDatabase, migrationCount, openDatabase, pendin
 import { createWriter, type WriterPool } from "../backend/src/db/writer.ts";
 import { createLease } from "../backend/src/db/lease.ts";
 import { TABLES, rowsOf, type Lifecycle } from "../backend/src/db/rows.ts";
+import { PruneLeaseLost, pruneGames } from "../backend/src/db/prune.ts";
 import { redact } from "../backend/src/db/env.ts";
 import { loadRecording } from "../backend/src/recordings.ts";
 import { GameStore } from "../backend/src/state.ts";
@@ -1424,6 +1425,180 @@ test("a lease taken while the run stops, or before a failed startup restore, is 
     assert.match(output, /Database restore failed: /);
     assert.equal(await leaseRow(), undefined, "released before the run stopped");
   } finally {
+    await dropLive();
+  }
+});
+
+// Removing games 7 days after their start (fix: delete live games after 7 days).
+/** Rows per game code in every live table. */
+const rowsPerGame = () =>
+  withClient(async (c) => {
+    const out: Record<string, Record<string, number>> = {};
+    for (const t of TABLES)
+      for (const r of (await c.query(`select game, count(*) as n from "live"."${t}" where season = 'E2026' group by game`)).rows) (out[String(r.game)] ??= {})[t] = Number(r.n);
+    return out;
+  });
+/** Stores games started `days` ago, as an earlier run's writer would have. */
+async function seedAged(games: [code: string, days: number, collection: "finished" | "collecting" | "expired"][]) {
+  const now = Date.now();
+  await seed(
+    games.map(([code, days, collection]) => {
+      const store = gameAs(code);
+      const start = new Date(now - days * 86_400_000).toISOString();
+      store.setSchedule({ start, opensAt: start });
+      return [store, { collection, openedAt: now - days * 86_400_000, finalSince: collection === "collecting" ? null : now - days * 86_400_000 + 2 * HOUR_MS }];
+    }),
+  );
+}
+
+test("a removal pass deletes old games from all eight live tables, keeps recent, collecting, and held ones, and needs the lease", { skip: needsDatabase, timeout: 60000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const pool = new pg.Pool({ connectionString: local(), max: 2 });
+  try {
+    await seedAged([["48", 8, "finished"], ["49", 6, "finished"], ["50", 30, "collecting"], ["51", 9, "expired"], ["52", 10, "finished"]]);
+    const before = await rowsPerGame();
+    for (const code of ["48", "49", "50", "51", "52"]) assert.deepEqual(Object.keys(before[code] ?? {}).sort(), [...TABLES].sort(), `game ${code} has rows in every table`);
+
+    // Without the lease nothing is removed.
+    await assert.rejects(pruneGames(pool, "a", new Set()), PruneLeaseLost);
+    assert.deepEqual(await rowsPerGame(), before);
+
+    const lease = createLease(pool, { holder: "a" });
+    await lease.acquire();
+    assert.equal(await pruneGames(pool, "a", new Set(["E2026:52"])), 2);
+    const after = await rowsPerGame();
+    assert.deepEqual(Object.keys(after).sort(), ["49", "50", "52"]);
+    for (const code of ["49", "50", "52"]) assert.deepEqual(after[code], before[code]);
+    // Nothing left to remove: a second pass removes nothing.
+    assert.equal(await pruneGames(pool, "a", new Set(["E2026:52"])), 0);
+    await lease.release();
+  } finally {
+    await pool.end();
+    await dropLive();
+  }
+});
+
+test("a removal pass keeps a game that went back to collecting after its read, ends on a lost lease, and stops when asked", { skip: needsDatabase, timeout: 60000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const pool = new pg.Pool({ connectionString: local(), max: 2 });
+  const lease = createLease(pool, { holder: "a" });
+  const left = async () => Object.keys(await rowsPerGame()).sort();
+  try {
+    await lease.acquire();
+    // Read as finished, collecting again by the time its transaction runs: kept, the other one removed.
+    await seedAged([["48", 8, "finished"], ["49", 8, "finished"]]);
+    const stale = {
+      query: (async (...args: Parameters<pg.Pool["query"]>) => {
+        const result = await pool.query(...args);
+        await withClient((c) => c.query(`update "live"."games" set collection = 'collecting' where game = 48`));
+        return result;
+      }) as pg.Pool["query"],
+      connect: () => pool.connect(),
+    };
+    assert.equal(await pruneGames(stale, "a", new Set()), 1);
+    assert.deepEqual(await left(), ["48"]);
+
+    // The lease is taken over after the first game: that game is gone, the pass ends with PruneLeaseLost, the other stays.
+    await dropLive();
+    await migrateDatabase(local());
+    await lease.acquire();
+    await seedAged([["48", 8, "finished"], ["49", 8, "finished"]]);
+    let connects = 0;
+    const takenOver = {
+      query: pool.query.bind(pool) as pg.Pool["query"],
+      connect: async () => {
+        if (++connects === 2) await withClient((c) => c.query(`update "live"."collector_lease" set holder = 'other'`));
+        return pool.connect();
+      },
+    };
+    await assert.rejects(pruneGames(takenOver, "a", new Set()), PruneLeaseLost);
+    assert.equal((await left()).length, 1);
+
+    // A stopping run ends the pass before the next game.
+    await dropLive();
+    await migrateDatabase(local());
+    await lease.acquire();
+    await seedAged([["48", 8, "finished"], ["49", 8, "finished"], ["50", 8, "finished"]]);
+    let asked = 0;
+    assert.equal(await pruneGames(pool, "a", new Set(), { stopped: () => asked++ > 0 }), 1);
+    assert.equal((await left()).length, 2);
+  } finally {
+    await lease.release().catch(() => {});
+    await pool.end();
+    await dropLive();
+  }
+});
+
+test("a --live run removes games older than 7 days before its restore, says so, and keeps a recent one", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  const now = Date.now();
+  const at = (ms: number) => new Date(ms).toISOString();
+  const recent = gameAs("48"),
+    old = gameAs("49");
+  const recentStart = now - 2 * 86_400_000,
+    oldStart = now - 8 * 86_400_000;
+  recent.setSchedule({ start: at(recentStart), opensAt: at(recentStart - 600_000) });
+  old.setSchedule({ start: at(oldStart), opensAt: at(oldStart - 600_000) });
+  await seed([
+    [recent, { collection: "finished", openedAt: recentStart - 600_000, finalSince: recentStart + 2 * HOUR_MS }],
+    [old, { collection: "finished", openedAt: oldStart - 600_000, finalSince: oldStart + 2 * HOUR_MS }],
+  ]);
+  const server = await startServer(["--live", "--games", "48", "--season", "E2026", "--no-log", "--no-record", "--interval", "3"], { env: restartEnv({}) });
+  try {
+    const output = server.output();
+    assert.match(output, /Database: removed 1 game older than 7 days$/m);
+    assert.match(output, /E2026:48 restored: finished$/m);
+    assert.doesNotMatch(output, /E2026:49 restored/);
+    assert.ok(output.indexOf("removed 1 game") < output.indexOf("E2026:48 restored"), "removal runs before the restore");
+    const left = await withClient(async (c) => (await c.query(`select game from "live"."plays" where game in (48, 49) group by game order by game`)).rows.map((r) => r.game));
+    assert.deepEqual(left, [48]);
+  } finally {
+    await server.stop();
+    await dropLive();
+  }
+});
+
+test("a stop during a removal pass ends it after the current game, releases the lease, and exits 0 without a lost lease", { skip: needsDatabase, timeout: 90000 }, async () => {
+  await dropLive();
+  await migrateDatabase(local());
+  await seedAged([["48", 8, "finished"], ["49", 8, "finished"], ["50", 8, "finished"]]);
+  // Another session holds live.plays, so the pass's first game waits on its delete there.
+  const holder = new pg.Client({ connectionString: local() });
+  await holder.connect();
+  await holder.query(`begin; lock table "live"."plays" in access exclusive mode`);
+  const child = spawn(process.execPath, ["--import", "tsx", "--import", "./tests/support/mock-upstream.ts", "backend/src/index.ts", ...liveArgs, "--port", String(randomPort())], {
+    cwd: root,
+    env: { ...process.env, DB_URL: "", DB_TARGET: "local", LOCAL_DB_URL: local() },
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+  });
+  let output = "";
+  child.stdout!.on("data", (d) => (output += d));
+  child.stderr!.on("data", (d) => (output += d));
+  try {
+    let waiting = 0;
+    for (let i = 0; i < 200 && !waiting; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      waiting = await withClient(async (c) => (await c.query(`select count(*) as n from pg_locks where not granted and relation = '"live"."plays"'::regclass`)).rows[0].n);
+      waiting = Number(waiting);
+    }
+    assert.ok(waiting, `the pass is waiting on the lock:\n${output}`);
+    child.send("shutdown");
+    await new Promise((r) => setTimeout(r, 500));
+    await holder.query("rollback");
+    const [code] = (await Promise.race([once(child, "exit"), new Promise((_, reject) => setTimeout(() => reject(Error(`still running 10 s after the stop:\n${output}`)), 10000))])) as [number];
+    assert.equal(code, 0, output);
+    assert.doesNotMatch(output, /Collector lease lost|removing games older than 7 days failed/, output);
+    assert.equal(Object.keys(await rowsPerGame()).length, 2, "only the game in progress was removed");
+    assert.equal(await leaseRow(), undefined, "the lease was released");
+  } finally {
+    if (child.exitCode === null) {
+      child.kill();
+      await once(child, "exit");
+    }
+    await holder.end().catch(() => {});
     await dropLive();
   }
 });
