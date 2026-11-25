@@ -5,6 +5,7 @@ import { detailViews, type DetailView } from "../lib/detail.ts";
 import { eventRows } from "../lib/events.ts";
 import { keyMoments, momentRow } from "../lib/moments.ts";
 import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
+import { shortName } from "../lib/teams.ts";
 import { focusRing } from "../lib/styles.ts";
 import type { RevealedPlays } from "../reveal.ts";
 import { Compare, Evolution, EvolutionLegend, QuarterTable } from "./charts.tsx";
@@ -18,7 +19,10 @@ function GameSummary({ game }: { game: GameState }) {
     <div className="grid gap-2 lg:grid-cols-2">
       <Panel>
         <PanelTitle title="Quarter by quarter" />
-        <QuarterTable box={reconcileBox(game.data.boxscore, currentScore(game.data), currentPeriod(game.data))} />
+        <QuarterTable
+          box={reconcileBox(game.data.boxscore, currentScore(game.data), currentPeriod(game.data))}
+          short={[shortName(game.schedule, 0), shortName(game.schedule, 1)]}
+        />
       </Panel>
       <TeamComparison game={game} />
     </div>

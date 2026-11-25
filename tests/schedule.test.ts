@@ -203,3 +203,32 @@ test("a clubs network error fails with httpStatus 0", async () => {
   assert.equal(result.httpStatus, 0);
   assert.equal(result.error, "socket hang up");
 });
+
+test("a clubs list also gives each club's abbreviated name and TV code, trimmed, each kept on its own", async () => {
+  const result = await fetchClubs(
+    "E2026",
+    json({
+      data: [
+        { code: "IST", abbreviatedName: " Anadolu Efes ", tvCode: " EFS ", images: { crest: "https://x.example.com/ist.png" } },
+        { code: "RED", abbreviatedName: "Crvena Zvezda", tvCode: "CZV" },
+        { code: "EMP", abbreviatedName: "  ", tvCode: "", images: { crest: "https://x.example.com/emp.png" } },
+        { code: "NUM", abbreviatedName: 7, tvCode: null },
+        { code: " ", abbreviatedName: "No code", tvCode: "NOC" },
+      ],
+    }),
+  );
+  assert.ok(result.ok);
+  assert.deepEqual([...result.shortNames], [
+    ["IST", "Anadolu Efes"],
+    ["RED", "Crvena Zvezda"],
+  ]);
+  assert.deepEqual([...result.tvCodes], [
+    ["IST", "EFS"],
+    ["RED", "CZV"],
+  ]);
+  // A club without a crest still gives its name; one with only a crest gives only that.
+  assert.deepEqual([...result.crests], [
+    ["IST", "https://x.example.com/ist.png"],
+    ["EMP", "https://x.example.com/emp.png"],
+  ]);
+});

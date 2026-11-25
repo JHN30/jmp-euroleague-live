@@ -5,9 +5,9 @@ import { displayPeriod, gameStatus } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
 import { currentPeriod, currentRun, currentScore, reconcileBox, RUN_POINTS } from "../lib/scoring.ts";
-import { crestUrl, sideCodes, teamName } from "../lib/teams.ts";
+import { crestUrl, shortName, sideCodes, teamName } from "../lib/teams.ts";
 import { statusTone } from "../lib/styles.ts";
-import { Dot } from "./ui.tsx";
+import { Dot, TeamName } from "./ui.tsx";
 
 /**
  * Points per period for both teams, as small as a table gets: team codes, one number per period, the total, then
@@ -90,12 +90,15 @@ function Team({
   side,
   code,
   name,
+  short,
   crest,
   compact,
 }: {
   side: "home" | "away";
   code?: string;
   name?: string;
+  /** The clubs list's short name, shown below 640 px. */
+  short: string | null;
   crest?: string | null;
   compact: boolean;
 }) {
@@ -133,7 +136,7 @@ function Team({
           title={compact ? shown : undefined}
           data-testid={compact ? "team-name" : undefined}
         >
-          {compact ? teamName(shown) : shown}
+          <TeamName full={compact ? teamName(shown) : shown} short={short} />
         </h2>
       </div>
     </div>
@@ -224,7 +227,7 @@ export function Scoreboard({
       <div
         className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-6 sm:gap-6 sm:px-6 sm:py-8 ${fill ? "min-h-0 flex-1 lg:grid-cols-[minmax(5.5rem,1fr)_minmax(0,auto)_minmax(5.5rem,1fr)] lg:gap-4 lg:py-1 2xl:py-2" : ""}`}
       >
-        <Team side="home" code={codes?.[0]} name={names?.[0]} crest={crestUrl(game.schedule, 0)} compact={fill} />
+        <Team side="home" code={codes?.[0]} name={names?.[0]} short={shortName(game.schedule, 0)} crest={crestUrl(game.schedule, 0)} compact={fill} />
         <div className="text-center" data-testid="score">
           <strong
             className={`block whitespace-nowrap stat-value text-4xl leading-none tracking-tight sm:text-6xl ${fill ? "lg:text-5xl 2xl:text-6xl" : ""}`}
@@ -276,7 +279,7 @@ export function Scoreboard({
           {!fill && statusChip}
           {!fill && clockNote}
         </div>
-        <Team side="away" code={codes?.[1]} name={names?.[1]} crest={crestUrl(game.schedule, 1)} compact={fill} />
+        <Team side="away" code={codes?.[1]} name={names?.[1]} short={shortName(game.schedule, 1)} crest={crestUrl(game.schedule, 1)} compact={fill} />
       </div>
       {fill && !!game.data.boxscore?.length && (
         <div className="overflow-x-auto border-t border-base-300 px-3 py-2">

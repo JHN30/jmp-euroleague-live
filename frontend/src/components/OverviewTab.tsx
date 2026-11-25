@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { GameState, Header, Play, TeamBox } from "../../../shared/model.ts";
+import type { GameSchedule, GameState, Header, Play, TeamBox } from "../../../shared/model.ts";
 import { teamStatGroups } from "../lib/boxstats.ts";
 import { fullName } from "../lib/events.ts";
 import { startText } from "../lib/format.ts";
@@ -8,9 +8,9 @@ import { crowd, headerDate, readable } from "../lib/overview.ts";
 import { periodColumns, periodNumber, periodPlayed, runningScores } from "../lib/quarters.ts";
 import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
 import { focusRing, statusTone } from "../lib/styles.ts";
-import { sideCodes } from "../lib/teams.ts";
+import { shortName, sideCodes } from "../lib/teams.ts";
 import { Compare } from "./charts.tsx";
-import { Dot, Empty, Panel, PanelTitle } from "./ui.tsx";
+import { Dot, Empty, Panel, PanelTitle, TeamName } from "./ui.tsx";
 
 /** The status chip: the scoreboard's tones, with the period and clock while play is on. */
 function status(game: GameState, h: Header, plays: Play[]): GameStatus {
@@ -169,7 +169,7 @@ function Timeouts({ taken, tone }: { taken: number; tone: string }) {
 }
 
 /** Per team its name and code, then coach and timeouts on one line; the referees on one line under both. */
-function TeamsPanel({ h }: { h: Header }) {
+function TeamsPanel({ h, schedule }: { h: Header; schedule: GameSchedule | undefined }) {
   const teams = [
     { name: h.home, code: sideCodes(h)[0], text: "text-primary", fill: "bg-primary", edge: "border-primary" },
     { name: h.away, code: sideCodes(h)[1], text: "text-secondary", fill: "bg-secondary", edge: "border-secondary" },
@@ -180,7 +180,9 @@ function TeamsPanel({ h }: { h: Header }) {
         {teams.map((t, i) => (
           <div key={i} className={`min-w-0 border-l-4 pl-3 ${t.edge}`} data-testid="overview-team">
             <p className="text-sm font-extrabold">
-              <span className={t.text}>{readable(t.name)}</span>{" "}
+              <span className={t.text}>
+                <TeamName full={readable(t.name)} short={shortName(schedule, i as 0 | 1)} />
+              </span>{" "}
               <span className="text-xs font-bold text-base-content/65">{t.code}</span>
             </p>
             <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -246,7 +248,7 @@ export function OverviewTab({ game, plays, onCompare }: { game: GameState; plays
         </Panel>
         <Panel className="flex-1">
           <PanelTitle title="Teams and officials" note="Timeouts taken for the whole game" />
-          {h ? <TeamsPanel h={h} /> : <Empty text="Not available yet." />}
+          {h ? <TeamsPanel h={h} schedule={game.schedule} /> : <Empty text="Not available yet." />}
         </Panel>
       </div>
       <Panel>

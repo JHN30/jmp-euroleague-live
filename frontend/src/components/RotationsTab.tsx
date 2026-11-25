@@ -6,7 +6,8 @@ import { gameTime } from "../lib/format.ts";
 import { readable } from "../lib/overview.ts";
 import { rotations, type Mark, type PlayerRotation, type Stint, type TeamRotation } from "../lib/rotations.ts";
 import { focusRing } from "../lib/styles.ts";
-import { Dot, Empty, Hint, Panel } from "./ui.tsx";
+import { shortName } from "../lib/teams.ts";
+import { Dot, Empty, Hint, Panel, TeamName } from "./ui.tsx";
 
 const fills = ["bg-primary", "bg-secondary"] as const;
 const tones = ["text-primary", "text-secondary"] as const;
@@ -128,6 +129,7 @@ function TeamPanel({
   team,
   side,
   name,
+  short,
   code,
   length,
   final,
@@ -135,6 +137,7 @@ function TeamPanel({
   team: TeamRotation;
   side: number;
   name: string;
+  short: string | null;
   code: string;
   length: number;
   final: boolean;
@@ -147,7 +150,9 @@ function TeamPanel({
       <div className="relative mb-1.5 flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="flex min-w-0 items-center gap-2 text-sm font-bold tracking-tight">
           <span className={`font-extrabold ${tones[side]}`}>{code}</span>
-          <span className="truncate">{name}</span>
+          <span className="truncate">
+            <TeamName full={name} short={short} />
+          </span>
           <Hint text={LEGEND} label="About this chart" />
         </h3>
         <span
@@ -231,6 +236,7 @@ export function RotationsTab({ game, plays }: { game: GameState; plays: Play[] }
             team={team}
             side={side}
             name={readable(side ? h.away : h.home)}
+            short={shortName(game.schedule, side ? 1 : 0)}
             code={h.tvCodes[side]}
             length={length}
             final={final}

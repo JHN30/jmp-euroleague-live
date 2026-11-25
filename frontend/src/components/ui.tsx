@@ -1,4 +1,15 @@
 import { useId, type ReactNode } from "react";
+
+/** A team name: the full one from 640 px (sm) up, the clubs list's short one below it, when there is one. */
+export function TeamName({ full, short }: { full: string; short: string | null }) {
+  if (!short || short === full) return <>{full}</>;
+  return (
+    <>
+      <span className="hidden sm:inline" data-testid="name-full">{full}</span>
+      <span className="sm:hidden" data-testid="name-short">{short}</span>
+    </>
+  );
+}
 import { detailViews, type DetailView } from "../lib/detail.ts";
 import { focusRing } from "../lib/styles.ts";
 

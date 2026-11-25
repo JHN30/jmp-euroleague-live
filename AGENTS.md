@@ -348,7 +348,9 @@ checks do not make the Blueprint unusable.
   sets the time between successful schedule reads; a failed read retries after 10 s, doubling up to 5 min
 - Team crests (live runs only): the season clubs list (`…/v2/competitions/E/seasons/<season>/clubs`) is read once per run
   after the first successful schedule read (retried with the next schedule read on failure; 403/429 halts) and each
-  crest is joined on club code into `schedule.crests`; the browser loads the images, playback keeps placeholder badges
+  crest is joined on club code into `schedule.crests`, and each `abbreviatedName` into `schedule.shortNames` (shown below
+  640 px instead of the full name; its `tvCode` fills `schedule.tvCodes` only when the schedule has none); the browser
+  loads the images, playback keeps placeholder badges and full names
 - Collection lifecycle: at most 10 games collected at once (others due wait as `excluded`); `--max-tracking <hours>`
   (1 to 48; default none) stops a game with no final that long after its start (`expired`, last data kept)
 - Automatic discovery: `--auto` (needs `--live`; not with `--games`) lists the games whose start (`utcDate`) falls on the

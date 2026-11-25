@@ -6,7 +6,7 @@ import {normalize} from '../backend/src/adapters.ts';
 import {fetchSchedule} from '../backend/src/schedule.ts';
 import {gameStatus,keyMoments,teamKeyPlays} from '../frontend/src/lib/moments.ts';
 import {gameTiles} from '../frontend/src/lib/strip.ts';
-import {crestUrl,sideCodes,teamName,tvCode} from '../frontend/src/lib/teams.ts';
+import {crestUrl,shortName,sideCodes,teamName,tvCode} from '../frontend/src/lib/teams.ts';
 import type {GameListing,Header,Play} from '../shared/model.ts';
 const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
 const last=(ep:string)=>normalize(ep as never,recording.events.filter(e=>e.endpoint===ep&&e.data).at(-1)!.data);
@@ -71,4 +71,13 @@ test('crestUrl accepts only absolute https crests',()=>{
   assert.equal(crestUrl({} as never,0),null);
   for(const bad of ['','http://x/a.png','javascript:alert(1)','data:image/png;base64,AA','/a.png','https//x'])
     assert.equal(crestUrl({crests:[bad,bad]} as never,0),null,bad);
+});
+
+test("shortName gives a side's clubs-list short name, else null", () => {
+  const schedule = { start: "2026-11-25T19:00:00Z", opensAt: "2026-11-25T18:55:00Z" };
+  assert.equal(shortName({ ...schedule, shortNames: ["Crvena Zvezda", " Bayern Munich "] }, 0), "Crvena Zvezda");
+  assert.equal(shortName({ ...schedule, shortNames: ["Crvena Zvezda", " Bayern Munich "] }, 1), "Bayern Munich");
+  assert.equal(shortName(schedule, 0), null, "no shortNames: a game stored before them, or a failed clubs read");
+  assert.equal(shortName({ ...schedule, shortNames: ["", "  "] }, 1), null);
+  assert.equal(shortName(undefined, 0), null, "playback has no schedule");
 });

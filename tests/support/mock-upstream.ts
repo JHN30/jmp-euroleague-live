@@ -48,7 +48,8 @@ const scheduleBody=()=>{
  return JSON.stringify({data,total:data.length});
 };
 export const MOCK_CRESTS={CZV:'https://img.example/czv.png',MUN:'https://img.example/mun.png'};
-const clubsBody=()=>JSON.stringify({data:[{code:'CZV',images:{crest:MOCK_CRESTS.CZV}},{code:'MUN',images:{crest:MOCK_CRESTS.MUN}},{code:'BAD',images:{crest:'javascript:alert(1)'}},{code:'IST'}]});
+export const MOCK_SHORT_NAMES={CZV:'Crvena Zvezda',MUN:'Bayern Munich'};
+const clubsBody=()=>JSON.stringify({data:[{code:'CZV',abbreviatedName:MOCK_SHORT_NAMES.CZV,tvCode:'CZV',images:{crest:MOCK_CRESTS.CZV}},{code:'MUN',abbreviatedName:` ${MOCK_SHORT_NAMES.MUN} `,tvCode:'BAY',images:{crest:MOCK_CRESTS.MUN}},{code:'BAD',images:{crest:'javascript:alert(1)'}},{code:'IST',abbreviatedName:'Anadolu Efes',tvCode:'EFS'},{code:'',abbreviatedName:'No code'}]});
 globalThis.fetch=async(input,init)=>{
  const url=new URL(input instanceof Request?input.url:String(input));
  if(process.env.MOCK_UPSTREAM_TRACE==='1'&&url.hostname.endsWith('euroleague.net'))process.stderr.write(`mock-upstream ${url.hostname}${url.pathname}${url.searchParams.has('gamecode')?` gamecode=${url.searchParams.get('gamecode')}`:''}\n`);

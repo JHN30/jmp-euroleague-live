@@ -197,10 +197,15 @@ test('crests from the season clubs list reach the game list and its stream; a fa
    if(mode==='list'){
     assert.deepEqual(listed[0].schedule?.crests,crests);
     assert.deepEqual(state.schedule?.crests,crests);
-    assert.match(server.output(),/clubs E2026 HTTP 200 \d+ms 2 crests/,'the unsafe and crest-less entries are skipped');
+    assert.match(server.output(),/clubs E2026 HTTP 200 \d+ms 2 crests, 3 short names/,'the unsafe and crest-less entries are skipped');
+    // Short names (trimmed) and, since the mocked schedule has no TV codes, the clubs list's TV codes.
+    assert.deepEqual(listed[0].schedule?.shortNames,['Crvena Zvezda','Bayern Munich']);
+    assert.deepEqual(state.schedule?.shortNames,['Crvena Zvezda','Bayern Munich']);
+    assert.deepEqual(state.schedule?.tvCodes,['CZV','BAY']);
    }else{
     assert.equal(listed[0].schedule?.crests,undefined);
     assert.equal(state.schedule?.crests,undefined);
+    assert.equal(state.schedule?.shortNames,undefined);
     assert.match(server.output(),/clubs E2026 HTTP 404 \d+ms unavailable: HTTP 404; retrying with the next schedule read/);
    }
   }finally{await server.stop();}
@@ -257,7 +262,7 @@ test('playback makes no upstream request: no schedule, no clubs list, no game en
   assert.equal((await fetch((await server.page())+'/')).status,200);
   const listed=await (await fetch(server.base+'/api/games')).json() as GameListing[];
   assert.ok(listed.some(g=>g.key==='E2026:66'),'game 66 is listed');
-  assert.ok(listed.every(g=>g.mode==='playback'&&g.schedule?.crests===undefined),'playback keeps the placeholder badges');
+  assert.ok(listed.every(g=>g.mode==='playback'&&g.schedule?.crests===undefined&&g.schedule?.shortNames===undefined),'playback keeps the placeholder badges and full names');
   assert.equal((await fetch(server.base+'/api/status')).status,200);
   assert.equal((await fetch(server.base+'/api/games/E2026/66/timeline')).status,200);
   await delay(2000);

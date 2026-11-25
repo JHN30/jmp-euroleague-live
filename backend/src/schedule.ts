@@ -107,15 +107,24 @@ export async function fetchSchedule(
 
 export const clubsUrl = (season: string) => `https://api-live.euroleague.net/v2/competitions/E/seasons/${season}/clubs`;
 
-// crests maps a club code to its crest image URL. httpStatus is 0 for network, timeout, and parse failures.
+// Each map is keyed by club code: its crest image URL, its abbreviated name ("Anadolu Efes"), and its TV code ("EFS").
+// httpStatus is 0 for network, timeout, and parse failures.
 export type ClubsResult =
-  | { ok: true; crests: Map<string, string>; durationMs: number; bytes: number }
+  | {
+      ok: true;
+      crests: Map<string, string>;
+      shortNames: Map<string, string>;
+      tvCodes: Map<string, string>;
+      durationMs: number;
+      bytes: number;
+    }
   | { ok: false; httpStatus: number; error: string; durationMs: number; bytes: number };
 
 /**
- * Reads the season clubs list once. `code` (trimmed, non-empty) and `images.crest` are required; the crest must be an
- * absolute https URL and is stored normalized as `new URL(...).href`. Entries failing any rule are skipped, and a list
- * with no usable crest is still a success with an empty map.
+ * Reads the season clubs list once. `code` (trimmed, non-empty) is required. A crest must be an absolute https URL and is
+ * stored normalized as `new URL(...).href`; `abbreviatedName` and `tvCode` are kept trimmed when non-empty. Each field
+ * is taken on its own, so a club without a usable crest still gives its name, and a list with nothing usable is still a
+ * success with empty maps.
  */
 export async function fetchClubs(
   season: string,
@@ -143,11 +152,20 @@ export async function fetchClubs(
     if (!response.ok) return done(`HTTP ${httpStatus}`);
     const data = (JSON.parse(body) as { data?: unknown } | null)?.data;
     if (!Array.isArray(data)) return done("Clubs list has no data list");
-    const crests = new Map<string, string>();
-    for (const entry of data as { code?: unknown; images?: { crest?: unknown } | null }[]) {
-      const code = typeof entry?.code === "string" ? entry.code.trim() : "";
+    const crests = new Map<string, string>(),
+      shortNames = new Map<string, string>(),
+      tvCodes = new Map<string, string>();
+    const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    type Club = { code?: unknown; abbreviatedName?: unknown; tvCode?: unknown; images?: { crest?: unknown } | null };
+    for (const entry of data as Club[]) {
+      const code = text(entry?.code);
+      if (!code) continue;
+      const shortName = text(entry?.abbreviatedName),
+        tvCode = text(entry?.tvCode);
+      if (shortName) shortNames.set(code, shortName);
+      if (tvCode) tvCodes.set(code, tvCode);
       const crest = entry?.images?.crest;
-      if (!code || typeof crest !== "string") continue;
+      if (typeof crest !== "string") continue;
       try {
         const url = new URL(crest.trim());
         if (url.protocol === "https:") crests.set(code, url.href);
@@ -155,7 +173,7 @@ export async function fetchClubs(
         // relative or malformed URL: skip this entry
       }
     }
-    return { ok: true, crests, durationMs: Math.round(performance.now() - started), bytes };
+    return { ok: true, crests, shortNames, tvCodes, durationMs: Math.round(performance.now() - started), bytes };
   } catch (e) {
     return done(e instanceof Error ? e.message : String(e));
   }

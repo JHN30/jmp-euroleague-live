@@ -2,12 +2,19 @@ import type { GameState } from "../../../shared/model.ts";
 import type { StatRow } from "../lib/boxstats.ts";
 import { periodColumns } from "../lib/quarters.ts";
 import { tableClass, tdClass, thClass } from "../lib/styles.ts";
-import { Empty, Hint } from "./ui.tsx";
+import { Empty, Hint, TeamName } from "./ui.tsx";
 
 export { Evolution, EvolutionLegend } from "./Evolution.tsx";
 
 /** Points per period. */
-export function QuarterTable({ box }: { box: GameState["data"]["boxscore"] }) {
+export function QuarterTable({
+  box,
+  short = [null, null],
+}: {
+  box: GameState["data"]["boxscore"];
+  /** The clubs list's short names, shown below 640 px. */
+  short?: [string | null, string | null];
+}) {
   if (!box?.length) return <Empty text="Not available yet." />;
   const columns = periodColumns(box);
   return (
@@ -29,7 +36,7 @@ export function QuarterTable({ box }: { box: GameState["data"]["boxscore"] }) {
             <tr key={t.name}>
               <td className={`${tdClass} max-w-40 whitespace-normal font-semibold leading-snug`}>
                 <span className={i === 0 ? "text-primary" : "text-secondary"}>■ </span>
-                {t.name}
+                <TeamName full={t.name} short={short[i] ?? null} />
               </td>
               {columns.map(({ key }) => (
                 <td key={key} className={tdClass}>

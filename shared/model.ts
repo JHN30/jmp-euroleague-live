@@ -16,7 +16,7 @@ export const RECENT_CHECKS = 30;
 export type SourceState = {status:'waiting'|'ok'|'empty'|'error'|'blocked';checkedAt:string|null;validAt:string|null;changedAt:string|null;error:string|null;httpStatus:number|null;failures:number;nextCheckAt:string|null;ms:number|null;total:number;failed:number;recent:SourceCheck[]};
 /** Scheduled start and the time polling opens (ISO, UTC); `opensAt` is the start minus the opening lead. */
 /** home/away: club codes from the season schedule, when it lists both; tvCodes and names: the season's display codes and team names likewise; capacity: the venue's seats, when listed; round and venue: the round number and venue name, when listed; crests: home then away crest image URLs from the season's clubs list (absolute https, or "" for a side without one), only when at least one side has one. */
-export type GameSchedule = {start:string;opensAt:string;home?:string;away?:string;tvCodes?:[string,string];names?:[string,string];capacity?:number;round?:number;venue?:string;crests?:[string,string]};
+export type GameSchedule = {start:string;opensAt:string;home?:string;away?:string;tvCodes?:[string,string];names?:[string,string];capacity?:number;round?:number;venue?:string;crests?:[string,string];shortNames?:[string,string]};
 export type GameState = {schedule?:GameSchedule;key:string;season:string;game:string;mode:GameMode;revision:number;sourceTime:string;phase:'waiting'|'pregame'|'in-progress'|'finalizing'|'final';sources:Record<Endpoint,SourceState>;data:Partial<EndpointData>;halted:boolean};
 export type GameMode = 'live'|'playback';
 /** Why the server ended an event stream: the game finished polling, or polling has not opened yet. */

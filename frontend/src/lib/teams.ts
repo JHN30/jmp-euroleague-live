@@ -48,3 +48,12 @@ export function crestUrl(schedule: GameSchedule | undefined, side: 0 | 1): strin
     return null;
   }
 }
+
+/**
+ * A side's short name from the clubs list (0 home, 1 away), or null without one: playback, a failed clubs read, or a
+ * game stored before short names existed. Re-checked because restored games come from the database.
+ */
+export function shortName(schedule: GameSchedule | undefined, side: 0 | 1): string | null {
+  const name = schedule?.shortNames?.[side];
+  return typeof name === "string" && name.trim() ? name.trim() : null;
+}

@@ -348,10 +348,10 @@ test("a failed clubs read leaves the placeholder, retries with the next schedule
     assert.equal(h.control.clubsCalls, 2, "retried with the hourly schedule read");
     assert.deepEqual(h.stores[0].state.schedule?.crests, [HOME_CREST, ""], "the opened game gets them too");
     assert.deepEqual(h.stores[1].state.schedule?.crests, [HOME_CREST, ""]);
-    assert.equal(h.text().match(/E2026:54 crests added/g)?.length, 1);
+    assert.equal(h.text().match(/E2026:54 club details added/g)?.length, 1);
     await h.advance(60 * MINUTE);
     assert.equal(h.control.clubsCalls, 2);
-    assert.equal(h.text().match(/E2026:54 crests added/g)?.length, 1, "added once");
+    assert.equal(h.text().match(/E2026:54 club details added/g)?.length, 1, "added once");
   } finally {
     await h.finish();
   }

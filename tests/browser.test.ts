@@ -1095,3 +1095,26 @@ test('the header toggle switches between the dark and light themes, and the choi
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
+test('below 640 px the score header shows the clubs list short names, from 640 px the full names; without the list, full names',{skip,timeout:120000},async()=>{
+ const names=`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-name]')].map(n=>n.innerText.trim())`;
+ for(const clubs of ['list','']){
+  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":-600}',MOCK_UPSTREAM_PATTERN:'change',...(clubs?{MOCK_CLUBS:clubs}:{})}});
+  const browser=await launchBrowser(chrome!);
+  try{
+   await browser.send('Emulation.setDeviceMetricsOverride',{width:375,height:800,deviceScaleFactor:1,mobile:true});
+   await browser.send('Page.navigate',{url:`${await server.page()}/`});
+   const narrow=await waitFor<string[]>(browser,names,v=>v.length===2&&v.every(Boolean),30000,'both team names');
+   await browser.send('Emulation.setDeviceMetricsOverride',{width:1024,height:800,deviceScaleFactor:1,mobile:false});
+   await new Promise(r=>setTimeout(r,300));
+   const wide=await browser.evaluate<string[]>(names);
+   if(clubs){
+    assert.deepEqual(narrow.map(n=>n.toLowerCase()),['crvena zvezda','bayern munich']);
+    assert.ok(wide.every((n,i)=>n.length>narrow[i].length),`full names from 640 px: ${wide.join(' | ')}`);
+   }else{
+    assert.deepEqual(narrow.map(n=>n.toLowerCase()),wide.map(n=>n.toLowerCase()),'without the clubs list both widths show the same full names');
+    assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=name-short]').length`),0);
+   }
+   assert.deepEqual(browser.state.exceptions,[]);
+  }finally{await browser.close();await server.stop();}
+ }
+});
