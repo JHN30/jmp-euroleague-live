@@ -115,7 +115,43 @@ npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-
   overlaps the old instance is safe: the new one waits on standby, answering `/healthz`, and takes over when the old one
   releases the lease on shutdown.
 
-Deployment to Render (configuration, build, health check wiring) is build-plan feature 28 and has not been done yet.
+### Deploying to Render
+
+`render.yaml` is a Render Blueprint for one staging web service, `jmp-euroleague-live`, on the **free** instance type in
+the `frankfurt` region (the Neon database's region; Render cannot change a service's region later).
+
+1. Push the repository to GitHub and have the Neon connection string ready (`...?sslmode=require`).
+2. In Render: New > Blueprint, pick the repository and branch. Render reads `render.yaml` and asks for `DB_URL`; paste the
+   Neon string. It is stored as a secret in Render only, never in the repository. `DB_TARGET` is not set, so it is `neon`.
+3. Render builds and starts the service, then checks `GET /healthz`.
+
+What runs:
+
+- **Build:** `npm ci && npm run build` on Node 24 (`NODE_VERSION`). Dev dependencies are installed because the build
+  (`tsc`, Vite) and the migration script need them, so do not set `NODE_ENV=production`.
+- **Start:** `npm run db:migrate && npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin "$RENDER_EXTERNAL_URL" --no-log --no-record`.
+  Render offers a pre-deploy command only on paid instances, so migrations run first in the start command; a failed
+  migration stops the start. `RENDER_EXTERNAL_URL` is the service's own `https://<name>.onrender.com` address, and
+  `PORT` comes from Render.
+- **Logs:** `--no-log` and `--no-record` write nothing to disk; read the output in the Render dashboard's Logs view.
+
+The free instance:
+
+- Sleeps after about 15 minutes without visits; polling EuroLeague does not keep it awake. While it sleeps nothing is
+  collected. The next visit wakes it (expect up to about a minute), and restart recovery resumes today's games from the
+  database. Keep a page open during a game you want collected in full.
+- Has 512 MB of memory and 0.1 CPU; the Metrics view shows usage.
+- A deploy or sleep stops the process with SIGTERM: in-flight writes finish, the collector lease is released
+  (`Collector lease: released` in the log), and the database pool closes. During an overlapping deploy the new instance
+  waits on standby until then.
+
+#### Later: Cloudflare
+
+A Cloudflare proxy needs a domain in your own Cloudflare account; the `onrender.com` address cannot be proxied from it.
+With a domain: add it to Cloudflare, add the hostname as a custom domain on the Render service, create a proxied CNAME
+from it to `<name>.onrender.com`, and set SSL/TLS to Full (strict). Event streams send a `ping` event every 20 s, inside
+Cloudflare's 100 s idle limit. The page is served from the same hostname as its streams, and same-origin streams send no
+`Origin` header, so `--public-origin` does not need to change.
 
 ## Database
 
@@ -354,4 +390,4 @@ Start the server with `--games <code>` for that game, or `--games all` to list e
 
 Overtime behavior is covered by synthetic tests because the bundled recording has no overtime. Live polling logic, the collection lifecycle, and `--auto` discovery are tested with mocked responses on a fake clock; REST and event stream delivery, refusals, `/healthz`, `/api/status`, and shutdown are tested against a running local server, and the React app is checked in headless Chrome against a live-mode server with mocked upstream responses. No test contacts EuroLeague.
 
-Real runs so far: single games, and seven simultaneous games (84 to 90) at `--interval 10` on 2026-10-30 with `--games`. Not yet tested on real games: `--auto` through a whole game night and any hosted run. Next: a local `--auto` game night, then the hosted staging release on Render (build-plan feature 28). Durable live-state storage, verified court coordinates, multiple-overtime real captures, and main-project integration remain later work.
+Real runs so far: single games, and seven simultaneous games (84 to 90) at `--interval 10` on 2026-10-30 with `--games`. Hosted: deployed to Render on 2026-11-25 (free instance; see [Deploying to Render](#deploying-to-render)), where migrations, the schedule and crests, and `--auto` discovery of the day's games were confirmed before tip-off. Not yet tested on real games: a live game on the host, a deploy handing over the lease, sleep and wake on the free instance, and `--auto` through a whole game night. Durable live-state storage, verified court coordinates, multiple-overtime real captures, and main-project integration remain later work.

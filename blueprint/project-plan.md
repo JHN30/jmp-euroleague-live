@@ -100,7 +100,7 @@ Recordings take about 10 to 25 MB per game; one 7-game evening wrote 120 MB.
 **Postgres (build-plan 32 to 35).** The service writes to the main JMP website's
 database (Neon), inside its own `live` schema, and never touches the main app's tables.
 Local development and tests use a local Postgres through the same `pg` driver, selected by
-`DATABASE_URL` in `backend/.env`.
+`DB_TARGET` and `LOCAL_DB_URL` in `backend/.env` (the tests use `TEST_DB_URL`).
 
 - **Tables (33):** the endpoint rows keyed by season and game: game and header, quarter
   scores, team and player box lines, plays, shots, and comparison. The feed's arrays hold
@@ -142,8 +142,8 @@ Permanent statistics, play-by-play, and shots are later handed to the warehouse 
 - **Tests:** Node's built-in `node:test`, a mocked upstream, and a dependency-free headless
   Chrome driver.
 - **Package manager:** npm.
-- **Hosting:** one Render web service for staging, then the same service behind
-  Cloudflare.
+- **Hosting:** one Render web service for staging (free instance for now), later behind
+  Cloudflare once a domain exists.
 
 ## 6. Monetize - How will this make money?
 
@@ -185,7 +185,7 @@ localhost pages. It is started from a terminal before games (`npm run dev -- --l
 or `npm run build` then `npm start -- --live ...`).
 
 **Hosted.** The live service is deployed on its own, separate from the main JMP app. It
-starts as one always-on Render staging instance that proves automatic scheduling and hosted
+starts as one Render staging instance (free instance type for now) that proves automatic scheduling and hosted
 SSE delivery. Game discovery (`--auto`) and hosting settings are separate, so one manually
 chosen game can also be debugged on Render. The hosting settings are `--host`,
 `--port`/`PORT`, `--public-origin`, `--no-log`, and `--no-record`. The documented
@@ -209,12 +209,14 @@ being collected.
 2. **Durable live state** (build-plan 32 to 35) - the `live` schema, live data tables,
    restart recovery, finished games from the database, and a database-backed collector
    lease.
-3. **Hosted staging release** (build-plan 28) - one always-on paid Render web service that
-   also serves the built frontend (same origin, so SSE needs no CORS), the compiled
-   backend build, `DATABASE_URL` as a secret, migrations before start, health-check
-   wiring, graceful shutdown that closes the database pool, and SSE validated first on the
-   Render URL and then through Cloudflare. Render's free tier sleeps when idle, which
-   would stop collection.
+3. **Hosted staging release** (build-plan 28) - one Render web service that also serves
+   the built frontend (same origin, so SSE needs no CORS), the compiled backend build,
+   `DB_URL` as a secret, migrations in the start command (pre-deploy commands are paid
+   only), health-check wiring, graceful shutdown that closes the database pool, and SSE
+   validated on the Render URL. It uses the free instance type for now: it sleeps after
+   about 15 minutes without visits, which pauses collection until restart recovery resumes
+   it on the next visit; always-on hosting is a later plan. Cloudflare in front of it waits
+   for a domain (build-plan 37).
 4. **Warehouse handoff** - temporary live data is removed only after permanent statistics,
    play-by-play, and shots have been published and validated.
 5. **Main-app integration** - the main app's React/TanStack Query frontend consumes this

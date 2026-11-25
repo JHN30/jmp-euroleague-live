@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 2eb05e859b331ba20bed7640bfaac42fce3d3a67d7aa9703b1ee6d540936785c -->
+<!-- blueprint:source-hash 0be123903e760e5c1935897b2c39b3d692f058d8ec7aff0418af16d98ad941c4 -->
 
 > The JMP live EuroLeague service: one server polls the official live feed and pushes game state over Server-Sent Events. A separate app from the main JMP repository for now, hosted on its own and consumed by the main app later; its page is the proving ground for presentation.
 
@@ -59,7 +59,7 @@ Shipped, in build-plan order (1 to 9 adopted from existing code):
 29. **Backend and frontend folders** - `server/`, `scripts/`, `data/` into `backend/`; `src/`, `index.html`, Vite config into `frontend/`; each with its own ESM `package.json`; `shared/` imported by both; a root npm workspace runs them; `npm run dev` starts the backend API on 3001 and a separate Vite dev server proxying `/api`, with the same options; tests stay one root suite; behavior, options, and test results unchanged.
 30. **Tooling alignment** - Vite 8, `@vitejs/plugin-react` 6, TypeScript 7 for all TypeScript; oxlint with React hooks and refresh rules (typescript-eslint does not support TS 7); backend compiled with `tsc` to `backend/dist` and started from there, replacing `tsx` at runtime; nodemon in dev except in `--live` runs; the dev launcher exits non-zero when the page server fails (F-04). Other main-project libraries are added by the feature that first uses them.
 31. **Production theme** - daisyUI with the main project's current `index.css` (`dark-euroleague`; the user supplies a fresh copy when this starts); existing tokens and classes mapped without collisions with daisyUI component classes; layout preserved.
-32. **Database foundation** - `pg`, `drizzle-orm`, `drizzle-kit`, `dotenv`; `DATABASE_URL` from `backend/.env` (Neon hosted, local Postgres for dev and tests); everything in the `live` schema; drizzle-kit limited by `schemaFilter`, generated reviewed migrations, never `push`; playback and database-free tests still run without a database; `/healthz` makes no database calls.
+32. **Database foundation** - `pg`, `drizzle-orm`, `drizzle-kit`, `dotenv`; `DB_URL` from `backend/.env` (Neon hosted, local Postgres for dev and tests); everything in the `live` schema; drizzle-kit limited by `schemaFilter`, generated reviewed migrations, never `push`; playback and database-free tests still run without a database; `/healthz` makes no database calls.
 33. **Live data tables** - endpoint rows keyed by season and game, written only on change, one transaction per game; live viewers keep reading memory over SSE.
 34. **Restart recovery and finished games** - games and collection state loaded at start so a restart resumes without repeating a final window; finished games served from the database where `data/` and `recordings/` do not exist; local `data/` playback unchanged.
 35. **Collector lease** - one row so only one instance polls; safe takeover on an overlapping deploy, released on shutdown.
@@ -68,7 +68,7 @@ Shipped, in build-plan order (1 to 9 adopted from existing code):
 Next, in build-plan order:
 
 36. **Team crests** - live runs read the clubs endpoint once per season alongside the schedule and attach each team's crest link (joined on club code) to the game; the browser loads crests from the image server; a missing crest or failed image keeps the placeholder; playback stays offline with placeholders.
-28. **Hosted staging release** (last) - one always-on paid Render web service that also serves the built frontend; compiled backend; `DATABASE_URL` secret; migrations before start; `/healthz`; graceful shutdown closing the database pool; SSE validated on the Render URL, then through Cloudflare.
+28. **Hosted staging release** (last) - one free-instance Render web service (`render.yaml`) that also serves the built frontend; compiled backend; `DB_URL` secret; migrations in the start command; `/healthz`; graceful shutdown closing the database pool; SSE validated on the Render URL. Cloudflare waits for a domain (37).
 
 > Delivery split: live games use SSE (22); finished games use a cached download (21). Over plain HTTP/1.1 a browser keeps about 6 connections per site, so more than about 5 live tabs stall locally; HTTPS (HTTP/2) in production lifts the limit.
 
@@ -174,14 +174,14 @@ Local by default, started from a terminal before games:
 
 - Dev: `npm run dev -- --live --season E2026 --games <codes> --interval <s>`; compiled: `npm run build`, then `npm start -- --live ...`
 - Port 3001 by default; writes `logs/` and `recordings/` (`--no-log`, `--no-record`, `--record-dir`)
-- From 32: `DATABASE_URL` in `backend/.env` (git-ignored)
+- From 32: `DB_URL` in `backend/.env` (git-ignored)
 
-Hosted (28, built last): one always-on **paid** Render web service (the free tier sleeps when idle, stopping collection) that also serves the built frontend, so SSE is same-origin.
+Hosted (28, built last): one Render web service on the **free** instance type for now (it sleeps after ~15 min without visits, pausing collection until restart recovery resumes it; always-on later) that also serves the built frontend, so SSE is same-origin.
 
-- Build the frontend and compile the backend; start with `node dist/index.js` and the unattended options (`--live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`)
-- `DATABASE_URL` as a Render secret; migrations run before start
+- Build the frontend and compile the backend; start with `npm run db:migrate && npm start --` and the unattended options (`--live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`)
+- `DB_URL` as a Render secret; migrations run in the start command (pre-deploy is paid only)
 - Health check `/healthz` (process health only, so a 403/429 never triggers a restart); graceful shutdown closes the database pool
-- SSE validated on the Render URL, then through Cloudflare
+- SSE validated on the Render URL; Cloudflare waits for a domain (37)
 
 Until the lease (35) exists, run exactly one instance and avoid deploys during collection.
 
