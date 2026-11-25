@@ -256,6 +256,8 @@ test('a finished game downloads once and plays in the browser without an event s
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'the dashboard after the tab');
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=lead-chart]').length`),1);
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=lead-readout]').textContent`),/PAR 85, CZV 82.*PAR leads by 3/);
+  // Playback has no crests: both header badges are the framed team-code placeholders.
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-badge]')].map(b=>b.querySelector('img')?'crest':getComputedStyle(b).borderTopWidth+' '+b.textContent)`),['1px PAR','1px CZV']);
   // The header carries compact period scores under the TV codes; the total matches the final score.
   assert.equal(await browser.evaluate<string>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody th')].map(t=>t.textContent).join(',')`),recordedStore.state.data.header!.tvCodes.join(','));
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] [data-testid=period-total]')].map(c=>c.textContent)`),['85','82']);

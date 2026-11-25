@@ -108,8 +108,10 @@ function Team({
     <div
       className={`flex min-w-0 flex-col items-center gap-2 text-center sm:gap-4 ${home ? "sm:flex-row sm:text-left" : "sm:flex-row-reverse sm:text-right"} ${compact ? "lg:flex-col lg:gap-1 lg:text-center" : ""}`}
     >
+      {/* A real crest sits straight on the card; the placeholder badge keeps its team-coloured frame. */}
       <div
-        className={`grid size-12 shrink-0 place-items-center rounded-box border text-sm font-extrabold tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-10 lg:text-sm 2xl:size-14 2xl:text-base" : ""} ${home ? "border-primary/40" : "border-secondary/40"} ${showCrest ? "bg-base-100" : home ? "bg-primary/10 text-primary" : "bg-secondary/10 text-secondary"}`}
+        className={`grid size-12 shrink-0 place-items-center rounded-box text-sm font-extrabold tracking-wide sm:size-16 sm:text-lg ${compact ? "lg:size-10 lg:text-sm 2xl:size-14 2xl:text-base" : ""} ${showCrest ? "" : home ? "border border-primary/40 bg-primary/10 text-primary" : "border border-secondary/40 bg-secondary/10 text-secondary"}`}
+        data-testid="team-badge"
       >
         {showCrest ? (
           <img
