@@ -216,8 +216,11 @@ database clock). The holder id is `<hostname>:<pid>:<random>`.
 - On a graceful stop the holder releases the lease after its last writes (`Collector lease: released`), so a standby
   instance takes over within 5 s. If the holder dies, its lease expires 30 s after its last renewal.
 
-The database tests need `LOCAL_DB_URL` on `localhost` and skip without it. They drop and recreate the `live` schema in that
-database, so `npm test` clears `live` data left by local runs; other schemas are never touched. After the tests, or after
+The database tests use a local database of their own, named by `TEST_DB_URL` (the environment or `backend/.env`), and
+skip without it. Create it once (for example `createdb jmp_live_test`) and add
+`TEST_DB_URL=postgresql://<user>:<password>@localhost:5432/jmp_live_test`; the tests create its `live` schema themselves.
+They drop and recreate `live` there, so they refuse a non-local host and refuse the database that `LOCAL_DB_URL` or
+`DB_URL` names: `npm test` never touches the data of local or hosted live runs, even while one is collecting. After
 pulling a new migration, run `npm run db:migrate` (with `DB_TARGET=local`) before a local `--live` run with the database.
 
 ### Terminal log

@@ -1,6 +1,8 @@
 // The database foundation and the live data tables: migrations confined to the `live` schema, how a --live run starts with,
-// without, and against a broken database, and how the writer stores a game's rows. The cases that need Postgres use LOCAL_DB_URL (backend/.env or the environment) and skip
-// without it. They drop and recreate `live` in that database, so they refuse anything but a local host.
+// without, and against a broken database, and how the writer stores a game's rows. The cases that need Postgres use
+// TEST_DB_URL (the environment or backend/.env), a local database of their own, and skip without it. They drop and
+// recreate `live` there, so they refuse anything but a local host, and refuse the database that LOCAL_DB_URL or DB_URL
+// (the live runs') names. Spawned servers get the test URL as their LOCAL_DB_URL.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -22,21 +24,41 @@ import { openStream } from "./support/events.ts";
 import { endpoints, type GameListing, type GameState, type ServiceStatus } from "../shared/model.ts";
 
 const envFile = join(root, "backend/.env");
-const localUrl = process.env.LOCAL_DB_URL ?? (existsSync(envFile) ? parse(readFileSync(envFile)).LOCAL_DB_URL : undefined) ?? "";
-const needsDatabase = localUrl ? false : "LOCAL_DB_URL is not set (backend/.env)";
+const fileEnv: Record<string, string> = existsSync(envFile) ? parse(readFileSync(envFile)) : {};
+const setting = (key: string) => process.env[key] ?? fileEnv[key] ?? "";
+const testUrl = setting("TEST_DB_URL");
+const needsDatabase = testUrl ? false : "TEST_DB_URL is not set (backend/.env)";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+/** Whether two Postgres URLs name the same database: host (every local name counts as one), port, and database name. */
+const sameDatabase = (a: string, b: string) => {
+  try {
+    const [x, y] = [new URL(a), new URL(b)];
+    const host = (u: URL) => (LOCAL_HOSTS.has(u.hostname) ? "localhost" : u.hostname.toLowerCase());
+    const name = (u: URL) => decodeURIComponent(u.pathname.replace(/^\//, ""));
+    return host(x) === host(y) && (x.port || "5432") === (y.port || "5432") && name(x) === name(y);
+  } catch {
+    return false;
+  }
+};
 /**
- * The local database's URL; throws for any other host, before anything is dropped. pg lets a `host` (or `hostaddr`) query
- * parameter override the URL's host, so any such parameter is refused too.
+ * The test database's URL; throws, before anything is dropped, for any host but a local one, for a `host` (or
+ * `hostaddr`) query parameter (pg lets it override the URL's host), and for the database the live runs use.
  */
-const checkLocal = (value: string) => {
+const liveUrls = () => ({ LOCAL_DB_URL: setting("LOCAL_DB_URL"), DB_URL: setting("DB_URL") });
+const checkTest = (value: string, live: Record<string, string> = liveUrls()) => {
   const url = new URL(value);
   const override = [...url.searchParams.keys()].find((k) => /^host(addr)?$/i.test(k));
-  if (override) throw Error(`LOCAL_DB_URL must not set the ${override} parameter: these tests drop the live schema`);
-  if (!LOCAL_HOSTS.has(url.hostname)) throw Error(`LOCAL_DB_URL must point at a local Postgres (localhost), not ${url.hostname}: these tests drop the live schema`);
+  if (override) throw Error(`TEST_DB_URL must not set the ${override} parameter: these tests drop the live schema`);
+  if (!LOCAL_HOSTS.has(url.hostname)) throw Error(`TEST_DB_URL must point at a local Postgres (localhost), not ${url.hostname}: these tests drop the live schema`);
+  for (const [key, other] of Object.entries(live)) {
+    if (other && sameDatabase(value, other))
+      throw Error(`TEST_DB_URL names the same database as ${key}: these tests drop the live schema, so they need a database of their own`);
+  }
   return value;
 };
-const local = () => checkLocal(localUrl);
+// Checked as the file loads, so a wrong TEST_DB_URL stops every test before any connection.
+if (testUrl) checkTest(testUrl);
+const local = () => testUrl;
 async function withClient<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({ connectionString: local() });
   await client.connect();
@@ -78,10 +100,19 @@ test("an unknown DB_TARGET stops a --live run before it serves", { timeout: 6000
 });
 
 test("the test guard refuses a non-local host, including one hidden in a host parameter", () => {
-  assert.throws(() => checkLocal("postgresql://u:p@ep-x.neon.tech/db?sslmode=require"), /not ep-x.neon.tech/);
-  assert.throws(() => checkLocal("postgresql://u:p@localhost:5432/db?host=remote.example.com"), /must not set the host parameter/);
-  assert.throws(() => checkLocal("postgresql://u:p@localhost/db?HostAddr=10.0.0.1"), /must not set the HostAddr parameter/);
-  for (const ok of ["postgresql://u:p@localhost:5432/db", "postgresql://u:p@127.0.0.1/db", "postgresql://u:p@[::1]:5432/db"]) assert.equal(checkLocal(ok), ok);
+  const none = {};
+  assert.throws(() => checkTest("postgresql://u:p@ep-x.neon.tech/db?sslmode=require", none), /not ep-x.neon.tech/);
+  assert.throws(() => checkTest("postgresql://u:p@localhost:5432/db?host=remote.example.com", none), /must not set the host parameter/);
+  assert.throws(() => checkTest("postgresql://u:p@localhost/db?HostAddr=10.0.0.1", none), /must not set the HostAddr parameter/);
+  for (const ok of ["postgresql://u:p@localhost:5432/db", "postgresql://u:p@127.0.0.1/db", "postgresql://u:p@[::1]:5432/db"]) assert.equal(checkTest(ok, none), ok);
+});
+
+test("the test guard refuses the database the live runs use, under any local host name and the default port", () => {
+  const live = { LOCAL_DB_URL: "postgresql://jmp:pw@localhost:5432/jmp", DB_URL: "postgresql://u:p@ep-x.neon.tech/jmp?sslmode=require" };
+  for (const same of ["postgresql://other:pw@127.0.0.1/jmp", "postgresql://jmp:pw@[::1]:5432/jmp", "postgresql://jmp:pw@localhost:5432/jmp?sslmode=disable"])
+    assert.throws(() => checkTest(same, live), /TEST_DB_URL names the same database as LOCAL_DB_URL/);
+  // Another database on the same server, or the same name on another port, is a database of its own.
+  for (const own of ["postgresql://jmp:pw@localhost:5432/jmp_live_test", "postgresql://jmp:pw@localhost:5433/jmp"]) assert.equal(checkTest(own, live), own);
 });
 
 test("a database on localhost that refuses the connection is named in the error, not as AggregateError", { timeout: 60000 }, async () => {
