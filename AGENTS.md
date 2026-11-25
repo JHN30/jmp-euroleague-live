@@ -356,6 +356,10 @@ checks do not make the Blueprint unusable.
   outside that window; others leave it once their in-flight requests settle. `--max-tracking` defaults to 6 h in
   `--auto`. Try it locally: `npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record`
 - Unattended (hosted) command: `npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
+- Render staging: `render.yaml` (free instance, `frankfurt`) builds with `npm ci && npm run build` and starts with
+  `npm run db:migrate && ` the unattended command above, with `--public-origin "$RENDER_EXTERNAL_URL"`; `DB_URL` is a
+  dashboard secret. README "Deploying to Render" has the steps. Local `--live` smoke runs that must not touch a database
+  set `DB_TARGET=neon DB_URL=` in the environment
 - One game on a host (debug): `npm start -- --live --season E2026 --games <code> --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - Database (live runs only; optional): `backend/.env` (git-ignored) supplies `DB_TARGET` (`neon` default, or `local`),
   `DB_URL` (Neon), and `LOCAL_DB_URL` (local Postgres); the server reads nothing else from it (the database tests read

@@ -1,0 +1,23 @@
+# Render Blueprint for the hosted staging service (build-plan 28), on the free instance type for now.
+# A free instance sleeps after about 15 minutes without visits, which pauses collection; the next visit wakes it and
+# restart recovery resumes the games from the database. See README "Deploying to Render".
+services:
+  - type: web
+    name: jmp-euroleague-live
+    runtime: node
+    plan: free
+    region: frankfurt # same region as the Neon database; Render cannot change it after creation
+    # Installs dev dependencies too: tsc, Vite, and the tsx-based migration script need them (do not set
+    # NODE_ENV=production here, which would skip them).
+    buildCommand: npm ci && npm run build
+    # Pre-deploy commands are paid-only, so migrations run first in the start command; a failed migration stops the start.
+    # RENDER_EXTERNAL_URL is the service's own https://<name>.onrender.com address, set by Render at runtime.
+    startCommand: >-
+      npm run db:migrate && npm start -- --live --auto --season E2026 --interval 10
+      --host 0.0.0.0 --public-origin "$RENDER_EXTERNAL_URL" --no-log --no-record
+    healthCheckPath: /healthz
+    envVars:
+      - key: DB_URL # Neon connection string (sslmode=require); entered in the dashboard, never committed
+        sync: false
+      - key: NODE_VERSION
+        value: "24"
