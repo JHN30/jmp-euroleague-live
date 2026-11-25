@@ -8,7 +8,7 @@ export { Evolution, EvolutionLegend } from "./Evolution.tsx";
 
 /** Points per period. */
 export function QuarterTable({ box }: { box: GameState["data"]["boxscore"] }) {
-  if (!box?.length) return <Empty text="Waiting for period scores." />;
+  if (!box?.length) return <Empty text="Not available yet." />;
   const columns = periodColumns(box);
   return (
     <div className="overflow-x-auto">

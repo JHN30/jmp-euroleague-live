@@ -1,7 +1,7 @@
 import type { GameSchedule, GameState } from "../../../shared/model.ts";
 
 export const phaseLabels: Record<GameState["phase"], string> = {
-  waiting: "Awaiting feed",
+  waiting: "Upcoming",
   pregame: "Pregame",
   "in-progress": "In progress",
   finalizing: "Finalizing",
@@ -24,17 +24,9 @@ export const startText = (schedule: GameSchedule) =>
     timeZoneName: "short",
   });
 
-/** What to say about a game's start; `opens` only until polling opens. Null without a known start. */
-export const startLabel = (schedule: GameSchedule | undefined, now: number) =>
-  schedule
-    ? {
-        starts: `Starts ${startText(schedule)}`,
-        opens: now < Date.parse(schedule.opensAt) ? `Polling opens ${stamp(schedule.opensAt)}` : null,
-      }
-    : null;
-
-export const clockAge = (time: string | null, now: number) =>
-  time ? `${Math.max(0, Math.round((now - Date.parse(time)) / 1000))}s ago` : "No valid data yet";
+/** What to say about a game's start. Null without a known start. */
+export const startLabel = (schedule: GameSchedule | undefined) =>
+  schedule ? { starts: `Starts ${startText(schedule)}` } : null;
 
 export const relative = (time: string | null, now: number) => {
   if (!time) return "";
@@ -50,3 +42,9 @@ export const pick = (list: { key: string }[]) => (current: string) =>
 /** Seconds of game time as minutes and seconds, "22:10". */
 export const gameTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
+
+/** "E2026" -> "EuroLeague 2026-27"; any other code is shown as given. */
+export const seasonLabel = (season: string) => {
+  const year = /^E(\d{4})$/.exec(season)?.[1];
+  return year ? `EuroLeague ${year}-${String((Number(year) + 1) % 100).padStart(2, "0")}` : season;
+};

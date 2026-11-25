@@ -336,8 +336,8 @@ checks do not make the Blueprint unusable.
   table). Output options for live runs: `--record-dir <path>` (default `recordings`, relative to `backend/`),
   `--resource-interval <seconds>` (1 to 3600, default 60)
 - Build (typecheck, backend compiled with `tsc` to `backend/dist/`, Vite build to `frontend/dist/`): `npm run build`
-- Production server (requires a build; the compiled backend on plain Node, one port serves the page and the API):
-  `npm start`, live:
+- Production server (requires a build; the compiled backend on plain Node, one port serves the page and the API;
+  live only: `--production` without `--live` stops with an error, playback is `npm run dev` only):
   `npm start -- --live --season E2026 --games 54 --interval 10`
 - Hosting settings (any mode; local defaults unchanged): `--host <ip>` (default `127.0.0.1`),
   `--port <n>` then the `PORT` env var then 3001, `--public-origin <https://…>` (event streams are
@@ -356,7 +356,8 @@ checks do not make the Blueprint unusable.
   outside that window; others leave it once their in-flight requests settle. `--max-tracking` defaults to 6 h in
   `--auto`. Try it locally: `npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record`
 - Unattended (hosted) command: `npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
-- Render staging: `render.yaml` (free instance, `frankfurt`) builds with `npm ci && npm run build` and starts with
+- Render staging: `render.yaml` (free instance, `frankfurt`, `NODE_ENV=production`) builds with
+  `npm ci --include=dev && npm run build` and starts with
   `npm run db:migrate && ` the unattended command above, with `--public-origin "$RENDER_EXTERNAL_URL"`; `DB_URL` is a
   dashboard secret. README "Deploying to Render" has the steps. Local `--live` smoke runs that must not touch a database
   set `DB_TARGET=neon DB_URL=` in the environment

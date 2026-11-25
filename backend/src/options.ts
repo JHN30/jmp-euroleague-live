@@ -60,7 +60,7 @@ Mode
   --live                     Poll live.euroleague.net for the games below
   --auto                     With --live: discover today's games (UTC day) from the season schedule
                              instead of --games
-  --production               Serve the built frontend from dist/ (npm start sets it)
+  --production               Serve the built frontend from dist/ (npm start sets it); live games only
 
 Games
   --season <code>            Season, E followed by 4 digits (default E2026)
@@ -147,6 +147,9 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   const arg = (name: string, fallback: string) => parsed.get(name) ?? fallback;
   const auto = parsed.has("--auto");
   if (auto && !parsed.has("--live")) throw Error("--auto needs --live");
+  // The built page has no playback tools, so a production server only serves live games.
+  if (parsed.has("--production") && !parsed.has("--live"))
+    throw Error("--production serves live games only; play recorded games with npm run dev");
   if (auto && parsed.has("--games")) throw Error("Use --auto or --games, not both");
   const live = parsed.has("--live");
   // Live defaults to game 48; playback to PLAYBACK_DEFAULT_GAME, or every recording with `--games all` (an empty list).

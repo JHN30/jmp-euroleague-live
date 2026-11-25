@@ -24,8 +24,8 @@ const group = (phase: GameListing["phase"]) =>
 function status(g: GameListing) {
   const h = g.header;
   // Collection states the feed phase cannot show: due without a slot, or stopped at the maximum tracking time.
-  if (g.collection === "excluded") return "Not collected · limit 12";
-  if (g.collection === "expired") return "Stopped · no final";
+  if (g.collection === "excluded") return "Not followed live";
+  if (g.collection === "expired") return "Updates stopped";
   switch (g.phase) {
     case "final":
       return "Final";

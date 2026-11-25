@@ -15,11 +15,11 @@ npm run dev
 
 Every server option is listed by `npm run dev -- --help` and in [Command-line options](#command-line-options).
 
-For a build intended for a local game test (one server: the compiled backend in `backend/dist/` runs on plain Node, without `tsx`, and serves the built page from `frontend/dist/` and the API on http://localhost:3001). `npm run build` typechecks, compiles the backend, and builds the page:
+For a build intended for a local live game test (one server: the compiled backend in `backend/dist/` runs on plain Node, without `tsx`, and serves the built page from `frontend/dist/` and the API on http://localhost:3001). `npm run build` typechecks, compiles the backend, and builds the page. The built page is the fan-facing one: it has no Source health or playback tools, so `npm start` needs `--live` and refuses to start without it; play recorded games with `npm run dev`:
 
 ```powershell
 npm run build
-npm start
+npm start -- --live --season E2026 --games 49
 ```
 
 The code is an npm workspace with two packages, `backend/` and `frontend/` (see [Layout](#layout)); run every command from the repository root. Tooling matches the main JMP project: TypeScript 7 (`npm run typecheck`), Vite 8, and nodemon. `npm run lint` runs oxlint over the frontend with the React hooks, exhaustive-deps, and refresh rules as errors; the React Compiler rules (refs, purity, set-state-in-effect) show as warnings. ESLint is not used because its TypeScript parser does not support TypeScript 7 yet.
@@ -49,7 +49,7 @@ npm run dev -- --live --season E2026 --games 55,56,57,58,59,60 --interval 30
 
 Server arguments must follow `--`; `npm run dev --interval 10` would hand the flag to npm, so the server refuses to start in that case. `--interval 10` and `--interval=10` are equivalent; unknown arguments and missing values are errors rather than silent defaults. Startup prints the games, the interval actually in use, and the resulting schedule. `npm run dev -- --help` lists every option; the full table is in [Command-line options](#command-line-options).
 
-Live mode reads the season schedule at startup and starts polling each game 5 minutes before its scheduled start (the page shows "Starts …" and a "Polling opens" time until then, and Source health shows the opening as Next check). With `--games`, a game that is not in the schedule, or any game when the schedule has never been read, is polled immediately; while some game has not opened, the schedule is re-read every `--schedule-refresh` minutes (default 60), so a moved start is followed, and once every game is open there are no further schedule requests. A failed read keeps the last schedule that was read and retries after 10 s, doubling up to 5 min. A 403 or 429 on the schedule stops all polling like any other restriction.
+Live mode reads the season schedule at startup and starts polling each game 5 minutes before its scheduled start (the page shows "Starts …" until then; in the dev build Source health shows the opening as Next check). With `--games`, a game that is not in the schedule, or any game when the schedule has never been read, is polled immediately; while some game has not opened, the schedule is re-read every `--schedule-refresh` minutes (default 60), so a moved start is followed, and once every game is open there are no further schedule requests. A failed read keeps the last schedule that was read and retries after 10 s, doubling up to 5 min. A 403 or 429 on the schedule stops all polling like any other restriction.
 
 After the first successful schedule read, live mode also reads the season's clubs list once for team crests and joins them to each game on its club codes. The score header (dashboard and Overview) then shows each team's crest, loaded by the browser straight from EuroLeague's image server; the server never downloads images. A failed clubs read is logged and retried with the next schedule read, and games keep the placeholder badge meanwhile; a 403 or 429 on it stops all polling, as on the schedule. A team without a crest, a crest that fails to load, and playback (which makes no upstream requests) show the placeholder badge. Crests are stored with each game's schedule, so a restart with the database keeps them.
 
@@ -64,7 +64,7 @@ Every option also works as `--name=value`. Server options go after `--` (`npm ru
 | *(none)* | | playback | Recorded games from `backend/data/` (see `--games`), no upstream requests | — |
 | `--live` | | off | Poll `live.euroleague.net` | live |
 | `--auto` | | off | Discover games from the schedule; needs `--live`; not with `--games` | live |
-| `--production` | | off | Serve the built frontend from `frontend/dist/` on the same port; `npm start` sets it | all |
+| `--production` | | off | Serve the built frontend from `frontend/dist/` on the same port; `npm start` sets it; needs `--live` | live |
 | `--season` | code | `E2026` | `E` plus 4 digits | all |
 | `--games` | `a,b,…` | live: `48`; playback: `66` | 1 to 4 digits each, at most 10 games; playback also takes `all` (every recording) | live without `--auto`, playback |
 | `--interval` | seconds | `10` | at least 3; supplementary endpoints every 1.5× | live |
@@ -80,7 +80,7 @@ Every option also works as `--name=value`. Server options go after `--` (`npm ru
 | `--resource-interval` | seconds | `60` | whole seconds, 1 to 3600 | live |
 | `--help`, `-h` | | | Print the options and exit without starting | all |
 
-The Source health tab is a debugging view, listed only in debug mode: `npm run dev`, or any build opened with `?debug` in the address (for example `https://<service>.onrender.com/?debug`). This hides the view; it is not access control.
+The Source health tab and the Replay lab are developer views: they exist only in the dev build (`npm run dev`). The production build (`npm run build`, served by `npm start` and on Render) does not contain them at all, so fans never see them; there is no address switch to bring them back.
 
 ## Unattended mode (`--auto`)
 
@@ -95,7 +95,7 @@ With `--auto` the server finds its own games in the season schedule instead of `
 - **Polled:** each game from 5 minutes before its start, at most 10 at once. A due game without a free slot shows "Not collected · limit 10" and gets the next free slot, earliest start first.
 - **Stopped:** a final game after its 10-minute correction window, and a game with no final 6 hours after its start (`--max-tracking` changes this), shown as "Stopped · no final". Finished and stopped games leave the list at the next 00:00 UTC.
 - **Schedule:** read at startup, then every `--schedule-refresh` minutes for the whole run. A failed read keeps the last good schedule and retries after 10 s, doubling up to 5 min.
-- **Page states:** "Reading the season schedule…" until the first read finishes; "No games today." when none are listed (the page checks again every 30 s); a warning "Schedule unavailable (…); retrying at …" after a failed read; and an error "Upstream access restricted: HTTP 429 from <source> at <time>. All polling has stopped until the service is restarted." after a 403/429.
+- **Page states:** "Loading today's games…" until the first read finishes; "No games today." when none are listed (the page checks again every 30 s); a warning "Today's games can't be loaded right now. Trying again at …" after a failed read; and an error "Live data is unavailable right now. Scores shown are the last ones received." after a 403/429. The HTTP status, source, and error text stay in `/api/status`, the log, and Source health (dev build).
 - **Log file:** `backend/logs/<season>_auto_<UTC start time>.log` unless `--no-log`; recording folders appear only for games that are actually polled.
 
 ## Running on a host
@@ -127,8 +127,9 @@ the `frankfurt` region (the Neon database's region; Render cannot change a servi
 
 What runs:
 
-- **Build:** `npm ci && npm run build` on Node 24 (`NODE_VERSION`). Dev dependencies are installed because the build
-  (`tsc`, Vite) and the migration script need them, so do not set `NODE_ENV=production`.
+- **Build:** `npm ci --include=dev && npm run build` on Node 24 (`NODE_VERSION`) with `NODE_ENV=production`. That
+  setting alone would make npm skip dev dependencies, which the build (`tsc`, Vite) and the migration script need, so
+  `--include=dev` installs them anyway.
 - **Start:** `npm run db:migrate && npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin "$RENDER_EXTERNAL_URL" --no-log --no-record`.
   Render offers a pre-deploy command only on paid instances, so migrations run first in the start command; a failed
   migration stops the start. `RENDER_EXTERNAL_URL` is the service's own `https://<name>.onrender.com` address, and
@@ -242,7 +243,7 @@ database clock). The holder id is `<hostname>:<pid>:<random>`.
 - Held by another instance (an overlapping deploy, or a local run pointed at the hosted database): the run prints
   `Collector lease: held by <holder> until <time>; standby, retrying every 5 s` and waits. It answers `/healthz`;
   `/api/status` says `standby`; it lists and streams no games, and restores, polls, and writes nothing. The page shows
-  "Another instance is collecting. This one takes over when it stops." Once the lease is free it prints `Collector
+  "Live games will appear shortly." Once the lease is free it prints `Collector
   lease: acquired after standby; restoring and starting collection` and starts with what the last holder wrote.
 - Every write transaction first checks, under a lock, that this instance still holds the lease, so a takeover never
   lands in the middle of a write and an instance that lost the lease commits nothing.

@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 0be123903e760e5c1935897b2c39b3d692f058d8ec7aff0418af16d98ad941c4 -->
+<!-- blueprint:source-hash 772c7699535d6bc75aacecd9c64e9011f6ad225fd02c12e52067a3d6edc03241 -->
 
 > The JMP live EuroLeague service: one server polls the official live feed and pushes game state over Server-Sent Events. A separate app from the main JMP repository for now, hosted on its own and consumed by the main app later; its page is the proving ground for presentation.
 
@@ -12,7 +12,7 @@ EuroLeague's own live experience is hard to track and slow to read. JMP wants a 
 
 - **Developer (now)** - runs the service locally during live games to validate data, timing, and presentation; on staging, watches an unattended hosted instance discover and collect games by itself.
 - **Main JMP app (next)** - consumes the live service's stream (milestone 5).
-- **Fans (production, via the main app)** - casual fans need an at-a-glance read; stat-minded fans want advanced numbers shown visually.
+- **Fans (production)** - the hosted page (fan-ready from 38), later the main app; casual fans need an at-a-glance read, stat-minded fans advanced numbers shown visually.
 
 No accounts or access tiers.
 
@@ -20,7 +20,7 @@ No accounts or access tiers.
 
 - Local, single-operator use (server binds `127.0.0.1`, the event stream accepts only localhost origins), or one unattended hosted instance. No auth or accounts. Never more than one polling instance.
 - Database (from 32): Postgres in the `live` schema of the main JMP database only; no other schema is created, migrated, or written.
-- Upstream: the seven `https://live.euroleague.net/api/` endpoints (Header, BoxScore, PlaybyPlay, Points, Evolution, Comparison, ShootingGraphic), plus the season schedule `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/games`, read only to discover games and time polling: at startup, then on a configurable refresh (hourly by default), retrying from 10 s after a failure, doubling up to 5 min; never per poll. From 36, live runs also read the season's clubs list `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/clubs` once per season alongside the schedule, for crest links only; the browser loads the images, the server never downloads them. No other v2/v3 APIs.
+- Upstream: the seven `https://live.euroleague.net/api/` endpoints (Header, BoxScore, PlaybyPlay, Points, Evolution, Comparison, ShootingGraphic), plus the season schedule `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/games`, read only to discover games and time polling: at startup, then on a configurable refresh (hourly by default), retrying from 10 s after a failure, doubling up to 5 min; never per poll. From 36, live runs also read the season's clubs list `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/clubs` once per season alongside the schedule, for crest links and (from 39) TV codes and abbreviated names; the browser loads the images, the server never downloads them. No other v2/v3 APIs.
 - Upstream request volume never grows with visitors: one central scheduler.
 - 403 or 429 from any upstream source stops all polling, with no automatic retry; the operator restarts after checking. Permitted rates are unknown, so raise any rate increase gradually. 7 games at a 10 s interval are proven (2026-10-30).
 - Up to 10 games collected at once. Codes supplied manually, or discovered with `--auto` (scheduled start, `utcDate`, on the current UTC day). The window only discovers: a collected game stays until its final correction window or maximum tracking time ends. Due games take slots ahead of finished ones.
@@ -55,22 +55,26 @@ Shipped, in build-plan order (1 to 9 adopted from existing code):
 24. **Main dashboard** (24a-24e) - one-screen desktop dashboard: header with animated +1/+2/+3, key players and key plays, animated shooting panel (heat map, click for shot chart), animated score evolution, and a detail page per panel.
 25. **Recorded games in playback** - `npm run record` turns a live recording folder into `data/<season>-<game>.json.gz`; playback serves every game found.
 26. **Live games strip** - game tiles (codes, score or start, period and clock, LIVE, Final), live first; also in playback.
-27. **Unattended hosting** (27a-27d; design in `blueprint/reference/unattended-hosting.md`) - `--host`, `--port`/`PORT`, `--public-origin`; `/healthz`; cached schedule with retry and `/api/status` plus a `status` event; collection states (scheduled, collecting, excluded, finished, expired) with a 12-game limit and `--max-tracking`; `--auto` discovery with a no-games state.
-29. **Backend and frontend folders** - `server/`, `scripts/`, `data/` into `backend/`; `src/`, `index.html`, Vite config into `frontend/`; each with its own ESM `package.json`; `shared/` imported by both; a root npm workspace runs them; `npm run dev` starts the backend API on 3001 and a separate Vite dev server proxying `/api`, with the same options; tests stay one root suite; behavior, options, and test results unchanged.
-30. **Tooling alignment** - Vite 8, `@vitejs/plugin-react` 6, TypeScript 7 for all TypeScript; oxlint with React hooks and refresh rules (typescript-eslint does not support TS 7); backend compiled with `tsc` to `backend/dist` and started from there, replacing `tsx` at runtime; nodemon in dev except in `--live` runs; the dev launcher exits non-zero when the page server fails (F-04). Other main-project libraries are added by the feature that first uses them.
-31. **Production theme** - daisyUI with the main project's current `index.css` (`dark-euroleague`; the user supplies a fresh copy when this starts); existing tokens and classes mapped without collisions with daisyUI component classes; layout preserved.
-32. **Database foundation** - `pg`, `drizzle-orm`, `drizzle-kit`, `dotenv`; `DB_URL` from `backend/.env` (Neon hosted, local Postgres for dev and tests); everything in the `live` schema; drizzle-kit limited by `schemaFilter`, generated reviewed migrations, never `push`; playback and database-free tests still run without a database; `/healthz` makes no database calls.
+27. **Unattended hosting** (27a-27d; design in `blueprint/reference/unattended-hosting.md`) - `--host`, `--port`/`PORT`, `--public-origin`; `/healthz`; cached schedule with retry, `/api/status` and a `status` event; collection states (scheduled, collecting, excluded, finished, expired), `--max-tracking`; `--auto` discovery.
+29. **Backend and frontend folders** - `backend/` and `frontend/` ESM packages plus `shared/` in a root npm workspace; `npm run dev` runs the API on 3001 and a Vite dev server proxying `/api`; one root test suite.
+30. **Tooling alignment** - Vite 8, `@vitejs/plugin-react` 6, TypeScript 7; oxlint (hooks and refresh rules); backend compiled with `tsc` to `backend/dist`; nodemon in dev except `--live`. Other main-project libraries arrive with the feature that first uses them.
+31. **Production theme** - daisyUI with the main project's `index.css` (`dark-euroleague`); existing tokens mapped without class collisions; layout preserved.
+32. **Database foundation** - `pg`, Drizzle, `dotenv`; `DB_URL` from `backend/.env`; everything in the `live` schema (`schemaFilter`), generated reviewed migrations, never `push`; playback and database-free tests run without a database; `/healthz` makes no database calls.
 33. **Live data tables** - endpoint rows keyed by season and game, written only on change, one transaction per game; live viewers keep reading memory over SSE.
 34. **Restart recovery and finished games** - games and collection state loaded at start so a restart resumes without repeating a final window; finished games served from the database where `data/` and `recordings/` do not exist; local `data/` playback unchanged.
 35. **Collector lease** - one row so only one instance polls; safe takeover on an overlapping deploy, released on shutdown.
+36. **Team crests** - live runs read the clubs endpoint once per season alongside the schedule and attach each crest link (joined on club code); the browser loads it; a missing crest or failed image, and playback, keep the placeholder.
+28. **Hosted staging release** - one free-instance Render web service (`render.yaml`) serving the built frontend; `DB_URL` secret; migrations in the start command; `/healthz`; graceful shutdown closing the pool; SSE validated on the Render URL.
 19. **Polling rate tuning** - Supplementary endpoints every 1.5x the interval (default interval 10 s); failures back off 1.5x per consecutive failure up to 60 s core and 90 s supplementary, never below the endpoint's normal wait; at most 10 games at once; a failed schedule read retries from 10 s, doubling up to 5 min.
 
 Next, in build-plan order:
 
-36. **Team crests** - live runs read the clubs endpoint once per season alongside the schedule and attach each team's crest link (joined on club code) to the game; the browser loads crests from the image server; a missing crest or failed image keeps the placeholder; playback stays offline with placeholders.
-28. **Hosted staging release** (last) - one free-instance Render web service (`render.yaml`) that also serves the built frontend; compiled backend; `DB_URL` secret; migrations in the start command; `/healthz`; graceful shutdown closing the database pool; SSE validated on the Render URL. Cloudflare waits for a domain (37).
+37. **Cloudflare in front of staging** - once the user has a domain in Cloudflare: a proxied hostname for the Render service and SSE validated through it (deferred from 28).
+38. **Production page** - Source health and the playback tools (Replay lab, playback chips and messages) exist only in the dev build (`npm run dev`; `?debug` removed), and browser tests needing them move there; fan-facing wording replaces internal terms (polling, feed, endpoint names, HTTP codes, "last valid response", raw errors, reconciliation tooltips); a plain footer without demo, season, and game code; honest states kept in plain words (data delayed, no games today, live data unavailable); Render runs with `NODE_ENV=production`, dev dependencies still installed for the build and migrations.
+39. **Club names** - live runs take each club's `tvCode` and `abbreviatedName` (e.g. EFS, "Anadolu Efes") from the clubs list, joined on club code; the page uses the short name where the full name does not fit; playback and a failed clubs read keep today's names and codes.
+40. **Small screens** - every view usable from 320 px, checked at 320, 375, 425, 768, and 1024 px: no page-level sideways scroll, wrapping instead of cut-off text, tap targets at least 40 px, wide tables scrolling in their own box with the name column visible, the games strip working on a phone.
 
-> Delivery split: live games use SSE (22); finished games use a cached download (21). Over plain HTTP/1.1 a browser keeps about 6 connections per site, so more than about 5 live tabs stall locally; HTTPS (HTTP/2) in production lifts the limit.
+> Delivery: live games use SSE (22), finished games a cached download (21). Plain HTTP/1.1 allows about 6 connections per site (about 5 live tabs locally); HTTPS (HTTP/2) lifts it.
 
 ## Data model
 
@@ -128,7 +132,7 @@ One row set per game, keyed by `(season, game)`; the feed's arrays hold flat row
 
 From the v2 games endpoint (`data[]`, 380 regular-season games), observed rather than a published contract: `gameCode` (same code as the live endpoints and `--games`), `utcDate`, `localDate`, `localTimeZone`, `confirmedDate`, `confirmedHour`, `played`, `gameStatus`, `local`/`road.club.code` and `.name`, `round`, `venue.name`, `venue.capacity`. The live Header is empty until about 8 minutes before the start, so it cannot supply the start time.
 
-From the v2 clubs endpoint (36; `data[]`, 20 clubs observed): `code` (club code, the join key), `name`, `tvCode`, `images.crest` (an absolute image URL on the image server). Only the crest link is used.
+From the v2 clubs endpoint (36; `data[]`, 20 clubs observed): `code` (club code, the join key), `name`, `tvCode`, `abbreviatedName`, `editorialName`, `images.crest` (an absolute image URL on the image server). The crest link is used; from 39 also `tvCode` and `abbreviatedName`.
 
 ### Files on disk (live runs; optional, off in the unattended command)
 
@@ -138,15 +142,15 @@ From the v2 clubs endpoint (36; `data[]`, 20 clubs observed): `code` (club code,
 ## Tech stack
 
 - **Layout (from 29)** - `backend/` and `frontend/` ESM packages plus `shared/`, run together by a root npm workspace; versions follow the main JMP project
-- **Node.js 22.12+ / TypeScript** - server run with `tsx` today; from 30 TypeScript 7, compiled with `tsc` to `backend/dist`, nodemon in dev (not in `--live` runs)
+- **Node.js 22.12+ / TypeScript 7** - backend compiled with `tsc` to `backend/dist`; nodemon in dev (not in `--live` runs)
 - **Express 5 + Server-Sent Events** - REST `/api/games` and timelines, plus a native `EventSource` stream per live game
 - **Postgres (from 32)** - `pg` + Drizzle ORM (`drizzle-orm`, `drizzle-kit`), `dotenv`; Neon hosted, local Postgres for dev and tests
-- **React 19 + Vite** - Vite 7 middleware in the server today; from 29 a separate Vite dev server proxies `/api`; Vite 8 and `@vitejs/plugin-react` 6 from 30. TanStack Query, Zustand, React Router, Motion, Chart.js, Tabler icons, and fonts arrive with the feature that first needs them
+- **React 19 + Vite 8** - a separate Vite dev server proxies `/api`; TanStack Query, Zustand, React Router, Motion, Chart.js, Tabler icons, and fonts arrive with the feature that first needs them
 - **Tailwind v4** (`@tailwindcss/vite`) with production tokens; **daisyUI** with the main project's `dark-euroleague` theme from 31
-- **oxlint** from 30 (React hooks and refresh rules)
+- **oxlint** (React hooks and refresh rules)
 - **`node:test`** - mocked upstream and a dependency-free headless Chrome driver
 - **npm**
-- **Hosting** - one Render web service, then behind Cloudflare
+- **Hosting** - one Render web service (free instance for now), later behind Cloudflare once a domain exists
 
 ## Monetization
 
@@ -156,7 +160,7 @@ Not applicable; neither the demo nor the production project makes money at prese
 
 Visual first: charts and graphics wherever they read better than numbers. Dark, broadcast-style ("The game, as it happens") with orange/blue team accents; from 31 the main project's daisyUI theme so both apps look the same. Clock and scores shown exactly as reported, never simulated. Source conditions and service state (schedule loading or retrying, polling halted, no games) shown honestly. Users must never miss events when several arrive at once.
 
-Single page at `/` with the games strip, Scoreboard, Replay lab (playback controls), and tabs: **Dashboard** (each panel's `Details` opens `#/dashboard/<view>`: Game summary, Score evolution, Players, Plays, Shooting), **Box score**, **Play-by-play**, **Source health** (not in playback).
+Single page at `/` with the games strip, Scoreboard, and tabs: **Dashboard** (each panel's `Details` opens `#/dashboard/<view>`: Game summary, Score evolution, Players, Plays, Shooting), **Box score**, **Play-by-play**. Developer views - **Source health** and the **Replay lab** playback controls - exist only in the dev build from 38, so fans never see diagnostics or internal wording.
 
 The dashboard fits one desktop screen on load (sketch: `blueprint/reference/main-dashboard-layout.png`):
 
@@ -166,7 +170,7 @@ The dashboard fits one desktop screen on load (sketch: `blueprint/reference/main
 | Key plays | | Key plays |
 | Shooting (heat map, click for shot chart) | Score evolution | Shooting |
 
-Updates animate. Phones get their own layout later (not yet planned). Crests come from the clubs list in live runs (36); playback, a missing crest, or an image that fails to load shows the placeholder. Player photos are initials: no endpoint used supplies them.
+Updates animate. Every view works on phones from 320 px wide, checked at 320, 375, 425, 768, and 1024 px like the main project (40). Crests come from the clubs list in live runs (36); playback, a missing crest, or an image that fails to load shows the placeholder. Player photos are initials: no endpoint used supplies them.
 
 ## Deployment
 
@@ -182,7 +186,6 @@ Hosted (28, built last): one Render web service on the **free** instance type fo
 - `DB_URL` as a Render secret; migrations run in the start command (pre-deploy is paid only)
 - Health check `/healthz` (process health only, so a 403/429 never triggers a restart); graceful shutdown closes the database pool
 - SSE validated on the Render URL; Cloudflare waits for a domain (37)
-
-Until the lease (35) exists, run exactly one instance and avoid deploys during collection.
+- From 38: `NODE_ENV=production` on Render, with dev dependencies still installed for the build and migrations
 
 Milestones after 27, in order: (1) project structure (29 to 31); (2) durable live state (32 to 35); (3) hosted staging release (28); (4) warehouse handoff - live data removed only after permanent statistics, play-by-play, and shots are published and validated; (5) main-app integration - its React/TanStack Query frontend consumes SSE, then finalized data. Milestones 1 to 4 are built here; 5 is built in the main app, which keeps its own deployment.

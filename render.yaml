@@ -7,9 +7,9 @@ services:
     runtime: node
     plan: free
     region: frankfurt # same region as the Neon database; Render cannot change it after creation
-    # Installs dev dependencies too: tsc, Vite, and the tsx-based migration script need them (do not set
-    # NODE_ENV=production here, which would skip them).
-    buildCommand: npm ci && npm run build
+    # NODE_ENV=production (below) makes npm skip dev dependencies, but tsc, Vite, and the tsx-based migration script need
+    # them, so --include=dev installs them anyway.
+    buildCommand: npm ci --include=dev && npm run build
     # Pre-deploy commands are paid-only, so migrations run first in the start command; a failed migration stops the start.
     # RENDER_EXTERNAL_URL is the service's own https://<name>.onrender.com address, set by Render at runtime.
     startCommand: >-
@@ -21,3 +21,5 @@ services:
         sync: false
       - key: NODE_VERSION
         value: "24"
+      - key: NODE_ENV
+        value: production

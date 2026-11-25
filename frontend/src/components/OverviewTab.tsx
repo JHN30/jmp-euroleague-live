@@ -234,23 +234,23 @@ export function OverviewTab({ game, plays, onCompare }: { game: GameState; plays
       <div className="flex min-w-0 flex-col gap-2">
         <Panel>
           <PanelTitle title="Game" />
-          {h ? <GamePanel game={game} h={h} plays={plays} /> : <Empty text="Waiting for the game header." />}
+          {h ? <GamePanel game={game} h={h} plays={plays} /> : <Empty text="Not available yet." />}
         </Panel>
         <Panel>
           <PanelTitle title="Score by quarter" note="Points in each period; the Score row is the score after it" />
           {box && box.length > 1 ? (
             <PeriodTable box={box} codes={codes} period={periodNumber(period)} />
           ) : (
-            <Empty text="Waiting for period scores." />
+            <Empty text="Not available yet." />
           )}
         </Panel>
         <Panel className="flex-1">
           <PanelTitle title="Teams and officials" note="Timeouts taken for the whole game" />
-          {h ? <TeamsPanel h={h} /> : <Empty text="Waiting for the game header." />}
+          {h ? <TeamsPanel h={h} /> : <Empty text="Not available yet." />}
         </Panel>
       </div>
       <Panel>
-        <PanelTitle title="Team stats" note="Box score totals, team fouls from Header; a dot marks the better side" />
+        <PanelTitle title="Team stats" note="A dot marks the better side" />
         {groups.length ? (
           <div className="grid gap-3" data-testid="team-stats">
             {groups.map((g) => (
@@ -269,7 +269,7 @@ export function OverviewTab({ game, plays, onCompare }: { game: GameState; plays
             </button>
           </div>
         ) : (
-          <Empty text="Waiting for box score data." />
+          <Empty text="Appears once the game starts." />
         )}
       </Panel>
     </div>

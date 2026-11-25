@@ -14,7 +14,7 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
   const scoring = lastScoringPlay(game.data.playbyplay?.plays);
   const series = extendEvolution(game.data.evolution, currentScore(game.data), scoring && playMinute(scoring));
   const tween = useSeriesTween(series, game.key, animate);
-  if (!series?.minutes.length || !tween?.minutes.length) return <Empty text="Waiting for scoring progression." />;
+  if (!series?.minutes.length || !tween?.minutes.length) return <Empty text="Not available yet." />;
   const actual = leadPoints(series), drawn = leadPoints(tween);
   const { bound, step, last, minuteStep } = leadScale(series);
   const measured = fill && window.matchMedia("(min-width: 64rem)").matches && size;

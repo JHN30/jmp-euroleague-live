@@ -13,8 +13,8 @@ export const hourMinute = (iso: string) =>
 
 /**
  * What the page shows about the service itself: standby (another instance collects) first, then a halt over a schedule
- * retry, and with no games a panel says why.
- * Error and source text come from the server and are rendered as plain text.
+ * retry, and with no games a panel says why. Fan-facing words only: the halt's HTTP status and source and the schedule's
+ * error text stay in /api/status and Source health (dev build).
  */
 export function serviceMessage(status: ServiceStatus | null, gamesCount: number): ServiceMessage {
   const none = { alert: null, panel: null };
@@ -22,14 +22,14 @@ export function serviceMessage(status: ServiceStatus | null, gamesCount: number)
   const { halt } = status.collection;
   // Another instance holds the collector lease: this one lists nothing until it takes over.
   if (status.collection.state === "standby")
-    return { alert: null, panel: gamesCount ? null : "Another instance is collecting. This one takes over when it stops." };
+    return { alert: null, panel: gamesCount ? null : "Live games will appear shortly." };
   if (status.collection.state === "halted" && halt)
     return {
       alert: {
         tone: "error",
-        text: `Upstream access restricted: HTTP ${halt.httpStatus} from ${halt.source} at ${hourMinute(halt.at)}. All polling has stopped until the service is restarted.`,
+        text: "Live data is unavailable right now. Scores shown are the last ones received.",
       },
-      panel: gamesCount ? null : "No games are being collected.",
+      panel: gamesCount ? null : "No live games right now.",
     };
   const schedule = status.schedule;
   if (schedule?.state === "retrying")
@@ -37,12 +37,12 @@ export function serviceMessage(status: ServiceStatus | null, gamesCount: number)
       alert: {
         tone: "warning",
         text: schedule.nextAttemptAt
-          ? `Schedule unavailable (${schedule.error}); retrying at ${hourMinute(schedule.nextAttemptAt)}.`
-          : `Schedule unavailable (${schedule.error}).`,
+          ? `Today's games can't be loaded right now. Trying again at ${hourMinute(schedule.nextAttemptAt)}.`
+          : "Today's games can't be loaded right now.",
       },
-      panel: gamesCount ? null : "No fixtures known yet.",
+      panel: gamesCount ? null : "Loading today's games…",
     };
-  if (schedule?.state === "loading" && !gamesCount) return { alert: null, panel: "Reading the season schedule…" };
+  if (schedule?.state === "loading" && !gamesCount) return { alert: null, panel: "Loading today's games…" };
   // Only --auto can have no games: manual runs always name at least one.
   if (status.mode === "auto" && schedule?.state === "ok" && !gamesCount)
     return { alert: null, panel: "No games today." };

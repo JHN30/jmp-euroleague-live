@@ -41,6 +41,8 @@ export function useGameFeed() {
     loadGames()
       .then((list) => {
         if (!active()) return;
+        // The list answers again: a failed first read no longer applies.
+        setError("");
         setGames(list);
         setKey(pick(list));
       })
@@ -62,7 +64,9 @@ export function useGameFeed() {
         }
       })
       .catch((e) => {
-        if (active) setError(String(e));
+        // Fans get a plain message; the underlying error is for developers only.
+        if (import.meta.env.DEV) console.error(e);
+        if (active) setError("Can't reach the live service. Retrying…");
       });
     // A status event that arrived while this read was under way is newer, so it is kept.
     loadStatus()

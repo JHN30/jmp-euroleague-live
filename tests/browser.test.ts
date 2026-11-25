@@ -66,7 +66,7 @@ test('dev React app updates every tab and Source health from live polling withou
   await waitFor<number>(browser,`document.querySelectorAll('[data-testid=box-table] td[data-changed]').length`,v=>v>0,5000,'a highlighted box score cell');
   await tab(browser,'Play-by-play');
   await changes(browser,`document.querySelector('[data-testid=pbp-count]')?.textContent??''`,1,20000,'Play-by-play');
-  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=connection]').textContent`),/^Connected · updated \d+s ago$/);
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=connection]').textContent`),'Live');
   // Returning to a tab opens a new stream, which starts from the authoritative state.
   const watches=()=>server.output().match(/stream \d+ opened E2026:48/g)?.length??0,before=watches();
   await browser.evaluate(`document.dispatchEvent(new Event('visibilitychange')),true`);
@@ -77,24 +77,26 @@ test('dev React app updates every tab and Source health from live polling withou
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('a game that has not opened shows its start and opening time, and Source health shows the opening as Next check',{skip,timeout:90000},async()=>{
+test('a game that has not opened shows its start without polling times, and Source health shows the opening as Next check',{skip,timeout:90000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":1500}',MOCK_UPSTREAM_PATTERN:'change'}});
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=starts-at]')`,v=>v,30000,'the start time to render');
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=starts-at]').textContent`),/^Starts \w{3},? \d{1,2} \w{3},? \d\d:\d\d/);
-  const opens=await browser.evaluate<string>(`document.body.textContent.match(/Polling opens (\\d\\d:\\d\\d:\\d\\d)/)?.[1]??''`);
-  assert.match(opens,/^\d\d:\d\d:\d\d$/);
-  assert.doesNotMatch(await browser.evaluate<string>(`document.body.textContent`),/Awaiting feed/);
+  // Fans see when the game starts, never when collection opens.
+  assert.doesNotMatch(await browser.evaluate<string>(`document.body.textContent`),/Polling|Awaiting feed|Upcoming/);
+  assert.match(await browser.evaluate<string>(`document.body.textContent`),/Scheduled/);
   // Basic facts come from the season schedule; the page holds no stream until the opening.
   const board=await browser.evaluate<string>(`document.body.textContent`);
   for(const fact of ['Crvena Zvezda Meridianbet Belgrade','FC Bayern Munich','Round 9','BELGRADE ARENA'])assert.ok(board.includes(fact),fact);
-  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=connection]').textContent`),/^Opens \d\d:\d\d:\d\d$/);
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=connection]').textContent`),/^Starts \d\d:\d\d$/);
   assert.match(server.output(),/stream \d+ ended E2026:48 \(not-open\)/);
   assert.doesNotMatch(server.output(),/stream \d+ opened/);
   await tab(browser,'Source health');
   const next=await waitFor<Record<string,Row>>(browser,sources,v=>Object.keys(v).length>=7,10000,'Source health rows');
+  const opens=Object.values(next)[0].next;
+  assert.match(opens,/^\d\d:\d\d:\d\d$/);
   assert.ok(Object.values(next).every(r=>r.next===opens&&r.checked==='—'),JSON.stringify(next));
   await new Promise(r=>setTimeout(r,4000));
   assert.equal([...server.output().matchAll(/E2026:48\s+\w+\s+HTTP/g)].length,0,'no game request before the opening');
@@ -134,7 +136,7 @@ test('a page on a game that has not opened holds no stream, yet the strip keeps 
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
-  await waitFor<string>(browser,`document.querySelector('[data-testid=connection]')?.textContent??''`,v=>v.startsWith('Opens'),30000,'game 48 waiting for its opening');
+  await waitFor<string>(browser,`document.querySelector('[data-testid=connection]')?.textContent??''`,v=>/^Starts \d\d:\d\d$/.test(v),30000,'game 48 waiting for its opening');
   const loads=browser.state.navigations;
   assert.equal(await browser.evaluate<string|null>(`document.querySelector('[data-testid=game-tile][aria-current=true]')?.dataset.key??null`),'E2026:48');
   const tile=`document.querySelector('[data-testid=game-tile][data-key="E2026:49"]')?.textContent??''`;
@@ -156,9 +158,9 @@ test('a finished game downloads once and plays in the browser without an event s
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   const loads=browser.state.navigations;
   const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
-  assert.match(await browser.evaluate<string>(text('[data-testid=footer]')),/E2026 \/ 66/);
+  assert.match(await browser.evaluate<string>(`document.querySelector('main').textContent`),/Game 66/);
   assert.equal(await browser.evaluate<string>(text('[data-testid=connection]')),'Playback · downloaded');
-  // The dev build is in debug mode, so Source health is listed (its first text node is the name, before any badge).
+  // The dev build lists Source health (its first text node is the name, before any badge).
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.firstChild.textContent)`),['Dashboard','Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play','Source health']);
   assert.doesNotMatch(await browser.evaluate<string>(`document.querySelector('[data-testid=score]').closest('section').textContent`),/Recorded clock|Recorded at/);
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=team-column-heading]').length`),2);
@@ -368,27 +370,32 @@ test('an open page follows a server restart with a different game, without a ref
  let server=await startServer([...args,'--games','48'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:schedule}});
  const browser=await launchBrowser(chrome!);
  try{
-  // A production build lists Source health only in debug mode.
+  // The production page is the fan page: no developer views, even when the address asks for debug mode.
   await browser.send('Page.navigate',{url:`http://localhost:${port}/?debug`});
-  const footer=`document.querySelector('[data-testid=footer]')?.textContent??''`;
-  await waitFor<string>(browser,footer,v=>v.includes('E2026 / 48'),20000,'game 48');
+  const shown=`document.querySelector('main')?.textContent??''`;
+  await waitFor<string>(browser,shown,v=>v.includes('Game 48'),20000,'game 48');
+  const tabNames=`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.firstChild.textContent)`;
+  assert.equal((await browser.evaluate<string[]>(tabNames)).includes('Source health'),false);
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('#tab-source-health')`),false);
+  assert.doesNotMatch(await browser.evaluate<string>(`document.body.textContent`),/Replay lab|Source health/);
+  // Nor developer wording: response times, polling, feed states, the demo footer, or a season / game code pair.
+  assert.doesNotMatch(await browser.evaluate<string>(`document.body.textContent`),/Last valid response|Polling|Awaiting feed|experimental demo|research demo|E2026 \/ 48|Live feed/);
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=footer]').textContent`),'JMPLIVE');
   const loads=browser.state.navigations;
   await server.stop();
   await waitFor<string>(browser,`document.querySelector('[data-testid=connection]').textContent`,v=>v.startsWith('Reconnecting'),10000,'disconnect');
   server=await startServer([...args,'--games','49'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:schedule}});
-  await waitFor<string>(browser,footer,v=>v.includes('E2026 / 49'),20000,'switch to game 49');
-  await tab(browser,'Source health');
-  await changes(browser,`document.querySelector('[data-testid=sources-table] tbody tr').cells[3].title`,2,20000,'game 49 Header');
+  await waitFor<string>(browser,shown,v=>v.includes('Game 49'),20000,'switch to game 49');
   assert.equal(await browser.evaluate<string|null>(`document.querySelector('[role=alert]')?.textContent??null`),null);
   assert.equal(browser.state.navigations,loads,'page must not reload');
  }finally{await browser.close();await server.stop();}
 });
-test('Source health in debug mode: one history mark per check, response times, data checks, the service panel, and a badge that counts problems, within 520 px',{skip:skip||(!existsSync(join(root,'frontend/dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
- const server=await startServer(['--live','--no-log','--no-record','--interval','3','--production','--games','48'],{env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:'{"48":-600}'}});
+test('Source health in the dev build: one history mark per check, response times, data checks, the service panel, and a badge that counts problems, within 520 px',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--interval','3','--games','48'],{env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:'{"48":-600}'}});
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`${await server.page()}/?debug`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('#tab-source-health')`,v=>v,30000,'the Source health tab');
   await tab(browser,'Source health');
   const header=`document.querySelector('[data-testid=sources-table] tr[data-endpoint=header]')`;
@@ -890,18 +897,18 @@ test('an unreadable schedule shows the schedule warning above the game',{skip,ti
  try{
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
   const text=await waitFor<string>(browser,`document.querySelector('[data-testid=service-alert]')?.textContent??''`,v=>v.length>0,30000,'the schedule warning');
-  assert.equal(text,'Schedule unavailable (HTTP 503).');
+  assert.equal(text,"Today's games can't be loaded right now.");
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=service-alert]').className`),/text-warning/);
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('a 429 on the schedule shows the halt with its status and source, with no game data',{skip,timeout:90000},async()=>{
+test('a 429 on the schedule shows the halt in plain words, with no game data',{skip,timeout:90000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'429'}});
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
   const text=await waitFor<string>(browser,`document.querySelector('[data-testid=service-alert]')?.textContent??''`,v=>v.length>0,30000,'the halt alert');
-  assert.match(text,/^Upstream access restricted: HTTP 429 from schedule E2026 at \d\d:\d\d\. All polling has stopped until the service is restarted\.$/);
+  assert.equal(text,'Live data is unavailable right now. Scores shown are the last ones received.');
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=service-alert]').className`),/text-error/);
   assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=service-alert]').getAttribute('role')`),'alert');
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=service-alert]').length`),1,'one alert, no second per-game one');
@@ -922,18 +929,14 @@ test('--auto with no game in the window shows the no-games panel and no strip',{
 
 
 test('team column headings keep all detail actions and recording metadata follows seeks',{skip,timeout:90000},async()=>{
- const server=await startServer(['--production','--no-log','--no-record']);
+ const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  // A production build hides Source health; ?debug in the address lists it.
+  // The dev build lists Source health last (the production page never has it: see the restart test).
   const tabNames=`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.firstChild.textContent)`;
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
-  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
-  assert.equal((await browser.evaluate<string[]>(tabNames)).includes('Source health'),false);
-  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('#tab-source-health')`),false);
-  await browser.send('Page.navigate',{url:`${await server.page()}/?debug`});
-  await waitFor<boolean>(browser,`!!document.querySelector('#tab-source-health')`,v=>v,30000,'the Source health tab in debug mode');
+  await waitFor<boolean>(browser,`!!document.querySelector('#tab-source-health')`,v=>v,30000,'the Source health tab');
   assert.equal((await browser.evaluate<string[]>(tabNames)).at(-1),'Source health');
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
   for(const side of ['home','away'])for(const name of ['key-players','key-plays','shooting']){

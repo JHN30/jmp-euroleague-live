@@ -47,7 +47,7 @@ Already working (build-plan items 1 to 35, apart from 19 and 28):
   - a one-screen desktop dashboard with detail pages;
   - box score, play-by-play with burst reveal and key moments, top performers;
   - shot chart and zone heat maps, score evolution;
-  - source health;
+  - source health (dev build only, from 38);
   - a live games strip.
 - **Operations:** request and resource logging, research-monitor recordings, a strict
   command line, an endpoint data inventory, and a test suite (unit, transport, mocked
@@ -168,8 +168,10 @@ orange/blue team accents.
 - **Right:** the away equivalents.
 
 Updates animate so the page feels live. Each panel opens a detail page with the full
-view. The Box score, Play-by-play, and Source health views remain available. Phones get
-their own layout later.
+view. The Box score and Play-by-play views remain available; Source health and the
+playback tools are developer views, present only in the dev build (38), so fans never see
+diagnostics or internal wording. Every view works on phones from 320 px wide, checked at
+320, 375, 425, 768, and 1024 px like the main project (40).
 
 **Honesty.**
 
@@ -239,7 +241,7 @@ which keeps its own deployment and consumes this service.
   - From build-plan 36, live runs also read the season's clubs list at
     `https://api-live.euroleague.net/v2/competitions/E/seasons/E2026/clubs` once per season,
     alongside the schedule, for each club's crest link (`images.crest`, joined on club
-    code). The crest images load in the browser straight from their image server; the
+    code), and from 39 its `tvCode` and `abbreviatedName` for short labels. The crest images load in the browser straight from their image server; the
     server never downloads them.
   - No other v2/v3 APIs are used.
   - Upstream request volume must not grow with visitors.

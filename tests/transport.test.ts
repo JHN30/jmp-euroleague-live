@@ -27,7 +27,7 @@ test('REST, the event stream, and its refusals work together, and open streams e
  }finally{if(!stopped)await server.stop();}
 });
 test('playback offers no event stream and --replay is gone',{timeout:30000},async()=>{
- const server=await startServer(['--no-log','--no-record','--production']);
+ const server=await startServer(['--no-log','--no-record']);
  try{
   const games=await (await fetch(server.base+'/api/games')).json() as GameListing[];
   assert.ok(games.length>0&&games.every(g=>g.mode==='playback'));

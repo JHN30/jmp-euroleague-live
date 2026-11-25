@@ -107,7 +107,7 @@ export function TeamComparisonTab({ game }: { game: GameState }) {
         </div>
       ) : (
         <Panel>
-          <Empty text="Waiting for box score data." />
+          <Empty text="Appears once the game starts." />
         </Panel>
       )}
     </div>

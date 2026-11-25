@@ -10,7 +10,7 @@ class PlaybackError extends Error {}
 
 /** Downloads a finished game's timeline once and plays it locally; every viewer has their own controls. */
 export function usePlayback(listing: GameListing | undefined) {
-  const key = listing?.mode === "playback" ? listing.key : "";
+  const key = import.meta.env.DEV && listing?.mode === "playback" ? listing.key : "";
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);

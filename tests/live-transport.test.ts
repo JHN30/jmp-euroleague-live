@@ -152,7 +152,7 @@ test('live mode logs RESOURCES lines whose request counts match the fetch log, a
  }finally{if(file)rmSync(file,{force:true});rmSync(dir,{recursive:true,force:true});}
 });
 test('playback prints no RESOURCES lines and an invalid --resource-interval stops startup',{timeout:30000},async()=>{
- const playback=await startServer(['--no-log','--no-record','--production','--resource-interval','1']);
+ const playback=await startServer(['--no-log','--no-record','--resource-interval','1']);
  try{await delay(1500);assert.doesNotMatch(playback.output(),/RESOURCES/);}finally{await playback.stop();}
  await assert.rejects(startServer(['--live','--no-log','--no-record','--resource-interval','0']),/--resource-interval must be a whole number of seconds from 1 to 3600/);
 });
@@ -252,9 +252,9 @@ test('a 429 on the schedule stops all polling before any game request and tells 
 });
 test('playback makes no upstream request: no schedule, no clubs list, no game endpoint, and no crests',{timeout:30000},async()=>{
  // The mock would answer the schedule and the clubs list, so any stray request shows as a traced line.
- const server=await startServer(['--no-log','--no-record','--production'],{env:{MOCK_UPSTREAM_TRACE:'1',MOCK_SCHEDULE:'{"66":-600}',MOCK_CLUBS:'list'}});
+ const server=await startServer(['--no-log','--no-record'],{env:{MOCK_UPSTREAM_TRACE:'1',MOCK_SCHEDULE:'{"66":-600}',MOCK_CLUBS:'list'}});
  try{
-  assert.equal((await fetch(server.base+'/')).status,200);
+  assert.equal((await fetch((await server.page())+'/')).status,200);
   const listed=await (await fetch(server.base+'/api/games')).json() as GameListing[];
   assert.ok(listed.some(g=>g.key==='E2026:66'),'game 66 is listed');
   assert.ok(listed.every(g=>g.mode==='playback'&&g.schedule?.crests===undefined),'playback keeps the placeholder badges');
@@ -283,7 +283,7 @@ test('/healthz answers from the process alone: no upstream request, and still 20
  }finally{await server.stop();}
 });
 test('/healthz answers in playback mode too',{timeout:30000},async()=>{
- const server=await startServer(['--production']);
+ const server=await startServer([]);
  try{
   const res=await fetch(server.base+'/healthz');
   assert.equal(res.status,200);
@@ -338,7 +338,7 @@ test('/api/status shows a schedule 429 as halted, and reading it makes no upstre
  }finally{await server.stop();}
 });
 test('/api/status in playback reports no schedule and no collection',{timeout:30000},async()=>{
- const server=await startServer(['--production']);
+ const server=await startServer([]);
  try{
   const status=await (await fetch(server.base+'/api/status')).json() as ServiceStatus;
   assert.deepEqual(status,{mode:'playback',schedule:null,collection:{state:'running',halt:null,limit:10,collecting:[],excluded:[]},window:null,maxTrackingHours:null});

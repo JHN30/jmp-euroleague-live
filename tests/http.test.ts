@@ -33,13 +33,24 @@ const built = existsSync(join(root, "frontend/dist/index.html"));
 const timeline = "/api/games/E2026/66/timeline";
 const compiled = join(root, "backend/dist/backend/src/index.js");
 
-test("compiled backend: plain node runs backend/dist and serves the API and the built page with the same data paths", {
+test("compiled backend: plain node runs backend/dist with the same data paths, and refuses --production without --live", {
   skip: !(built && existsSync(compiled)) && "run npm run build first",
   timeout: 30000,
 }, async () => {
   const port = randomPort();
-  // No --import tsx: the build must run on its own, and resolve data/ and ../frontend/dist from the backend folder.
-  const child = spawn(process.execPath, [compiled, "--production", "--no-log", "--no-record", "--port", String(port)], {
+  // No --import tsx: the build must run on its own and resolve data/ from the backend folder. The production server is
+  // live only, and a live run here would reach EuroLeague, so the built page is checked in the production HTTP contract.
+  const refused = spawn(process.execPath, [compiled, "--production", "--no-log", "--no-record", "--port", String(port)], {
+    cwd: root,
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let refusal = "";
+  refused.stderr.on("data", (d) => (refusal += d));
+  const [code] = await once(refused, "close");
+  assert.equal(code, 1);
+  // One clear line, no stack trace.
+  assert.equal(refusal, "Error: --production serves live games only; play recorded games with npm run dev\n");
+  const child = spawn(process.execPath, [compiled, "--no-log", "--no-record", "--port", String(port)], {
     cwd: root,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -58,10 +69,7 @@ test("compiled backend: plain node runs backend/dist and serves the API and the 
     assert.deepEqual(await (await fetch(`${base}/healthz`)).json(), { ok: true });
     const games = (await (await fetch(`${base}/api/games`)).json()) as { key: string }[];
     assert.deepEqual(games.map((g) => g.key), ["E2026:66"]);
-    const page = await fetch(`${base}/`);
-    assert.equal(page.status, 200);
-    assert.match(await page.text(), /\/assets\/index-[^"]+\.js/);
-    assert.match(output, /JMP Live · PLAYBACK · production/);
+    assert.match(output, /JMP Live · PLAYBACK · dev/);
   } finally {
     const exit = once(child, "exit");
     child.kill("SIGTERM");
@@ -70,7 +78,7 @@ test("compiled backend: plain node runs backend/dist and serves the API and the 
 });
 
 test("playback timeline: cacheable, gzip on request, ETag revalidation, 400 and 404", { timeout: 30000 }, async () => {
-  const server = await startServer(["--no-log", "--no-record", "--production"]);
+  const server = await startServer(["--no-log", "--no-record"]);
   try {
     const gz = await raw(server, timeline, { "Accept-Encoding": "gzip, deflate" });
     assert.equal(gz.status, 200);
@@ -117,15 +125,10 @@ test("--live lists its games and serves no timeline", { timeout: 30000 }, async 
   }
 });
 
-test("production HTTP contract: API, static files, 404, traversal", { skip: !built && "run npm run build first", timeout: 30000 }, async () => {
-  const server = await startServer(["--no-log", "--no-record", "--production"]);
+test("playback games list: every recording, game 66 first", { timeout: 30000 }, async () => {
+  const server = await startServer(["--no-log", "--no-record"]);
   try {
-    const api = await raw(server, "/api/games");
-    assert.equal(api.status, 200);
-    assert.match(String(api.headers["content-type"]), /^application\/json/);
-    assert.equal(api.headers["cache-control"], "no-store");
-    assert.equal(api.headers["x-powered-by"], undefined);
-    const games = JSON.parse(api.body);
+    const games = JSON.parse((await raw(server, "/api/games")).body);
     // Every game file in data/ is a playback game; game 66 is first and so the default.
     const expected = loadRecordings(fileURLToPath(new URL("../backend/data", import.meta.url))).recordings.map((r) => `${r.season}:${r.game}`);
     assert.deepEqual(games.map((g: { key: string }) => g.key), expected);
@@ -134,6 +137,22 @@ test("production HTTP contract: API, static files, 404, traversal", { skip: !bui
     assert.equal(games[0].mode, "playback");
     assert.equal(games[0].phase, "final");
     assert.deepEqual(games[0].header.score, [85, 82]);
+  } finally {
+    await server.stop();
+  }
+});
+
+test("production HTTP contract: API, static files, 404, traversal", { skip: !built && "run npm run build first", timeout: 30000 }, async () => {
+  const server = await startServer(["--no-log", "--no-record", "--production", "--live", "--games", "48", "--interval", "3"], {
+    env: { MOCK_UPSTREAM_PATTERN: "same" },
+  });
+  try {
+    const api = await raw(server, "/api/games");
+    assert.equal(api.status, 200);
+    assert.match(String(api.headers["content-type"]), /^application\/json/);
+    assert.equal(api.headers["cache-control"], "no-store");
+    assert.equal(api.headers["x-powered-by"], undefined);
+    assert.equal(JSON.parse(api.body)[0].key, "E2026:48");
 
     const page = await raw(server, "/");
     assert.equal(page.status, 200);
@@ -245,7 +264,7 @@ test("loadRecordings with a file list reads only those files", () => {
 });
 
 test("playback --games lists only those recordings, and an unknown game stops startup naming the available ones", { timeout: 30000 }, async () => {
-  const server = await startServer(["--no-log", "--no-record", "--production", "--games", "66"]);
+  const server = await startServer(["--no-log", "--no-record", "--games", "66"]);
   try {
     const games = (await fetch(`${server.base}/api/games`).then((r) => r.json())) as { key: string }[];
     assert.deepEqual(games.map((g) => g.key), ["E2026:66"]);
@@ -253,7 +272,27 @@ test("playback --games lists only those recordings, and an unknown game stops st
     await server.stop();
   }
   await assert.rejects(
-    startServer(["--no-log", "--no-record", "--production", "--games", "999"]),
+    startServer(["--no-log", "--no-record", "--games", "999"]),
     /No playback recording for E2026:999 in data\/\. Available: E2026:66\b.*Use --games all/s,
   );
+});
+
+test("a port already in use stops startup with one clear line and exit code 1", { timeout: 30000 }, async () => {
+  const first = await startServer(["--no-log", "--no-record"]);
+  try {
+    // Spawned directly: startServer would take the first server answering on that port for the second one.
+    const second = spawn(process.execPath, ["--import", "tsx", "backend/src/index.ts", "--no-log", "--no-record", "--port", String(first.port)], {
+      cwd: root,
+      env: { ...process.env, DB_URL: "", LOCAL_DB_URL: "" },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let stderr = "";
+    second.stderr.on("data", (d) => (stderr += d));
+    const [code] = await once(second, "close");
+    assert.equal(code, 1);
+    assert.equal(stderr, `Error: Port ${first.port} on 127.0.0.1 is already in use: stop the other server or choose another --port
+`);
+  } finally {
+    await first.stop();
+  }
 });

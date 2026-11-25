@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { IconMoon, IconSun } from "@tabler/icons-react";
 import type { GameState, StreamEnd } from "../../../shared/model.ts";
-import { stamp } from "../lib/format.ts";
+import { seasonLabel } from "../lib/format.ts";
+import { hourMinute } from "../lib/status.ts";
 import { focusRing } from "../lib/styles.ts";
 import { THEME_KEY, otherTheme, parseTheme } from "../lib/theme.ts";
 import { Dot } from "./ui.tsx";
@@ -9,16 +10,16 @@ import { Dot } from "./ui.tsx";
 export function Header({
   connected,
   ended,
-  received,
-  now,
+  start,
   playback,
   dashboard = false,
 }: {
   connected: boolean;
-  /** The server ended the stream: the game is final, or polling has not opened yet. */
+  /** The server ended the stream: the game is final, or collection has not opened yet. */
   ended: StreamEnd | null;
-  received: number | null;
-  now: number;
+  /** The selected game's scheduled start (ISO), shown while its stream has not opened. */
+  start: string | null;
+  /** A recorded game playing in the browser (dev build only). */
   playback: boolean;
   /** On desktop: not pinned, so the dashboard can fill the screen. */
   dashboard?: boolean;
@@ -43,13 +44,8 @@ export function Header({
           <div
             className="flex items-center gap-2 text-right text-xs text-base-content/70"
             data-testid="connection"
-            title={
-              playback
-                ? "This finished game was downloaded once and plays in your browser; no live connection is used"
-                : "Time since this browser last received game state from the server"
-            }
           >
-            {playback ? (
+            {import.meta.env.DEV && playback ? (
               <>
                 <Dot tone="idle" />
                 Playback · downloaded
@@ -58,16 +54,17 @@ export function Header({
               <>
                 <Dot tone="idle" />
                 {ended.reason === "final"
-                  ? "Final · feed closed"
+                  ? "Final"
                   : ended.reason === "expired"
-                    ? "Stopped · no final"
-                    : `Opens ${stamp(ended.opensAt)}`}
+                    ? "Updates stopped"
+                    : start
+                      ? `Starts ${hourMinute(start)}`
+                      : "Upcoming"}
               </>
             ) : (
               <>
                 <Dot tone={connected ? "live" : "warn"} />
-                {connected ? "Connected" : "Reconnecting…"}
-                {connected && received ? ` · updated ${Math.max(0, Math.round((now - received) / 1000))}s ago` : ""}
+                {connected ? "Live" : "Reconnecting…"}
               </>
             )}
           </div>
@@ -89,10 +86,7 @@ export function PageHeading({ game }: { game: GameState | null }) {
         <p className="mt-2 text-sm text-base-content/65">Every possession. Every number. One place.</p>
       </div>
       <div className="flex shrink-0 items-center gap-2 rounded-field border border-primary/30 bg-primary/5 px-3 py-2 text-[0.65rem] font-extrabold uppercase tracking-widest text-primary">
-        {game?.mode === "playback" ? "Finished game" : "Live feed"}
-        <span className="hidden border-l border-primary/30 pl-2 text-base-content/60 sm:inline">
-          {game?.season ?? "E2026"}
-        </span>
+        {seasonLabel(game?.season ?? "E2026")}
       </div>
     </div>
   );

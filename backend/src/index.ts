@@ -22,6 +22,20 @@ import { LEASE_RENEW_MS, LEASE_RETRY_MS, LEASE_TTL_MS, createLease, type Lease }
 import { dataFromRows, readGameRows, readStoredGames, restorable, restoredStore, storedGame, type StoredGame } from "./db/restore.ts";
 // The backend package folder: data/, logs/, recordings/, and ../frontend/dist are relative to it.
 const root = backendRoot;
+// A startup failure (an invalid option, a missing recording, an unreachable database, a port in use) prints one line and
+// exits 1 instead of a stack trace. Removed once the server listens, so a later crash keeps its full report.
+const startupFailure = (e: unknown) => {
+  const busy = (e as { code?: unknown }).code === "EADDRINUSE";
+  const message = busy
+    ? `Port ${port} on ${host} is already in use: stop the other server or choose another --port`
+    : e instanceof Error
+      ? e.message
+      : String(e);
+  process.stderr.write(`Error: ${message}
+`);
+  process.exit(1);
+};
+process.on("uncaughtException", startupFailure);
 const options = parseOptions(process.argv.slice(2), process.env);
 // --help prints the options and exits before any file, server, or upstream request is opened.
 if (options.help) {
@@ -383,6 +397,7 @@ if (stopping) {
   await endPool();
 }
 if (!stopping) server.listen(port, host, () => {
+  process.off("uncaughtException", startupFailure);
   log(`JMP Live · ${mode} · ${production ? "production" : "dev"} · ${address}`);
   if (databaseLine) log(databaseLine);
   if (writer) log("Database: writing live data");

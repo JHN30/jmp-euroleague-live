@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-const tabNames = [
+const fanTabs = [
   "Dashboard",
   "Overview",
   "Box score",
@@ -9,9 +9,9 @@ const tabNames = [
   "Team comparison",
   "Shooting",
   "Play-by-play",
-  "Source health",
 ] as const;
-export type TabName = (typeof tabNames)[number];
+// Source health is a developer view: it exists only in the dev build, so the production bundle never contains it.
+export type TabName = (typeof fanTabs)[number] | "Source health";
 const tabId = (name: TabName) => `tab-${name.toLowerCase().replace(/\W+/g, "-")}`;
 
 export function Tabs({
@@ -22,12 +22,12 @@ export function Tabs({
 }: {
   current: TabName;
   onChange: (name: TabName) => void;
-  /** Whether Source health is listed (debug mode only). */
+  /** Whether Source health is listed (dev build only). */
   sourceHealth?: boolean;
   /** Source health problems; no badge when there are none. */
   problems?: number;
 }) {
-  const names = sourceHealth ? tabNames : tabNames.filter((t) => t !== "Source health");
+  const names: readonly TabName[] = import.meta.env.DEV && sourceHealth ? [...fanTabs, "Source health"] : fanTabs;
   return (
     <nav className="tab-strip tab-level-1" role="tablist" aria-label="Game views" data-testid="tabs">
       {names.map((t) => (
@@ -41,7 +41,7 @@ export function Tabs({
           onClick={() => onChange(t)}
         >
           {t}
-          {t === "Source health" && problems > 0 && (
+          {import.meta.env.DEV && t === "Source health" && problems > 0 && (
             <span className="ml-2 rounded bg-warning/20 px-1.5 py-px text-[0.65rem] font-bold text-warning" data-testid="health-badge">
               {problems}
               <span className="sr-only"> {problems === 1 ? "problem" : "problems"}</span>

@@ -68,7 +68,6 @@ function Row({
 }) {
   const name = fullName(p.player.name);
   const pct = (s: number) => `${(s / length) * 100}%`;
-  const diff = p.seconds - p.boxSeconds;
   return (
     <div className="contents" data-testid="rotation-row">
       <div className="sticky left-0 z-10 flex h-5 items-center gap-1.5 bg-base-100 pr-2 text-xs font-semibold">
@@ -110,7 +109,6 @@ function Row({
         ) : (
           <span
             className="font-bold text-warning"
-            title={`Rebuilt ${gameTime(p.seconds)} (${diff > 0 ? "+" : "−"}${gameTime(Math.abs(diff))}); the box score says ${p.player.minutes}`}
           >
             {gameTime(p.boxSeconds)}
           </span>
@@ -240,7 +238,7 @@ export function RotationsTab({ game, plays }: { game: GameState; plays: Play[] }
         ))
       ) : (
         <Panel className="2xl:col-span-2">
-          <Empty text="Waiting for box score and play-by-play data." />
+          <Empty text="Appears once the game starts." />
         </Panel>
       )}
     </div>

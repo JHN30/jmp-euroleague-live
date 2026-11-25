@@ -227,9 +227,10 @@ export function DashboardTab({
             </button>)}
           </div>
           {lag.length > 0 && <div className="group relative" data-testid="catching-up">
-            <button type="button" className="text-warning" aria-label={`Updating: ${lag.join("; ")}`} title={lag.join("; ")}>Updating</button>
+            {/* Which feed is behind is a developer detail (Source health); fans only learn that figures are settling. */}
+            <button type="button" className="text-warning" aria-label="Catching up: some stats are still updating">Catching up</button>
             <div role="tooltip" className="absolute right-0 bottom-full z-20 hidden w-64 max-w-[80vw] rounded-field border border-base-300 bg-base-100 p-3 text-xs shadow-lg group-hover:block group-focus-within:block">
-              {lag.map(note => <p key={note}>{note}</p>)}
+              <p>Some stats are still updating</p>
             </div>
           </div>}
         </div>

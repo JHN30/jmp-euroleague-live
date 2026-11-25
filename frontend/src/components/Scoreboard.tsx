@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { GameState, Play } from "../../../shared/model.ts";
-import { clockAge, phaseLabels, stamp, startLabel } from "../lib/format.ts";
+import { phaseLabels, startLabel } from "../lib/format.ts";
 import { displayPeriod, gameStatus } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
@@ -176,34 +176,29 @@ export function Scoreboard({
   const h = game.data.header;
   const score = currentScore(game.data);
   const [homeGain, awayGain] = useScoreGains(score, game.key);
-  const latestValid =
-    Object.values(game.sources)
-      .map((s) => s.validAt)
-      .filter((x): x is string => !!x)
-      .sort()
-      .at(-1) ?? null;
   const live = game.phase === "in-progress";
   const status = gameStatus(game.phase, h, plays);
   // Before the first data, a game with a known start reads as scheduled, not as a missing feed.
   const waiting = game.phase === "waiting" || game.phase === "pregame";
-  const start = waiting ? startLabel(game.schedule, reference) : null;
+  const start = waiting ? startLabel(game.schedule) : null;
   // Before Header has data, the season schedule names the teams, round, and venue.
   const planned = game.schedule;
   const codes = h ? sideCodes(h) : planned?.tvCodes;
   const names = h ? [h.home, h.away] : planned?.names;
-  const phaseLabel = game.phase === "waiting" && start?.opens ? "Scheduled" : phaseLabels[game.phase];
+  // Until collection opens (5 minutes before the start) a game with a known start is simply scheduled.
+  const scheduled = game.phase === "waiting" && !!planned && reference < Date.parse(planned.opensAt);
+  const phaseLabel = scheduled ? "Scheduled" : phaseLabels[game.phase];
   // During play the status chip already says what is happening, so the badge says whether this is live or a recording.
   const badgeLabel = live ? modeLabels[game.mode] : phaseLabel;
   const onAir = live && game.mode === "live";
   const latestRun = live ? currentRun(plays) : null;
   const run = latestRun && latestRun.points >= RUN_POINTS ? latestRun : null;
   const clockNote = stale && (
-    <small className="block text-xs text-warning">Feed delayed</small>
+    <small className="block text-xs text-warning">Data delayed</small>
   );
   const statusChip = status && (
     <span
       className={`inline-block rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wider ${statusTone[status.tone]} ${fill ? "lg:whitespace-nowrap lg:px-2 lg:text-[0.65rem] 2xl:px-2.5 2xl:text-[0.7rem]" : "mt-2"}`}
-      title="Derived from the latest play-by-play event. A stoppage shows until the next event arrives, because the feed records no end."
       data-testid="game-status"
     >
       {status.label}
@@ -299,14 +294,8 @@ export function Scoreboard({
       <div
         className={`flex flex-col gap-1 border-t border-base-300 bg-base-200/50 px-4 py-3 text-xs text-base-content/65 sm:flex-row sm:justify-between sm:px-5 ${fill ? "sm:items-center lg:py-2" : ""}`}
       >
-        <span>{h?.venue || start?.opens || "Waiting for the live feed to initialize"}</span>
+        <span>{h?.venue || planned?.venue || "Game details appear shortly before tip-off"}</span>
         {fill && clockNote}
-        {game.mode === "live" && (
-          <span>
-            Last valid response <b className="font-semibold text-base-content">{stamp(latestValid)}</b>
-            {` \u00b7 ${clockAge(latestValid, reference)}`}
-          </span>
-        )}
       </div>
     </section>
   );

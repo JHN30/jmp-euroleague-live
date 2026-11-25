@@ -65,7 +65,7 @@ const columns: Record<BoxView, Column[]> = {
 
 const legends: Record<BoxView, string> = {
   Traditional:
-    "● On court · * Starter · The team's highest points, rebounds, assists, steals, blocks, and PIR are marked in its colour, ties included · Team totals include team rebounds. Flags can remain set after the game.",
+    "● On court · * Starter · The team's highest points, rebounds, assists, steals, blocks, and PIR are marked in its colour, ties included · Team totals include team rebounds.",
   Advanced:
     "eFG% counts a three as 1.5 field goals · TS% adds free throws (0.44 of a possession each) · USG% is the share of team possessions a player used while on court · — nothing to divide by.",
 };
@@ -220,7 +220,7 @@ export function BoxScoreTab({
           )}
         </div>
       ) : (
-        <Empty text="Waiting for box score data. Last valid statistics are retained during interruptions." />
+        <Empty text="Appears once the game starts." />
       )}
     </Panel>
   );

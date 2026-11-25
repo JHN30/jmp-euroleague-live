@@ -17,7 +17,7 @@ function GameSummary({ game }: { game: GameState }) {
   return (
     <div className="grid gap-2 lg:grid-cols-2">
       <Panel>
-        <PanelTitle title="Quarter by quarter" note="Current period follows the latest reported score" />
+        <PanelTitle title="Quarter by quarter" />
         <QuarterTable box={reconcileBox(game.data.boxscore, currentScore(game.data), currentPeriod(game.data))} />
       </Panel>
       <TeamComparison game={game} />
@@ -29,7 +29,7 @@ function GameSummary({ game }: { game: GameState }) {
 function TeamComparison({ game }: { game: GameState }) {
   return (
     <Panel>
-      <PanelTitle title="Team comparison" note="Independent feeds can update at different times" />
+      <PanelTitle title="Team comparison" note="Some figures may update a few seconds apart" />
       <Compare rows={[...(game.data.comparison ?? []), ...(game.data.shootinggraphic ?? [])]} />
     </Panel>
   );
@@ -38,7 +38,7 @@ function TeamComparison({ game }: { game: GameState }) {
 function ScoreEvolution({ game }: { game: GameState }) {
   return (
     <Panel>
-      <PanelTitle title="Score evolution" note="Cumulative points by minute, carried to the latest reported score" />
+      <PanelTitle title="Score evolution" note="Cumulative points by minute" />
       <Evolution game={game} animate />
       <EvolutionLegend game={game} />
     </Panel>
@@ -86,7 +86,7 @@ function Plays({ game, revealed }: { game: GameState; revealed: RevealedPlays })
             .map((r) => (
               <EventRow key={r.id} row={r} header={h} fresh={r.plays.some((p) => revealed.fresh.has(p.id))} />
             ))}
-          {!plays.length && <Empty text="Play-by-play will appear when the feed initializes." />}
+          {!plays.length && <Empty text="Play-by-play appears once the game starts." />}
         </div>
       </Panel>
     </div>

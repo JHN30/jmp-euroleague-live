@@ -8,6 +8,14 @@ import { knownFlags, parseOptions, usage } from "../backend/src/options.ts";
 
 const parse = (argv: string[], env: NodeJS.ProcessEnv = {}) => parseOptions(argv, env);
 
+test("--production serves live games only", () => {
+  assert.throws(() => parse(["--production"]), /--production serves live games only; play recorded games with npm run dev/);
+  assert.throws(() => parse(["--production", "--games", "66"]), /--production serves live games only/);
+  const o = parse(["--production", "--live", "--games", "48"]);
+  assert.equal(o.production, true);
+  assert.equal(o.live, true);
+});
+
 test("no flags keep the local defaults", () => {
   const o = parse([]);
   assert.equal(o.host, "127.0.0.1");

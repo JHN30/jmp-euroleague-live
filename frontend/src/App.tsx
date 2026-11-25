@@ -20,7 +20,6 @@ import { Scoreboard } from "./components/Scoreboard.tsx";
 import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
 import { GameStrip } from "./components/GameStrip.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
-import { debugMode } from "./debug.ts";
 import { dataChecks, problemCount } from "./lib/health.ts";
 import type { DetailView } from "./lib/detail.ts";
 import { NO_PBP_FILTER, type PbpFilter } from "./lib/pbp.ts";
@@ -28,11 +27,11 @@ import { alertClass, focusRing } from "./lib/styles.ts";
 import { serviceMessage } from "./lib/status.ts";
 
 const STALE_MS = 90_000;
-// Source health is a debugging view, listed only in debug mode. This hides a view; it is not access control.
-const debug = debugMode();
+// Source health and the Replay lab are developer views: they exist only in the dev build (`import.meta.env.DEV` is the
+// literal false in a production build, so the bundler drops them), never behind a runtime switch.
 export function App() {
   const feed = useGameFeed();
-  const { games, key, setKey, connected, received } = feed;
+  const { games, key, setKey, connected } = feed;
   const playback = usePlayback(feed.listing);
   const game = playback.active ? playback.game : feed.game;
   const error = playback.active ? playback.error || feed.error : feed.error;
@@ -76,16 +75,15 @@ export function App() {
   const reference = replay?.position ?? now;
   const headerValidAt = game?.sources.header.validAt;
   const stale = !!headerValidAt && reference - Date.parse(headerValidAt) > STALE_MS;
-  const checks = useMemo(() => (debug && game ? dataChecks(game) : []), [game]);
-  const problems = debug && game ? problemCount(game, reference, checks) : 0;
+  const checks = useMemo(() => (import.meta.env.DEV && game ? dataChecks(game) : []), [game]);
+  const problems = import.meta.env.DEV && game ? problemCount(game, reference, checks) : 0;
 
   return (
     <div className="app-shell">
       <Header
         connected={connected}
         ended={feed.ended}
-        received={received}
-        now={now}
+        start={game?.schedule?.start ?? null}
         playback={playback.active}
         dashboard={dashboard}
       />
@@ -96,7 +94,7 @@ export function App() {
         {error && (
           <div role="alert" className={`${alertClass.warning} flex flex-wrap items-center gap-x-4 gap-y-2`}>
             {error}
-            {playback.active && playback.error && (
+            {import.meta.env.DEV && playback.active && playback.error && (
               <button
                 className={`rounded-field border border-warning/50 px-3 py-1 text-xs font-bold hover:bg-warning/15 ${focusRing}`}
                 onClick={playback.retry}
@@ -115,7 +113,7 @@ export function App() {
         {!game ? (
           !(playback.active && playback.error) && (
             <section className="panel p-8 text-center text-sm text-base-content/60">
-              {service.panel ?? (playback.loading ? "Downloading game timeline…" : "Loading game state…")}
+              {service.panel ?? (import.meta.env.DEV && playback.loading ? "Downloading game timeline…" : "Loading game state…")}
             </section>
           )
         ) : (
@@ -123,9 +121,11 @@ export function App() {
             {!dashboard && (
               <Scoreboard game={game} plays={game.data.playbyplay?.plays ?? []} reference={reference} stale={stale} />
             )}
-            {replay && <ReplayLab replay={replay} header={game.data.header} control={playback.control} />}
+            {import.meta.env.DEV && replay && (
+              <ReplayLab replay={replay} header={game.data.header} control={playback.control} />
+            )}
             <div className="flex min-w-0 flex-col gap-4">
-              <Tabs current={view} onChange={chooseTab} sourceHealth={debug} problems={problems} />
+              <Tabs current={view} onChange={chooseTab} sourceHealth={import.meta.env.DEV} problems={problems} />
               <TabPanel current={view}>
                 {view === "Dashboard" && detail && (
                   <DetailPage
@@ -169,7 +169,7 @@ export function App() {
                     onFilter={setPbpFilter}
                   />
                 )}
-                {debug && view === "Source health" && (
+                {import.meta.env.DEV && view === "Source health" && (
                   <SourceHealthTab
                     game={game}
                     checks={checks}
@@ -182,7 +182,7 @@ export function App() {
                 )}
               </TabPanel>
             </div>
-            <Footer game={game} />
+            <Footer />
           </>
         )}
       </main>

@@ -40,7 +40,7 @@ test('team codes come from the Header, then the schedule, else the game number',
  assert.equal(gameTiles([g('62',{phase:'pregame',header:header({homeCode:'TEL',awayCode:'MAD'}),schedule:sched('2026-10-22T18:05:00Z','XXX','YYY')})])[0].title,'TEL – MAD');
  assert.equal(gameTiles([g('62',{schedule:sched('2026-10-22T18:05:00Z')})])[0].title,'Game 62');
  const [none]=gameTiles([g('70',{})]);
- assert.deepEqual([none.title,none.codes,none.start,none.status],['Game 70',null,null,'Awaiting feed']);
+ assert.deepEqual([none.title,none.codes,none.start,none.status],['Game 70',null,null,'Upcoming']);
  assert.equal(gameTiles([g('70',{phase:'pregame'})])[0].status,'Pregame');
 });
 
@@ -51,7 +51,7 @@ test('a game waiting for a slot and a stopped game say so, keep their place, and
   g('63',{phase:'in-progress',header:header({}),collection:'collecting'}),
  ]);
  assert.deepEqual(tiles.map(t=>t.key.slice(6)),['61','63','62'],'order follows the phase as before');
- assert.deepEqual([tiles[0].status,tiles[0].live],['Stopped · no final',false]);
+ assert.deepEqual([tiles[0].status,tiles[0].live],['Updates stopped',false]);
  assert.deepEqual([tiles[1].status,tiles[1].live],['Q1 · 03:08',true]);
- assert.equal(tiles[2].status,'Not collected · limit 12');
+ assert.equal(tiles[2].status,'Not followed live');
 });
