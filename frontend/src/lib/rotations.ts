@@ -20,9 +20,24 @@ export type PlayerRotation = {
   matches: boolean;
   onCourt: boolean;
   dnp: boolean;
+  /** The team's margin with the player on court minus its margin with them off; null for a player who didn't play. */
+  onOff: number | null;
 };
-/** A five on court together: its time and how the team's margin moved in that time. */
-export type Lineup = { ids: string[]; names: string[]; seconds: number; plusMinus: number };
+/**
+ * A five on court together: its time, the points it scored and conceded and the margin change in that time, and its
+ * stretches on court in game seconds. `names` are surnames (with the initial when two teammates share one), `full` the
+ * short names ("C. Jones").
+ */
+export type Lineup = {
+  ids: string[];
+  names: string[];
+  full: string[];
+  seconds: number;
+  plusMinus: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  spans: [number, number][];
+};
 export type TeamRotation = { players: PlayerRotation[]; lineups: Lineup[]; differ: number };
 
 /** Rebuilt minutes within this many seconds of the box score count as a match. */
@@ -59,22 +74,33 @@ export function rotations(box: TeamBox[] | undefined, plays: Play[], codes: [str
       marks.set(id(p.id), []);
       if (p.starter) open.set(id(p.id), { start: 0, from: "Q1 10:00", margin: 0 });
     }
-    const lineups = new Map<string, { seconds: number; plusMinus: number }>();
+    const lineups = new Map<string, { seconds: number; pointsFor: number; pointsAgainst: number; spans: [number, number][] }>();
     let since = 0,
       margin = 0,
-      sinceMargin = 0;
-    // Credit the span and the margin change since the last change to the five on court, when there are exactly five.
+      score: [number, number] = [0, 0],
+      sinceScore: [number, number] = [0, 0];
+    // Credit the span and the points since the last change to the five on court, when there are exactly five.
     const credit = (until: number) => {
-      if (open.size === 5 && (until > since || margin !== sinceMargin)) {
+      const scored = score[0] - sinceScore[0],
+        conceded = score[1] - sinceScore[1];
+      if (open.size === 5 && (until > since || scored || conceded)) {
         const key = [...open.keys()].sort().join("|");
-        const l = lineups.get(key) ?? { seconds: 0, plusMinus: 0 };
-        lineups.set(key, { seconds: l.seconds + Math.max(0, until - since), plusMinus: l.plusMinus + margin - sinceMargin });
+        const l = lineups.get(key) ?? { seconds: 0, pointsFor: 0, pointsAgainst: 0, spans: [] };
+        const last = l.spans.at(-1);
+        if (until > since) {
+          if (last && last[1] === since) last[1] = until;
+          else l.spans.push([since, until]);
+        }
+        lineups.set(key, { ...l, seconds: l.seconds + Math.max(0, until - since), pointsFor: l.pointsFor + scored, pointsAgainst: l.pointsAgainst + conceded });
       }
       since = Math.max(since, until);
-      sinceMargin = margin;
+      sinceScore = score;
     };
     for (const play of plays) {
-      if (play.score) margin = (play.score[0] - play.score[1]) * (side ? -1 : 1);
+      if (play.score) {
+        score = side ? [play.score[1], play.score[0]] : [play.score[0], play.score[1]];
+        margin = score[0] - score[1];
+      }
       const who = id(play.playerId);
       if (play.team !== code || !ids.has(who)) continue;
       const seconds = elapsedSeconds(play);
@@ -104,7 +130,10 @@ export function rotations(box: TeamBox[] | undefined, plays: Play[], codes: [str
       const seconds = own.reduce((sum, s) => sum + s.end - s.start, 0);
       const boxSeconds = Math.round(minutesPlayed(player.minutes) * 60);
       const dnp = !own.length && boxSeconds === 0;
+      // On: the margin change during the player's stints; off: the rest of the team's margin so far.
+      const on = own.reduce((sum, s) => sum + s.plusMinus, 0);
       return {
+        onOff: dnp ? null : on - (margin - on),
         player,
         stints: own,
         marks: mine,
@@ -116,15 +145,22 @@ export function rotations(box: TeamBox[] | undefined, plays: Play[], codes: [str
         dnp,
       };
     });
-    players.sort((a, b) => Number(a.dnp) - Number(b.dnp) || b.seconds - a.seconds);
+    // Starters first, then the bench, then those who didn't play; by minutes within each.
+    players.sort((a, b) => Number(a.dnp) - Number(b.dnp) || Number(b.player.starter) - Number(a.player.starter) || b.seconds - a.seconds);
     const names = new Map(team.players.map((p) => [id(p.id), playerName(p.name)]));
+    const surname = (short: string) => short.replace(/^\S\. /, "");
+    const shared = new Set([...names.values()].map(surname).filter((s, i, all) => all.indexOf(s) !== i));
     return {
       players,
       differ: players.filter((p) => !p.matches).length,
       lineups: [...lineups]
         .sort((a, b) => b[1].seconds - a[1].seconds)
         .slice(0, 5)
-        .map(([key, l]) => ({ ids: key.split("|"), names: key.split("|").map((k) => names.get(k) ?? k), ...l })),
+        .map(([key, l]) => {
+          const ids = key.split("|");
+          const full = ids.map((k) => names.get(k) ?? k);
+          return { ids, full, names: full.map((n) => (shared.has(surname(n)) ? n : surname(n))), plusMinus: l.pointsFor - l.pointsAgainst, ...l };
+        }),
     };
   });
 }

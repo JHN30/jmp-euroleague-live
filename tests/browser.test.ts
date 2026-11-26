@@ -777,7 +777,7 @@ await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scro
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('the Rotations tab shows both teams on one screen: stints, plus/minus, the minutes check, stint details, and lineups',{skip,timeout:90000},async()=>{
+test('the Rotations tab shows both teams on one screen: starters then bench, stints, plus/minus, on/off, the minutes check, the key, stint details, and lineups shown on the chart',{skip,timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
@@ -793,6 +793,11 @@ test('the Rotations tab shows both teams on one screen: stints, plus/minus, the 
   const mins=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=rotation-min]')].map(m=>m.textContent)`);
   assert.equal(mins.length,22+2,'every rostered player, DNP included');
   assert.ok(mins.includes('36:42')&&mins.filter(m=>m==='DNP').length===2);
+  // Starters first, then a Bench row, in each team.
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=rotation-bench]').length`),2);
+  // With nothing selected, the line under the chart is the key.
+  const detail=`[...document.querySelectorAll('[data-testid=stint-detail]')].map(d=>d.textContent)`;
+  assert.deepEqual(await browser.evaluate<string[]>(detail),Array(2).fill('Basket (bigger, more points) · Foul · Fifth foul · Hover or tap a bar or lineup for details'));
   const stint=await browser.evaluate<string>(`document.querySelector('[data-testid=stint]').getAttribute('aria-label')`);
   // Carlik Jones's first spell: 8 points, and Partizan outscored Zvezda by 10 in it.
   assert.equal(stint,'Carlik Jones: Q1 10:00 – Q1 05:29, 4:31, 8 points, +10');
@@ -801,9 +806,29 @@ test('the Rotations tab shows both teams on one screen: stints, plus/minus, the 
   // Plus/minus per player who played (the box score's own figure) and per lineup.
   const pm=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=rotation-pm]')].map(m=>m.textContent)`);
   assert.equal(pm.length,22);
-  assert.deepEqual(pm.slice(0,3),['+14','+3','−9']);
+  assert.deepEqual(pm.slice(0,3),['+14','+10','−1']);
+  // On/off: the team's margin with the player on court less without; "-" for the two who didn't play.
+  const onOff=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=rotation-onoff]')].map(m=>m.textContent)`);
+  assert.deepEqual([onOff.slice(0,3),onOff.filter(v=>v==='-').length],[['+25','+17','−5'],2]);
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=lineups]').length`),2);
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=lineup-pm]')].map(m=>m.textContent)`),['−2','−4','+4','+3','+3','−9','+4','−2','+2','+3']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=lineup-score]')].map(m=>m.textContent)`),['9-11','8-12','9-5','7-4','8-5','9-18','8-4','6-8','8-6','9-6']);
+  // Pointing at a lineup shades its stretches on court in its five's tracks and fades the other seven; leaving clears
+  // it. A click keeps it until the next click.
+  const lineup=`document.querySelector('[data-testid=lineup]')`;
+  const shown=`({spans:document.querySelectorAll('[data-testid=lineup-span]').length,faded:document.querySelectorAll('[data-faded]').length,detail:document.querySelector('[data-testid=stint-detail]').textContent})`;
+  type Shown={spans:number;faded:number;detail:string};
+  await browser.evaluate(`${lineup}.dispatchEvent(new MouseEvent('mouseover',{bubbles:true,relatedTarget:document.body})),true`);
+  assert.deepEqual(await waitFor<Shown>(browser,shown,v=>v.spans>0,5000,'a lineup shown on the chart'),{spans:10,faded:7,detail:'Pajola · Lakic · Vildoza · Hayes · Jones: 6:42 on court, 9-11, −2'});
+  const out=`${lineup}.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,relatedTarget:document.body})),true`;
+  await browser.evaluate(out);
+  await waitFor<Shown>(browser,shown,v=>v.spans===0&&v.faded===0,5000,'leaving the lineup clears it');
+  await browser.evaluate(`${lineup}.click(),true`);
+  await browser.evaluate(out);
+  assert.equal((await waitFor<Shown>(browser,shown,v=>v.spans>0,5000,'a clicked lineup stays')).faded,7);
+  assert.equal(await browser.evaluate<string>(`${lineup}.getAttribute('aria-pressed')`),'true');
+  await browser.evaluate(`${lineup}.click(),true`);
+  await waitFor<Shown>(browser,shown,v=>v.spans===0,5000,'a second click clears it');
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-mark=basket]').length`)>40);
   assert.equal(await browser.evaluate<number>(scroll),0);
   // Both teams fit one screen: side by side on a wide desktop, stacked with lineups beside each chart on a laptop.
@@ -814,9 +839,13 @@ test('the Rotations tab shows both teams on one screen: stints, plus/minus, the 
   assert.ok(wide.height<=520&&wide.row===20&&wide.clipped===0&&wide.scroll===0,JSON.stringify(wide));
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
   const laptop=await waitFor<Size>(browser,size,v=>!v.side,5000,'the two teams stacked at 1366 px');
-  assert.ok(laptop.height<=700&&laptop.row===20&&laptop.clipped===0&&laptop.scroll===0,JSON.stringify(laptop));
+  // (720 px: the two Bench rows add 16 px each to a stack that was within 700.)
+  assert.ok(laptop.height<=720&&laptop.row===20&&laptop.clipped===0&&laptop.scroll===0,JSON.stringify(laptop));
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
+  // Phones: name and figures on one line, the bar under them; every figure fits the screen with no scroll box.
+  const phone=await browser.evaluate<{right:number;boxes:number;below:boolean}>(`(()=>{const r=document.querySelector('[data-testid=rotation-row]');const on=r.querySelector('[data-testid=rotation-onoff]').getBoundingClientRect();return {right:Math.max(...[...document.querySelectorAll('[data-testid=rotation-onoff]')].map(e=>e.getBoundingClientRect().right)),boxes:[...document.querySelectorAll('[data-testid=rotations] *')].filter(e=>/auto|scroll/.test(getComputedStyle(e).overflowX)).length,below:r.lastElementChild.getBoundingClientRect().top>=on.bottom}})()`);
+  assert.ok(phone.right<=390&&phone.boxes===0&&phone.below,JSON.stringify(phone));
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}

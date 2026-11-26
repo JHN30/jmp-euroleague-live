@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { GameState, Play } from "../../../shared/model.ts";
 import { fullName, playerName } from "../lib/events.ts";
 import { gameSpan } from "../lib/flow.ts";
 import { gameTime } from "../lib/format.ts";
 import { readable } from "../lib/overview.ts";
-import { rotations, type Mark, type PlayerRotation, type Stint, type TeamRotation } from "../lib/rotations.ts";
+import { rotations, type Lineup, type Mark, type PlayerRotation, type Stint, type TeamRotation } from "../lib/rotations.ts";
 import { focusRing } from "../lib/styles.ts";
 import { shortName } from "../lib/teams.ts";
 import { Dot, Empty, Hint, Panel, TeamName } from "./ui.tsx";
@@ -56,28 +56,57 @@ function Marks({ marks, pct }: { marks: Mark[]; pct: (s: number) => string }) {
   );
 }
 
+/**
+ * Each timeline row is its own grid: a subgrid of the timeline's five columns from `sm`, and on phones two lines, the
+ * figures beside the name and the bar track at full width under them.
+ */
+const rowGrid = "grid grid-cols-[minmax(0,1fr)_2.75rem_2.25rem_3.25rem] sm:col-span-full sm:grid-cols-subgrid";
+const track = "relative col-span-full row-start-2 mr-1 sm:col-span-1 sm:mr-0 sm:col-start-2 sm:row-start-1";
+const figure = "h-5 pl-2 text-right text-xs leading-5 tabular-nums sm:row-start-1";
+
+/** One player: name, MIN, +/-, and on/off, with the bar track. */
 function Row({
   p,
   side,
   length,
+  shade,
+  faded,
   onDetail,
 }: {
   p: PlayerRotation;
   side: number;
   length: number;
+  /** The selected lineup's stretches on court, shaded in the track. */
+  shade: [number, number][];
+  faded: boolean;
   onDetail: (text: string) => void;
 }) {
   const name = fullName(p.player.name);
   const pct = (s: number) => `${(s / length) * 100}%`;
   return (
-    <div className="contents" data-testid="rotation-row">
-      <div className="sticky left-0 z-10 flex min-h-5 items-center gap-1.5 bg-base-100 pr-2 text-xs font-semibold leading-tight">
+    <div className={`${rowGrid} transition-opacity ${faded ? "opacity-40" : ""}`} data-testid="rotation-row" data-faded={faded || undefined}>
+      <div className="flex min-h-5 items-center gap-1.5 pr-2 text-xs font-semibold leading-tight sm:row-start-1">
         {p.onCourt && <Dot tone="live" />}
         <span className="min-w-0 break-words" title={name}>
           {playerName(p.player.name)}
         </span>
       </div>
-      <div className="relative my-[3px] h-3.5 rounded-field bg-base-200/70">
+      <div className={`${figure} sm:col-start-3`} data-testid="rotation-min">
+        {p.dnp ? (
+          <span className="text-base-content/60">DNP</span>
+        ) : p.matches ? (
+          gameTime(p.seconds)
+        ) : (
+          <span className="font-bold text-warning">{gameTime(p.boxSeconds)}</span>
+        )}
+      </div>
+      <div className={`${figure} font-semibold sm:col-start-4`} data-testid={p.dnp ? undefined : "rotation-pm"}>
+        {!p.dnp && <PlusMinus value={p.player.plusMinus} />}
+      </div>
+      <div className={`${figure} font-semibold sm:col-start-5`} data-testid="rotation-onoff">
+        <PlusMinus value={p.onOff} />
+      </div>
+      <div className={`${track} mb-1.5 h-3.5 rounded-field bg-base-200/70 sm:my-[3px]`}>
         {periods(length)
           .slice(1)
           .map((q) => (
@@ -101,29 +130,46 @@ function Row({
           );
         })}
         <Marks marks={p.marks} pct={pct} />
-      </div>
-      <div className="h-5 pl-2 text-right text-xs leading-5 tabular-nums" data-testid="rotation-min">
-        {p.dnp ? (
-          <span className="text-base-content/60">DNP</span>
-        ) : p.matches ? (
-          gameTime(p.seconds)
-        ) : (
-          <span
-            className="font-bold text-warning"
-          >
-            {gameTime(p.boxSeconds)}
-          </span>
-        )}
-      </div>
-      <div className="h-5 pl-2 text-right text-xs font-semibold leading-5 tabular-nums" data-testid={p.dnp ? undefined : "rotation-pm"}>
-        {!p.dnp && <PlusMinus value={p.player.plusMinus} />}
+        {shade.map(([from, to]) => (
+          <i
+            key={from}
+            className="pointer-events-none absolute -inset-y-0.5 rounded-field bg-base-content/20 ring-1 ring-base-content/60"
+            style={{ left: pct(from), width: pct(to - from) }}
+            aria-hidden="true"
+            data-testid="lineup-span"
+          />
+        ))}
       </div>
     </div>
   );
 }
 
 const LEGEND =
-  "Each bar is a spell on court: hover or tap it for its times, points, and plus/minus. Dots are baskets, ticks are fouls; a red tick is the fifth. +/- is how the team's margin moved while the player or five was on court.";
+  "Each bar is a spell on court: hover or tap it for its times, points, and plus/minus. Dots are baskets, ticks are fouls; a red tick is the fifth. +/- is how the team's margin moved while the player or five was on court. ON/OFF is the team's margin with the player on court less its margin with them off. Hover or tap a lineup to see when that five played.";
+
+const sep = <span className="text-base-content/50"> · </span>;
+
+/** What the marks mean, shown under the chart while nothing is selected. */
+function Key() {
+  return (
+    <span data-testid="rotation-key">
+      <i className="mr-1 inline-block size-1.5 rounded-full bg-base-content align-middle" aria-hidden="true" />
+      Basket (bigger, more points)
+      {sep}
+      <i className="mr-1 inline-block h-2 w-0.5 rounded-full bg-base-content/70 align-middle" aria-hidden="true" />
+      Foul
+      {sep}
+      <i className="mr-1 inline-block h-2 w-0.5 rounded-full bg-error align-middle" aria-hidden="true" />
+      Fifth foul
+      {sep}
+      Hover or tap a bar or lineup for details
+    </span>
+  );
+}
+
+const lineupKey = (l: Lineup) => l.ids.join("|");
+const lineupText = (l: Lineup, names: string[]) =>
+  `${names.join(" · ")}: ${gameTime(l.seconds)} on court, ${l.pointsFor}-${l.pointsAgainst}, ${signed(l.plusMinus)}`;
 
 function TeamPanel({
   team,
@@ -143,8 +189,18 @@ function TeamPanel({
   final: boolean;
 }) {
   const [detail, setDetail] = useState("");
+  // The selected lineup: hover or focus shows it until the pointer or focus leaves; a tap or click keeps it (pinned)
+  // until the next tap on it.
+  const [picked, setPicked] = useState<{ key: string; pinned: boolean } | null>(null);
+  const lineup = team.lineups.find((l) => lineupKey(l) === picked?.key);
+  const five = new Set(lineup?.ids);
+  const show = (l: Lineup) => setPicked((now) => (now?.pinned ? now : { key: lineupKey(l), pinned: false }));
+  const leave = () => setPicked((now) => (now?.pinned ? now : null));
+  const tap = (l: Lineup) => setPicked((now) => (now?.pinned && now.key === lineupKey(l) ? null : { key: lineupKey(l), pinned: true }));
   const top = team.lineups[0]?.seconds ?? 0;
   const heading = "text-[0.7rem] font-extrabold leading-4 text-base-content/60";
+  // The Bench row parts the starters from the rest, when the starters are known.
+  const bench = team.players.some((p) => p.player.starter) ? team.players.findIndex((p) => !p.player.starter) : -1;
   return (
     <Panel>
       <div className="relative mb-1.5 flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -170,47 +226,87 @@ function TeamPanel({
       </div>
       <div className="grid gap-x-4 gap-y-2 xl:grid-cols-[minmax(0,1fr)_29rem] 2xl:grid-cols-1">
         <div className="min-w-0">
-          <div className="overflow-x-auto">
-            <div className="grid min-w-[34rem] grid-cols-[6.5rem_1fr_2.75rem_2.25rem] items-stretch" data-testid="rotations-timeline">
-              <div className="sticky left-0 z-10 bg-base-100" />
-              <div className={`relative h-4 ${heading}`}>
+          <div className="grid sm:grid-cols-[6.5rem_1fr_2.75rem_2.25rem_3.25rem]" data-testid="rotations-timeline">
+            <div className={rowGrid}>
+              <div className="sm:row-start-1" />
+              <div className={`${heading} pl-2 text-right sm:col-start-3 sm:row-start-1`}>MIN</div>
+              <div className={`${heading} pl-2 text-right sm:col-start-4 sm:row-start-1`}>+/-</div>
+              <div
+                className={`${heading} pl-2 text-right sm:col-start-5 sm:row-start-1`}
+                title="The team's margin with the player on court less its margin with them off"
+              >
+                ON/OFF
+              </div>
+              <div className={`${track} h-4 ${heading}`}>
                 {periods(length).map((q) => (
                   <span key={q.label} className="absolute top-0" style={{ left: `${(q.from / length) * 100}%` }}>
                     {q.label}
                   </span>
                 ))}
               </div>
-              <div className={`pl-2 text-right ${heading}`}>MIN</div>
-              <div className={`pl-2 text-right ${heading}`}>+/-</div>
-              {team.players.map((p) => (
-                <Row key={p.player.id} p={p} side={side} length={length} onDetail={setDetail} />
-              ))}
             </div>
+            {team.players.map((p, i) => (
+              <Fragment key={p.player.id}>
+                {i === bench && i > 0 && (
+                  <div className="micro-label col-span-full h-4 border-t border-base-300 text-[0.65rem] leading-4" data-testid="rotation-bench">
+                    Bench
+                  </div>
+                )}
+                <Row
+                  p={p}
+                  side={side}
+                  length={length}
+                  shade={lineup && five.has(p.player.id.trim()) ? lineup.spans : []}
+                  faded={!!lineup && !five.has(p.player.id.trim())}
+                  onDetail={setDetail}
+                />
+              </Fragment>
+            ))}
           </div>
           <p className="mt-1 min-h-4 break-words text-xs leading-4 text-base-content/70" aria-live="polite" data-testid="stint-detail">
-            {detail}
+            {lineup ? lineupText(lineup, lineup.names) : detail || <Key />}
           </p>
         </div>
         <div className="min-w-0">
           <p className={`mb-0.5 uppercase tracking-wider ${heading}`}>Most-used lineups</p>
           {team.lineups.length ? (
             <ol data-testid="lineups">
-              {team.lineups.map((l) => (
-                <li key={l.ids.join("|")} className="relative flex min-h-5 items-center gap-2 overflow-hidden rounded-field px-1 py-0.5 text-xs leading-tight">
-                  <i
-                    className={`absolute inset-y-0 left-0 opacity-20 ${fills[side]}`}
-                    style={{ width: `${(l.seconds / top) * 100}%` }}
-                    aria-hidden="true"
-                  />
-                  <span className="relative min-w-0 flex-1 break-words font-semibold" title={l.names.join(", ")}>
-                    {l.names.join(" · ")}
-                  </span>
-                  <span className="relative tabular-nums text-base-content/80">{gameTime(l.seconds)}</span>
-                  <span className="relative w-7 text-right font-semibold tabular-nums" data-testid="lineup-pm">
-                    <PlusMinus value={l.plusMinus} />
-                  </span>
-                </li>
-              ))}
+              {team.lineups.map((l) => {
+                const on = picked?.key === lineupKey(l);
+                return (
+                  <li key={lineupKey(l)}>
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={lineupText(l, l.full)}
+                      title={l.full.join(", ")}
+                      onMouseEnter={() => show(l)}
+                      onMouseLeave={leave}
+                      onFocus={() => show(l)}
+                      onBlur={leave}
+                      onClick={() => tap(l)}
+                      className={`grid w-full content-center gap-0.5 rounded-field px-1 pt-0.5 pb-1 text-left text-xs leading-tight max-xl:min-h-10 ${
+                        on ? "bg-base-200" : "hover:bg-base-200/60"
+                      } ${focusRing}`}
+                      data-testid="lineup"
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 break-words font-semibold">{l.names.join(" · ")}</span>
+                        <span className="tabular-nums text-base-content/80">{gameTime(l.seconds)}</span>
+                        <span className="w-11 text-right tabular-nums text-base-content/80" title="Points for-against" data-testid="lineup-score">
+                          {l.pointsFor}-{l.pointsAgainst}
+                        </span>
+                        <span className="w-7 text-right font-semibold tabular-nums" data-testid="lineup-pm">
+                          <PlusMinus value={l.plusMinus} />
+                        </span>
+                      </span>
+                      <span className="block h-1 overflow-hidden rounded-full bg-base-200" aria-hidden="true">
+                        <i className={`block h-full rounded-full opacity-70 ${fills[side]}`} style={{ width: `${(l.seconds / top) * 100}%` }} />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ol>
           ) : (
             <p className="text-xs text-base-content/60">Lineups appear once play starts.</p>

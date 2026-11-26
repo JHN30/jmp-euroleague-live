@@ -45,12 +45,16 @@ test('lineups: every second of a clean game belongs to a five-man unit, and the 
  }
 });
 
-test('players are sorted by minutes with DNP last; stints carry points; baskets and fouls are marked',()=>{
+test('players are starters then bench by minutes with DNP last; stints carry points; baskets and fouls are marked',()=>{
  const g=games.find(x=>x.game==='66')!;
  const [home]=rotations(g.box,g.plays,g.codes,true);
- assert.equal(home.players[0].player.name,'JONES, CARLIK');
+ assert.deepEqual(home.players.map(p=>p.player.name.split(',')[0]),['JONES','THOMPSON','PAJOLA','TANASKOVIC','LAUVERGNE','HAYES','VILDOZA','STEVENS','LAKIC','ALLMAN','NAKIC','SY']);
  assert.equal(home.players[0].seconds,36*60+42);
- assert.ok(home.players.every((p,i)=>i===0||p.dnp||p.seconds<=home.players[i-1].seconds));
+ assert.ok(home.players.every((p,i)=>i===0||p.dnp||p.player.starter!==home.players[i-1].player.starter||p.seconds<=home.players[i-1].seconds));
+ for(const g2 of games)for(const t of rotations(g2.box,g2.plays,g2.codes,true)){
+  const order=t.players.map(p=>p.dnp?2:p.player.starter?0:1);
+  assert.deepEqual(order,[...order].sort(),`game ${g2.game} starters, bench, DNP`);
+ }
  const scorer=home.players[0];
  const basketPoints=scorer.marks.reduce((s,m)=>s+(m.kind==='basket'?m.points:0),0);
  assert.equal(basketPoints,scorer.player.points);
@@ -74,6 +78,31 @@ test('plus/minus: a player\x27s stints add up to the box score\x27s figure, and 
  assert.deepEqual(home.players[0].stints.map(s=>s.plusMinus),[10,8,-2,-2]);
  assert.deepEqual(home.lineups.map(l=>l.plusMinus),[-2,-4,4,3,3]);
  assert.deepEqual(away.lineups.map(l=>l.plusMinus),[-9,4,-2,2,3]);
+ // ...scoring 9 and conceding 11, in two stretches, named by surname.
+ assert.deepEqual(home.lineups[0],{...home.lineups[0],names:['Pajola','Lakic','Vildoza','Hayes','Jones'],pointsFor:9,pointsAgainst:11,spans:[[1605,1703],[2286,2590]]});
+ assert.deepEqual(home.lineups[0].full,['A. Pajola','A. Lakic','L. Vildoza','K. Hayes','C. Jones']);
+ // On/off: Carlik Jones +14 on court, Partizan -11 without him.
+ assert.deepEqual(home.players.slice(0,2).map(p=>p.onOff),[25,17]);
+ assert.equal(home.players.find(p=>p.dnp)!.onOff,null);
+});
+
+test('lineups: points for less against is the plus/minus, stretches add up to the time, and on/off follows the margins',()=>{
+ for(const g of games){
+  const final=[...g.plays].reverse().find(p=>p.score)!.score!;
+  rotations(g.box,g.plays,g.codes,true).forEach((t,side)=>{
+   const margin=(final[0]-final[1])*(side?-1:1);
+   for(const l of t.lineups){
+    assert.equal(l.pointsFor-l.pointsAgainst,l.plusMinus,`game ${g.game}`);
+    assert.equal(l.spans.reduce((s,[a,b])=>s+b-a,0),l.seconds,`game ${g.game} spans`);
+    assert.ok(l.spans.every(([a,b],i)=>b>a&&(i===0||a>l.spans[i-1][1])));
+    assert.equal(new Set(l.names).size,5);
+   }
+   for(const p of t.players)if(!p.dnp){
+    const on=p.stints.reduce((s,x)=>s+x.plusMinus,0);
+    assert.equal(p.onOff,on-(margin-on),`game ${g.game} ${p.player.name}`);
+   }
+  });
+ }
 });
 
 let n=0;
@@ -99,6 +128,7 @@ test('live: open stints end at the latest play and count as on court; a fifth fo
  assert.ok(f.onCourt&&!a.onCourt);
  assert.deepEqual(a.marks,[{seconds:60,at:'Q1 09:00',kind:'foul',count:5}]);
  assert.equal(t.differ,0,'box minutes trail play-by-play while live');
- assert.deepEqual(t.lineups.map(l=>[l.ids.join(''),l.seconds,l.plusMinus]),[['ABCDE',120,0],['BCDEF',90,-1]]);
+ assert.deepEqual(t.lineups.map(l=>[l.ids.join(''),l.seconds,l.plusMinus,l.pointsFor,l.pointsAgainst,l.spans]),[['ABCDE',120,0,0,0,[[0,120]]],['BCDEF',90,-1,2,3,[[120,210]]]]);
+ assert.deepEqual(t.players.map(p=>p.player.id),['B','C','D','E','A','F'],'starters first, then the bench');
  assert.deepEqual(rotations(undefined,plays,['AAA','BBB'],false),[]);
 });
