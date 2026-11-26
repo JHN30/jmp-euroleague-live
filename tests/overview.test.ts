@@ -5,7 +5,7 @@ import {loadRecording} from '../backend/src/recordings.ts';
 import {normalize} from '../backend/src/adapters.ts';
 import {teamStatGroups} from '../frontend/src/lib/boxstats.ts';
 import {fullName} from '../frontend/src/lib/events.ts';
-import {crowd,headerDate,readable} from '../frontend/src/lib/overview.ts';
+import {countdown,crowd,headerDate,headerStart,readable} from '../frontend/src/lib/overview.ts';
 import {periodColumns,runningScores} from '../frontend/src/lib/quarters.ts';
 import type {Header,Player,TeamBox} from '../shared/model.ts';
 const p=(o:Partial<Player>={}):Player=>({id:'',name:'Team total',number:'',minutes:'200:00',starter:false,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
@@ -81,4 +81,14 @@ test('feed capitals become readable names, dates, and crowd text',()=>{
  assert.deepEqual(crowd(null,12373),{text:'Capacity 12,373 · attendance announced during the game',share:null});
  assert.deepEqual(crowd(null,undefined),{text:'Announced during the game',share:null});
  assert.equal(crowd(20000,18000).share,1,'never more than full');
+});
+test("Header's date and hour are Central European time, summer time included",()=>{
+ assert.equal(new Date(headerStart('22/10/2026','20:45')!).toISOString(),'2026-10-22T18:45:00.000Z','CEST is UTC+2');
+ assert.equal(new Date(headerStart('5/12/2026','18:30')!).toISOString(),'2026-12-05T17:30:00.000Z','CET is UTC+1');
+ assert.equal(headerStart('2026-10-22','20:45'),null);
+ assert.equal(headerStart('22/10/2026',''),null);
+});
+test('the countdown to tip-off',()=>{
+ const min=60000;
+ assert.deepEqual([80*min,60*min,3*min+59000,59000,0,-5*min].map(countdown),['Tip-off in 1 h 20 min','Tip-off in 1 h','Tip-off in 3 min','Tip-off in under a minute','Tip-off any moment','Tip-off any moment']);
 });

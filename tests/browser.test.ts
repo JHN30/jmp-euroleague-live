@@ -485,7 +485,7 @@ test('an old detail-view address opens the page on the dashboard',{skip,timeout:
 test('the Overview tab fits one screen: game facts, period table, teams, officials, headline team stats, and hints',{skip,timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
- const facts=`Object.fromEntries([...document.querySelectorAll('[data-testid=overview] dt')].map(dt=>[dt.textContent,dt.nextElementSibling.textContent]))`;
+ const facts=`Object.fromEntries([...document.querySelectorAll('[data-testid=overview] dt:not([data-testid=overview-team] dt)')].map(dt=>[dt.textContent,dt.nextElementSibling.textContent]))`;
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
  const overview=`document.querySelector('[data-testid=overview]')`;
  const notes=`document.querySelectorAll('[data-testid=overview] [data-testid=panel-note]')`;
@@ -497,7 +497,20 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Overview');
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=referees]')`,v=>v,10000,'the Overview');
-  // Playback opens partway through; Final state shows the finished game.
+  // Before tip-off: no period table or team stats, and once Header gives the start time (20:42, three minutes before
+  // it) a countdown to it, against the replay position.
+  const result=`document.querySelector('[data-testid=overview-result]')?.textContent??null`;
+  const empties=`[...document.querySelectorAll('[data-testid=overview] p')].filter(e=>e.textContent==='Appears once the game starts.').length`;
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Pregame').click(),true`);
+  await waitFor<string|null>(browser,`document.querySelector('[data-testid=overview-periods]')?'table':${result}`,v=>v===null,10000,'Pregame: no table, no start time yet');
+  await browser.evaluate(`(()=>{const s=document.querySelector('select');s.value=s.options[s.options.length-1].value;s.dispatchEvent(new Event('change',{bubbles:true}));[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Play')).click();return true})()`);
+  const countdown=await waitFor<string|null>(browser,result,v=>!!v&&v.startsWith('Tip-off'),30000,'the countdown');
+  assert.match(countdown!,/^Tip-off in [123] min$/);
+  assert.equal(await browser.evaluate<number>(empties),2,'Score by quarter and Team stats wait for tip-off');
+  await waitFor<string|null>(browser,result,v=>!!v&&/ lead |^Tied/.test(v),30000,'the result line from tip-off');
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Pause'))?.click(),true`);
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=overview-periods]')&&!!document.querySelector('[data-testid=team-stats]')`),true,'the table and stats from tip-off');
+  // Final state shows the finished game.
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
   await waitFor<Record<string,string>>(browser,facts,v=>v.Status==='Final',10000,'the final state');
   const f=await browser.evaluate<Record<string,string>>(facts);
@@ -506,21 +519,31 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
   assert.match(f.Attendance,/^[\d,]+$/);
   assert.ok(f.Arena.length>1);
   // Two columns of facts from sm up.
-  assert.equal(await browser.evaluate<number>(`new Set([...${overview}.querySelectorAll('dl')].map(d=>Math.round(d.getBoundingClientRect().top))).size`),1);
+  assert.equal(await browser.evaluate<number>(`new Set([...${overview}.querySelectorAll('dl:not([data-testid=overview-team] dl)')].map(d=>Math.round(d.getBoundingClientRect().top))).size`),1);
   // The period table: Q1 to OT1 and the total, then the score after each period, ending at the final score.
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=overview-periods] thead th')].map(t=>t.textContent)`),['Team','Q1','Q2','Q3','Q4','OT1','TOT']);
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=running-scores] td')].map(t=>t.textContent).slice(3,5)`),['75–75','85–82']);
-  // Teams: coach and timeouts on one line; referees on one line.
+  // Teams: name, coach, starting five, and timeouts per team, then any foul incidents; referees on one line.
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=overview-team]').length`),2);
   assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=overview-coach]')].every(c=>c.textContent.length>1)`));
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=referees] [role=listitem]').length`),3);
   assert.equal(await browser.evaluate<number>(`new Set([...document.querySelectorAll('[data-testid=referees] [role=listitem]')].map(r=>Math.round(r.getBoundingClientRect().top))).size`),1,'referees on one line');
   // The result line, the timeouts per half and overtime (their lines level across both teams), and Q4's winner in the
   // away colour while the loser's cell stays plain.
-  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=overview-result]').textContent`),'Partizan Mozzart Bet Belgrade won 85–82 in overtime');
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=overview-result]').innerText`),'Partizan Mozzart Bet Belgrade won 85–82 in overtime','the full name in playback, which has no abbreviated names');
   assert.equal(await browser.evaluate<string>(`getComputedStyle(document.querySelector('[data-testid=overview-result] span')).color`),await browser.evaluate<string>(`getComputedStyle(document.querySelector('[data-testid=overview-periods] tbody th')).color`),'the winner in the home colour');
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=overview-timeouts]')].map(t=>t.textContent)`),['1st half 2/2 · 2nd half 0/3 · OT 0/1','1st half 1/2 · 2nd half 1/3 · OT 1/1']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=overview-timeouts]')].map(t=>t.textContent.replace(/\u00a0/g,' '))`),['1st half 2/2 · 2nd half 0/3 · OT 0/1','1st half 1/2 · 2nd half 1/3 · OT 1/1']);
   assert.equal(await browser.evaluate<number>(`new Set([...document.querySelectorAll('[data-testid=overview-timeouts]')].map(t=>Math.round(t.getBoundingClientRect().top))).size`),1,'timeouts lines level');
+  // Five starters per team by initial and surname; Partizan's Lamar Stevens fouled out, and Zvezda's Fouls row reads
+  // "None". Separators use a no-break space before the dot, so a wrapped line never starts with one.
+  const plain=(e:string)=>`${e}.textContent.replace(/\u00a0/g,' ')`;
+  assert.deepEqual(await browser.evaluate<string[][]>(`[...document.querySelectorAll('[data-testid=overview-team]')].map(t=>[...t.querySelectorAll('[data-testid=starting-five] [role=listitem] > span:last-child')].map(n=>n.textContent))`),[['C. Jones','E. Thompson','N. Tanaskovic','A. Pajola','J. Lauvergne'],['N. Weiler-Babb','J. Butler','D. Davidovac','N. Djurisic','S. Ojeleye']]);
+  assert.deepEqual(await browser.evaluate<string[][]>(`[...document.querySelectorAll('[data-testid=overview-team]')].map(t=>[...t.querySelectorAll('[data-testid=foul-incidents] li')].map(l=>${plain('l')}))`),[['L. Stevens · fouled out · Q4 1:54'],[]]);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=team-incidents]')].map(d=>${plain('d')})`),['L. Stevens · fouled out · Q4 1:54','None']);
+  // Labels on the left, values on the right, and each row level across both teams.
+  assert.deepEqual(await browser.evaluate<string[][]>(`[...document.querySelectorAll('[data-testid=overview-team]')].map(t=>[...t.querySelectorAll('dt')].map(d=>d.textContent))`),[['Coach','Starters','Timeouts','Fouls'],['Coach','Starters','Timeouts','Fouls']]);
+  const rowTops=await browser.evaluate<number[][]>(`[...document.querySelectorAll('[data-testid=overview-team]')].map(t=>[...t.querySelectorAll('dt')].map(d=>Math.round(d.getBoundingClientRect().top)))`);
+  assert.deepEqual(rowTops[0],rowTops[1],'rows level across the teams');
   const q4=await browser.evaluate<{won:boolean,color:string,row:string}[]>(`[...document.querySelectorAll('[data-testid=overview-periods] tbody tr')].slice(0,2).map(r=>{const c=r.children[4];return {won:c.hasAttribute('data-won'),color:getComputedStyle(c).color,row:getComputedStyle(r.children[0]).color}})`);
   assert.deepEqual(q4.map(c=>c.won),[false,true],'CZV won Q4 25-10');
   assert.equal(q4[1].color,q4[1].row,'the away colour');
@@ -554,12 +577,13 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
   assert.equal(await browser.evaluate<number>(clipped),0);
-  // At 390 and 320 px the period table (with its overtime) fits without its own scroll, each referee's name and the
-  // timeouts stay inside the panel, and no name breaks across lines.
+  // At 390 and 320 px the period table (with its overtime) fits without its own scroll, the timeouts stay inside the
+  // panel, and no starter's or referee's name breaks across lines.
   for(const width of [390,320]){
    await browser.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
-   const phone=await waitFor<{table:number,names:number[],timeouts:boolean}>(browser,`(()=>{const t=document.querySelector('[data-testid=overview-periods]');return {table:t.parentElement.scrollWidth-t.parentElement.clientWidth,names:[...document.querySelectorAll('[data-testid=referees] [role=listitem] > span:last-child')].map(n=>n.getClientRects().length),timeouts:[...document.querySelectorAll('[data-testid=overview-timeouts]')].every(e=>e.getBoundingClientRect().right<=e.closest('[data-testid=overview-team]').getBoundingClientRect().right+0.5)}})()`,v=>v.table===0,5000,`the period table fits at ${width} px`);
-   assert.deepEqual(phone,{table:0,names:[1,1,1],timeouts:true},`${width} px`);
+   const phone=await waitFor<{table:number,names:number[],timeouts:boolean}>(browser,`(()=>{const t=document.querySelector('[data-testid=overview-periods]');return {table:t.parentElement.scrollWidth-t.parentElement.clientWidth,names:[...document.querySelectorAll('[data-testid=overview] [role=list] [role=listitem] > span:last-child')].map(n=>n.getClientRects().length),timeouts:[...document.querySelectorAll('[data-testid=overview-timeouts]')].every(e=>e.getBoundingClientRect().right<=e.closest('[data-testid=overview-team]').getBoundingClientRect().right+0.5)}})()`,v=>v.table===0,5000,`the period table fits at ${width} px`);
+   assert.deepEqual(phone,{table:0,names:Array(13).fill(1),timeouts:true},`${width} px: 10 starters and 3 referees`);
+   assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=overview-result]').innerText`),'PAR won 85–82 in overtime',`the TV code at ${width} px`);
   }
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   // "Full comparison" opens the Team comparison tab, whose rows fit at 390 and 1366 px too.

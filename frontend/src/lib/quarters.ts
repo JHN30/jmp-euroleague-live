@@ -1,4 +1,5 @@
 import type { Play, TeamBox } from "../../../shared/model.ts";
+import { playerName } from "./events.ts";
 
 const order = (s: string) => (s.startsWith("Extra") ? 4 + Number(s.replace("Extra", "")) : Number(s.replace("Quarter", "")));
 
@@ -113,4 +114,52 @@ export function timeoutsTaken(plays: Play[], codes: [string, string]): TimeoutBl
     if (b) b.taken[i]++;
   }
   return blocks.map(({ label, limit, taken }) => ({ label, limit, taken }));
+}
+
+/** A fouled-out or ejected player, or a technical, unsportsmanlike, or flagrant foul, with who, what, and when. */
+export type FoulIncident = { who: string; what: string; period: string; clock: string };
+
+const technical = (type: string) => type.startsWith("CMT");
+const unsportsmanlike = (type: string) => type.startsWith("CMU");
+
+/**
+ * Each team's foul incidents (home first), in game order, from play-by-play:
+ * - "fouled out" at a player's fifth foul, counted as team fouls are (`CM…` and `OF`);
+ * - "ejected" at a disqualifying foul (`CMD…`) or a player's second technical or unsportsmanlike foul in any mix (FIBA);
+ *   a player out either way is listed once, at whichever came first;
+ * - every technical, unsportsmanlike foul (named as the feed names it, "Disruptive Foul (1)" as "disruptive foul"), and
+ *   coach (`C`) or bench (`B`) technical.
+ */
+export function foulIncidents(plays: Play[], codes: [string, string]): [FoulIncident[], FoulIncident[]] {
+  const found: [FoulIncident[], FoulIncident[]] = [[], []];
+  const fouls = new Map<string, number>(),
+    serious = new Map<string, number>(),
+    out = new Set<string>();
+  for (const p of [...plays].sort((a, b) => a.order - b.order)) {
+    const i = codes.indexOf(p.team);
+    if (i < 0) continue;
+    const at = { period: p.period, clock: p.clock };
+    if (p.type === "C" || p.type === "B") {
+      found[i].push({ who: p.type === "C" ? "Coach" : "Bench", what: "technical", ...at });
+      continue;
+    }
+    if (!teamFoul(p)) continue;
+    const id = p.playerId || p.player;
+    const who = playerName(p.player);
+    if (technical(p.type) || unsportsmanlike(p.type)) {
+      const what = technical(p.type) ? "technical" : p.description.replace(/\s*\(\d+\)\s*$/, "").toLowerCase() || "unsportsmanlike foul";
+      found[i].push({ who, what, ...at });
+    }
+    const count = (fouls.get(id) ?? 0) + 1;
+    fouls.set(id, count);
+    const strikes = (serious.get(id) ?? 0) + (technical(p.type) || unsportsmanlike(p.type) ? 1 : 0);
+    serious.set(id, strikes);
+    if (out.has(id)) continue;
+    const ejected = p.type.startsWith("CMD") || strikes >= 2;
+    if (ejected || count >= 5) {
+      out.add(id);
+      found[i].push({ who, what: ejected ? "ejected" : "fouled out", ...at });
+    }
+  }
+  return found;
 }

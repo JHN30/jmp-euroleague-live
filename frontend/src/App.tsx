@@ -144,6 +144,7 @@ export function App() {
                   <OverviewTab
                     game={game}
                     plays={game.data.playbyplay?.plays ?? []}
+                    reference={reference}
                     onCompare={() => chooseTab("Team comparison")}
                   />
                 )}

@@ -1,10 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {PENALTY_FOULS,periodColumns,periodFouls,periodNumber,periodPlayed,timeoutLimit,timeoutsLeft,timeoutsTaken} from '../frontend/src/lib/quarters.ts';
+import {PENALTY_FOULS,periodColumns,periodFouls,periodNumber,periodPlayed,timeoutLimit,timeoutsLeft,timeoutsTaken,foulIncidents} from '../frontend/src/lib/quarters.ts';
 import {loadRecordings} from '../backend/src/recordings.ts';
 import {GameStore} from '../backend/src/state.ts';
 import type {Play,TeamBox} from '../shared/model.ts';
+import {playerName} from '../frontend/src/lib/events.ts';
 const box=(quarters:Record<string,number>)=>({name:'T',players:[],totals:{} as never,quarters}) as TeamBox;
 
 test('period columns come in game order with short labels',()=>{
@@ -79,5 +80,34 @@ test("timeouts taken add up to Header's whole-game count in every recording",()=
   const {header,playbyplay}=store.state.data;
   const total=timeoutsTaken(playbyplay!.plays,[header!.homeCode,header!.awayCode]).reduce((a,b)=>[a[0]+b.taken[0],a[1]+b.taken[1]],[0,0]);
   assert.deepEqual(total,header!.timeouts,`game ${r.game}`);
+ }
+});
+test('foul incidents: fifth fouls, ejections, and technical, unsportsmanlike, coach, and bench fouls',()=>{
+ const codes:[string,string]=['AAA','BBB'];
+ const by=(type:string,team:string,player:string,clock='05:00',description='')=>({...play(type,team,'Q2',clock),player,playerId:player,description});
+ const text=(plays:Play[])=>foulIncidents(plays,codes).map(t=>t.map(x=>`${x.who} · ${x.what} · ${x.period} ${x.clock}`));
+ const four=['09:00','08:00','07:00','06:00'].map(c=>by('CM','AAA','DOE, JOHN',c));
+ assert.deepEqual(text(four),[[],[]],'four fouls is not out');
+ assert.deepEqual(text([...four,by('OF','AAA','DOE, JOHN','04:00'),by('CM','AAA','DOE, JOHN','03:00')]),[['J. Doe · fouled out · Q2 04:00'],[]],'the fifth foul, once');
+ assert.deepEqual(text([by('CMT1','BBB','ROE, AL','09:00'),by('CMT1','BBB','ROE, AL','08:00')]),[[],['A. Roe · technical · Q2 09:00','A. Roe · technical · Q2 08:00','A. Roe · ejected · Q2 08:00']]);
+ assert.deepEqual(text([by('CMT1','BBB','ROE, AL','09:00'),by('CMU_DI','BBB','ROE, AL','08:00','Disruptive Foul (2)')]),[[],['A. Roe · technical · Q2 09:00','A. Roe · disruptive foul · Q2 08:00','A. Roe · ejected · Q2 08:00']],'technical plus unsportsmanlike');
+ assert.deepEqual(text([by('CMD','AAA','DOE, JOHN')]),[['J. Doe · ejected · Q2 05:00'],[]],'a disqualifying foul');
+ assert.deepEqual(text([by('CMU_FL','AAA','DOE, JOHN','05:00','Flagrant Foul (1)'),by('C','BBB',''),by('B','AAA','')]),[['J. Doe · flagrant foul · Q2 05:00','Bench · technical · Q2 05:00'],['Coach · technical · Q2 05:00']]);
+ assert.deepEqual(text([...four,by('CMT1','AAA','DOE, JOHN','04:00')]),[['J. Doe · technical · Q2 04:00','J. Doe · fouled out · Q2 04:00'],[]],'a technical is a fifth foul too');
+});
+// The box score's foul count leaves technicals out (game 89: Eugene Omoruyi has 4 there, but the feed numbers his
+// fifth foul, after a technical, "Foul (5)"), so the feed's own numbering is the reference.
+test("fouled-out players are the ones the feed numbers a fifth foul for, including every five-foul player in the box score",()=>{
+ const {recordings}=loadRecordings(fileURLToPath(new URL('../backend/data/',import.meta.url)));
+ for(const r of recordings){
+  const store=new GameStore(r.season,r.game,'playback');for(const e of r.events)store.apply(e);
+  const {header,playbyplay,boxscore}=store.state.data;
+  const found=foulIncidents(playbyplay!.plays,[header!.homeCode,header!.awayCode]);
+  const listed=found.map(t=>t.filter(x=>x.what==='fouled out'||x.what==='ejected').map(x=>x.who).sort());
+  const codes=[header!.homeCode,header!.awayCode];
+  const numbered=codes.map(code=>[...new Set(playbyplay!.plays.filter(p=>p.team===code&&(p.type==='OF'||p.type.startsWith('CM'))&&Number(/\((\d+)\)\s*$/.exec(p.description)?.[1])>=5).map(p=>playerName(p.player)))].sort());
+  assert.deepEqual(listed,numbered,`game ${r.game}: ${JSON.stringify(found)}`);
+  const five=boxscore!.slice(0,2).map(t=>t.players.filter(p=>p.foulsCommitted>=5).map(p=>playerName(p.name)));
+  five.forEach((names,i)=>names.forEach(n=>assert.ok(listed[i].includes(n),`game ${r.game}: ${n}`)));
  }
 });
