@@ -116,8 +116,11 @@ export function timeoutsTaken(plays: Play[], codes: [string, string]): TimeoutBl
   return blocks.map(({ label, limit, taken }) => ({ label, limit, taken }));
 }
 
-/** A fouled-out or ejected player, or a technical, unsportsmanlike, or flagrant foul, with who, what, and when. */
-export type FoulIncident = { who: string; what: string; period: string; clock: string };
+/**
+ * A fouled-out or ejected player, or a technical, unsportsmanlike, or flagrant foul, with who, what, and when.
+ * `playerId` is the play's player id ("" for a coach or bench technical), which matches the box score's `Player.id`.
+ */
+export type FoulIncident = { who: string; playerId: string; what: string; period: string; clock: string };
 
 const technical = (type: string) => type.startsWith("CMT");
 const unsportsmanlike = (type: string) => type.startsWith("CMU");
@@ -138,7 +141,7 @@ export function foulIncidents(plays: Play[], codes: [string, string]): [FoulInci
   for (const p of [...plays].sort((a, b) => a.order - b.order)) {
     const i = codes.indexOf(p.team);
     if (i < 0) continue;
-    const at = { period: p.period, clock: p.clock };
+    const at = { playerId: p.playerId, period: p.period, clock: p.clock };
     if (p.type === "C" || p.type === "B") {
       found[i].push({ who: p.type === "C" ? "Coach" : "Bench", what: "technical", ...at });
       continue;

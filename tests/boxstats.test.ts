@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../backend/src/recordings.ts';
 import {normalize} from '../backend/src/adapters.ts';
-import {advancedStats,boxOrder,columnLeaders,minutesPlayed,teamAhead,teamLine} from '../frontend/src/lib/boxstats.ts';
+import {advancedStats,boxOrder,columnLeaders,minutesPlayed,sortKey,sortedBy,teamAhead,teamLine} from '../frontend/src/lib/boxstats.ts';
 import type {Player,TeamBox} from '../shared/model.ts';
 const p=(o:Partial<Player>={}):Player=>({id:'1',name:'A',number:'1',minutes:'25:00',starter:false,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
 
@@ -51,9 +51,17 @@ test('column leaders: the highest value above zero, ties shared, none when every
  assert.deepEqual(columnLeaders([p({pir:-1})]),{},'a negative PIR leads nothing');
  assert.deepEqual(columnLeaders([]),{});
 });
-test('players who did not play come last; the others keep the feed order',()=>{
- const order=boxOrder([p({id:'a'}),p({id:'b',minutes:'DNP'}),p({id:'c',minutes:'00:00'}),p({id:'d',minutes:'DNP'}),p({id:'e'})]);
- assert.deepEqual(order.map(x=>x.id),['a','c','e','b','d']);
+test('the starters first, then the bench, each in the feed order, then who did not play',()=>{
+ const order=boxOrder([p({id:'a'}),p({id:'b',minutes:'DNP'}),p({id:'c',minutes:'00:00',starter:true}),p({id:'d',minutes:'DNP'}),p({id:'e'}),p({id:'f',starter:true})]);
+ assert.deepEqual(order.map(x=>x.id),['c','f','a','e','b','d']);
+});
+test('sort keys: counts, made/attempted by made then attempted, minutes, numbers as text, then dashes and blanks',()=>{
+ assert.deepEqual([12,'5/9','5/10','4/12','36:42','9:05','54.0','-3','—',''].map(sortKey),[12,5009,5010,4012,2202,545,54,-3,-Infinity,-Infinity]);
+});
+test('sorted by a column: highest first, ties in box order, who did not play last',()=>{
+ const players=[p({id:'a',points:8}),p({id:'b',points:26,starter:true}),p({id:'x',minutes:'DNP'}),p({id:'c',points:8,starter:true}),p({id:'d',points:13})];
+ assert.deepEqual(sortedBy(players,x=>x.points).map(x=>x.id),['b','d','c','a','x'],'the tied 8s keep the starter first');
+ assert.deepEqual(sortedBy(players,x=>x.plusMinus??'—').map(x=>x.id),['b','c','a','d','x'],'all dashes keep box order');
 });
 
 test('the team ahead on a totals stat: more is better, fewer turnovers are better, ties and dashes have no leader',()=>{

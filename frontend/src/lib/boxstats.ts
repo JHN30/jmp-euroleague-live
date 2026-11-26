@@ -46,8 +46,35 @@ export function teamAhead(label: string, home: string, away: string): 0 | 1 | nu
 /** A player the feed lists as not having played: the minutes column reads "DNP". */
 export const didNotPlay = (p: Player) => p.minutes === "DNP";
 
-/** A team's players for the box score: the feed's order, with those who did not play moved to the end. */
-export const boxOrder = (players: Player[]) => [...players.filter((p) => !didNotPlay(p)), ...players.filter(didNotPlay)];
+/**
+ * A team's players for the box score: the starters, then the bench, each in the feed's order, then those who did not
+ * play.
+ */
+export const boxOrder = (players: Player[]) => {
+  const played = players.filter((p) => !didNotPlay(p));
+  return [...played.filter((p) => p.starter), ...played.filter((p) => !p.starter), ...players.filter(didNotPlay)];
+};
+
+/**
+ * A box score value as a number to sort by, highest first: a count as it is, made/attempted by made then attempted,
+ * minutes "mm:ss" as seconds, a percentage or ratio as its number; "—" and blanks below everything.
+ */
+export function sortKey(value: string | number): number {
+  if (typeof value === "number") return value;
+  let m = /^(\d+)\/(\d+)$/.exec(value);
+  if (m) return Number(m[1]) * 1000 + Number(m[2]);
+  m = /^(\d+):(\d{2})$/.exec(value);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  const n = Number(value);
+  return value.trim() !== "" && Number.isFinite(n) ? n : Number.NEGATIVE_INFINITY;
+}
+
+/** The box score's players sorted by one column, highest first; ties keep `boxOrder`, and who did not play stays last. */
+export function sortedBy(players: Player[], value: (p: Player) => string | number) {
+  const ordered = boxOrder(players);
+  const played = ordered.filter((p) => !didNotPlay(p));
+  return [...played.sort((a, b) => sortKey(value(b)) - sortKey(value(a))), ...ordered.filter(didNotPlay)];
+}
 
 /** The counting columns whose team leader the box score marks. */
 export const leaderStats = ["points", "rebounds", "assists", "steals", "blocks", "pir"] as const;

@@ -109,5 +109,7 @@ test("fouled-out players are the ones the feed numbers a fifth foul for, includi
   assert.deepEqual(listed,numbered,`game ${r.game}: ${JSON.stringify(found)}`);
   const five=boxscore!.slice(0,2).map(t=>t.players.filter(p=>p.foulsCommitted>=5).map(p=>playerName(p.name)));
   five.forEach((names,i)=>names.forEach(n=>assert.ok(listed[i].includes(n),`game ${r.game}: ${n}`)));
+  // Each fouled-out or ejected player's id is a box score player of that team.
+  found.forEach((t,i)=>t.filter(x=>x.what==='fouled out'||x.what==='ejected').forEach(x=>assert.ok(boxscore![i].players.some(p=>p.id===x.playerId),`game ${r.game}: ${x.who} by id`)));
  }
 });

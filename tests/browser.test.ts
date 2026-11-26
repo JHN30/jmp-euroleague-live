@@ -818,7 +818,7 @@ test('the box score shows both teams on one desktop screen in both views, one te
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  const visible=`[...document.querySelectorAll('[data-testid=box-table]')].filter(t=>t.offsetParent)`;
- const headers=`${visible}.map(t=>[...t.querySelectorAll('thead th')].map(th=>th.textContent))`;
+ const headers=`${visible}.map(t=>[...t.querySelectorAll('thead th')].map(th=>(th.querySelector('abbr,[data-testid=sort]')??th).textContent))`;
  // Each visible table's position and sideways scroll, the panel's height, and the page's sideways scroll.
  const fit=`(()=>{const tables=${visible};return {tables:tables.map(t=>({top:Math.round(t.getBoundingClientRect().top),overflow:t.parentElement.scrollWidth-t.parentElement.clientWidth})),height:tables[0].closest('section').getBoundingClientRect().height,page:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`;
  const press=(group:string,index:number)=>browser.evaluate(`[...document.querySelectorAll('[role=group][aria-label=${group}] button')][${index}].click(),true`);
@@ -836,7 +836,7 @@ test('the box score shows both teams on one desktop screen in both views, one te
   assert.deepEqual(await browser.evaluate<string[][]>(headers),[['PAR',...traditional],['CZV',...traditional]]);
   assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[role=group][aria-label=Team]').offsetParent`),true,'no team switch on a desktop');
   // Game 66, PAR: short names, C. Jones's 26 the only marked points cell, Allman and Vildoza tied on steals, DNP rows last.
-  const rows=`[...document.querySelector('[data-testid=box-table]').tBodies[0].rows]`;
+  const rows=`[...document.querySelector('[data-testid=box-table]').tBodies[0].rows].filter(r=>!r.matches('[data-testid=bench-row]'))`;
   const marked=(column:number)=>browser.evaluate<string[]>(`${rows}.filter(r=>r.cells[${column}].classList.contains('font-bold')).map(r=>r.cells[0].querySelector('[title]').textContent)`);
   assert.deepEqual(await marked(2),['C. Jones']);
   assert.deepEqual(await marked(10),['K. Allman','L. Vildoza']);
@@ -848,6 +848,26 @@ test('the box score shows both teams on one desktop screen in both views, one te
   assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=box-table] tfoot td:nth-child(2)').textContent`),'');
   // The legend sits behind the info mark by the title.
   assert.match(await browser.evaluate<string>(`document.querySelector('[role=tabpanel] [data-testid=panel-note]').textContent`),/On court/);
+  // The starters, then a Bench row, then the bench; no on-court dots once the game is final (the feed keeps its last
+  // lineup); each table's corner names its team and points.
+  const order=`[...document.querySelector('[data-testid=box-table]').tBodies[0].rows].map(r=>r.matches('[data-testid=bench-row]')?'Bench':r.cells[0].querySelector('[title]').textContent)`;
+  const usual=['C. Jones','E. Thompson','N. Tanaskovic','A. Pajola','J. Lauvergne','Bench','K. Allman','L. Vildoza','L. Stevens','K. Hayes','A. Lakic','M. Nakic','B. Sy'];
+  assert.deepEqual(await browser.evaluate<string[]>(order),usual);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=box-table] [aria-label="On court"]').length`),0,'no dots at Final');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=box-team]')].map(e=>e.textContent)`),['Partizan Mozzart Bet Belgrade · 85','Crvena Zvezda Meridianbet Belgrade · 82']);
+  // PF: amber at 4 fouls, red with a title for L. Stevens, fouled out.
+  const pf=await browser.evaluate<string[]>(`${rows}.filter(r=>r.cells[13]?.className.match(/text-(error|warning)/)).map(r=>r.cells[0].querySelector('[title]').textContent+' '+r.cells[13].textContent+' '+r.cells[13].className.match(/text-(error|warning)/)[1]+(r.cells[13].title?' '+r.cells[13].title:''))`);
+  assert.deepEqual(pf,['E. Thompson 4 warning','N. Tanaskovic 4 warning','L. Stevens 5 error Fouled out','A. Lakic 4 warning']);
+  // Sorting: PTS sorts both tables highest first, hides the Bench row, and marks the heading; again restores the order.
+  const sortBy=(label:string)=>browser.evaluate(`[...document.querySelector('[data-testid=box-table]').querySelectorAll('[data-testid=sort]')].find(b=>b.textContent.startsWith('${label}')).click(),true`);
+  await sortBy('PTS');
+  const sorted=await waitFor<string[]>(browser,order,v=>v[0]==='C. Jones'&&!v.includes('Bench'),5000,'sorted by points');
+  assert.deepEqual(sorted.slice(0,3),['C. Jones','L. Stevens','K. Hayes']);
+  assert.deepEqual(sorted.slice(-2),['M. Nakic','B. Sy'],'who did not play stays last');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=box-table] th[aria-sort=descending]')].map(t=>t.textContent)`),['PTS ▼','PTS ▼']);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=box-table] td[data-changed]').length`),0,'sorting highlights nothing');
+  await sortBy('PTS');
+  await waitFor<string[]>(browser,order,v=>v.join()===usual.join(),5000,'the usual order again');
   for(const [width,height,side] of [[1600,900,true],[1366,768,false]] as const){
    await size(width,height);
    for(const view of [0,1]){
@@ -861,6 +881,14 @@ test('the box score shows both teams on one desktop screen in both views, one te
    }
   }
   assert.deepEqual(await browser.evaluate<string[][]>(headers),[['PAR',...advanced],['CZV',...advanced]]);
+  // Nothing to divide by (and the totals' plus-minus) reads as a plain "-", never an em dash, in both views.
+  for(const view of [1,0]){
+   await press('Statistics',view);
+   const dashes=await browser.evaluate<{em:number,plain:number}>(`(()=>{const cells=[...document.querySelectorAll('[data-testid=box-table] td')];return {em:cells.filter(c=>c.textContent.includes('—')).length,plain:cells.filter(c=>c.textContent==='-').length}})()`);
+   assert.equal(dashes.em,0,`view ${view}: no em dashes`);
+   assert.ok(dashes.plain>0,`view ${view}: plain dashes shown`);
+  }
+  await press('Statistics',1);
   // Both views at 1024 px: the tables may scroll inside the panel, the page may not.
   await size(1024,672);
   for(const view of [0,1]){
@@ -873,6 +901,16 @@ test('the box score shows both teams on one desktop screen in both views, one te
   assert.equal((await browser.evaluate<Fit>(fit)).page,0,'no page scroll at 390 px');
   await press('Team',1);
   assert.deepEqual((await browser.evaluate<string[][]>(headers)).map(h=>h[0]),['CZV']);
+  // On a phone the Traditional view reads MIN, PTS, REB, and AST first; PIR stays before +/− as on a desktop.
+  await press('Statistics',0);
+  assert.deepEqual((await browser.evaluate<string[][]>(headers))[0],['CZV','MIN','PTS','REB','AST','2PT','3PT','FT','OREB','DREB','STL','BLK','TO','PF','PIR','+/−']);
+  // Scrolled sideways, the Bench label stays in the frozen name column with the player names.
+  const benchLeft=`(()=>{const t=${visible}[0];return Math.round(t.querySelector('[data-testid=bench-row] td').getBoundingClientRect().left-t.parentElement.getBoundingClientRect().left)})()`;
+  const before=await browser.evaluate<number>(benchLeft);
+  await browser.evaluate(`(${visible}[0].parentElement.scrollLeft=200),true`);
+  assert.ok(await browser.evaluate<number>(`${visible}[0].parentElement.scrollLeft`)>0,'the table scrolls');
+  assert.equal(await browser.evaluate<number>(benchLeft),before,'the Bench label stays put');
+  await press('Statistics',1);
   // A final game: switching view and team changed nothing, so nothing is highlighted.
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=box-table] td[data-changed]').length`),0);
   await tab(browser,'Dashboard');
