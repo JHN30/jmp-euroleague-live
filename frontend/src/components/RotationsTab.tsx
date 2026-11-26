@@ -28,7 +28,7 @@ const describe = (name: string, s: Stint) =>
 
 /** How the team's margin moved: green when it gained, red when it lost, muted at zero or with no figure. */
 function PlusMinus({ value }: { value: number | null }) {
-  if (value === null) return <span className="text-base-content/60">—</span>;
+  if (value === null) return <span className="text-base-content/60">-</span>;
   return <span className={value > 0 ? "text-success" : value < 0 ? "text-error" : "text-base-content/60"}>{signed(value)}</span>;
 }
 

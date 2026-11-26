@@ -28,7 +28,7 @@ export function TeamShooting({ game, side, figures }: { game: GameState; side: 0
             [
               ["2PT", shootingLine(shown.two)],
               ["3PT", shootingLine(shown.three)],
-              ["eFG", shown.efg === "—" ? "—" : `${shown.efg}%`],
+              ["eFG", shown.efg === "-" ? "-" : `${shown.efg}%`],
             ] as const
           ).map(([label, value]) => (
             <div key={label} className="flex items-baseline gap-1">

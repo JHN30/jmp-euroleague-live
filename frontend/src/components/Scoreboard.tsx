@@ -197,12 +197,12 @@ export function MiniScore({ game, plays }: { game: GameState; plays: Play[] }) {
       type="button"
       onClick={back}
       className={`flex min-h-10 w-full items-center justify-center gap-2 px-3 text-sm font-extrabold tracking-wide ${focusRing}`}
-      aria-label={`Back to the scoreboard: ${codes?.[0] ?? "Home"} ${score?.[0] ?? "—"}, ${codes?.[1] ?? "Away"} ${score?.[1] ?? "—"}${when ? `, ${when}` : ""}`}
+      aria-label={`Back to the scoreboard: ${codes?.[0] ?? "Home"} ${score?.[0] ?? "-"}, ${codes?.[1] ?? "Away"} ${score?.[1] ?? "-"}${when ? `, ${when}` : ""}`}
       data-testid="mini-score"
     >
       <span className="text-primary">{codes?.[0] ?? "Home"}</span>
       <span className="stat-value text-lg leading-none tabular-nums">
-        {score?.[0] ?? "—"}–{score?.[1] ?? "—"}
+        {score?.[0] ?? "-"}–{score?.[1] ?? "-"}
       </span>
       <span className="text-secondary">{codes?.[1] ?? "Away"}</span>
       {when && <span className="text-xs font-bold tracking-normal text-base-content/70">· {when}</span>}
@@ -219,7 +219,7 @@ function TeamScore({ value, gain, side }: { value?: number; gain: Gain | null; s
       data-gain={gain ? `+${gain.points}` : undefined}
       data-testid={gain ? "score-gain" : undefined}
     >
-      {value ?? "—"}
+      {value ?? "-"}
     </span>
   );
 }
@@ -290,7 +290,7 @@ export function Scoreboard({
         </span>
         <span className="flex items-center gap-3">
           <span className="micro-label text-[0.65rem]">
-            Round {h?.round || planned?.round || "—"}
+            Round {h?.round || planned?.round || "-"}
             {h?.date ? ` · ${h.date}` : ""}
           </span>
           {action}

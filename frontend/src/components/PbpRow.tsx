@@ -86,7 +86,7 @@ export function PbpRow({ row, header, fresh = false }: { row: Row; header?: Head
       <div data-testid="pbp-centre" className={`contents ${side ? "lg:col-start-2 lg:row-start-1 lg:flex lg:items-baseline lg:justify-center lg:gap-1.5" : ""}`}>
         <time className="order-1 text-xs font-semibold tabular-nums text-base-content/60">
           <span className="sr-only">{row.period} </span>
-          {shortClock(row.clock) || "—"}
+          {shortClock(row.clock) || "-"}
         </time>
         <span className="order-3 whitespace-nowrap text-right tabular-nums">
           {scored ? (

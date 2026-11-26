@@ -82,7 +82,7 @@ export function areaRows(home: Shot[], away: Shot[]): StatRow[] {
   return AREAS.map(([label, zones]) => {
     const sides = [sum(h, zones), sum(a, zones)] as const;
     const [hp, ap] = sides.map(pct);
-    const text = (p: number | null) => (p === null ? "—" : `${p.toFixed(1)}%`);
+    const text = (p: number | null) => (p === null ? "-" : `${p.toFixed(1)}%`);
     return {
       label,
       home: hp,
@@ -94,15 +94,15 @@ export function areaRows(home: Shot[], away: Shot[]): StatRow[] {
   });
 }
 
-/** "26-38 (68.4%)"; a shot type never tried reads "0-0 (—)". */
+/** "26-38 (68.4%)"; a shot type never tried reads "0-0 (-)". */
 export const shootingLine = ({ made, attempted }: MadeAttempted) =>
-  `${made}-${attempted} (${attempted ? `${((100 * made) / attempted).toFixed(1)}%` : "—"})`;
+  `${made}-${attempted} (${attempted ? `${((100 * made) / attempted).toFixed(1)}%` : "-"})`;
 
-/** 2PT and 3PT made/attempted and eFG% (one decimal, or "—") of a set of field goals. */
+/** 2PT and 3PT made/attempted and eFG% (one decimal, or "-") of a set of field goals. */
 export function shootingFigures(fieldGoals: Pick<Shot, "action">[]) {
   const two = count(fieldGoals.filter((s) => s.action.startsWith("2")));
   const three = count(fieldGoals.filter((s) => s.action.startsWith("3")));
   const fga = two.attempted + three.attempted;
-  const efg = fga ? ((100 * (two.made + 1.5 * three.made)) / fga).toFixed(1) : "—";
+  const efg = fga ? ((100 * (two.made + 1.5 * three.made)) / fga).toFixed(1) : "-";
   return { two, three, efg };
 }

@@ -11,7 +11,7 @@ export const phaseLabels: Record<GameState["phase"], string> = {
 export const stamp = (time: string | number | null) =>
   time
     ? new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-    : "—";
+    : "-";
 
 /** The scheduled start in the viewer's local time with the zone name, e.g. "Fri 16 Oct, 20:30 CEST". */
 export const startText = (schedule: GameSchedule) =>

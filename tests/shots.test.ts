@@ -60,17 +60,17 @@ test('shooters: most attempts first, a player without a shot in the period stays
  assert.deepEqual(shooters([a,b,c,d],'AAA','Q2').map(s=>[s.player,s.made,s.attempted]),[['B, Y',0,1],['A, X',0,0]]);
  assert.deepEqual(selectShots([a,b,c,d],'AAA','Q1','A, X'),[a]);
 });
-test('areas: five rows, percentage, made/attempted, the better side; an empty side reads —',()=>{
+test('areas: five rows, percentage, made/attempted, the better side; an empty side reads -',()=>{
  const rows=areaRows([shot('2FGM',0,50),shot('2FGA',0,60),shot('3FGM',700,100)],[shot('2FGM',0,50,'BBB')]);
  assert.deepEqual(rows.map(r=>r.label),['At the rim','Paint','Mid-range','Corner 3','Above-the-break 3']);
  assert.deepEqual([rows[0].display,rows[0].detail,rows[0].better],[['50.0%','100.0%'],['1/2','1/1'],'high']);
- assert.deepEqual([rows[3].home,rows[3].away,rows[3].display],[100,null,['100.0%','—']]);
+ assert.deepEqual([rows[3].home,rows[3].away,rows[3].display],[100,null,['100.0%','-']]);
 });
 test('header figures: 2PT, 3PT, eFG%',()=>{
  const f=shootingFigures([shot('2FGM',0,50),shot('2FGA',0,50),shot('3FGM',700,100),shot('3FGA',700,100)]);
  assert.deepEqual(f,{two:{made:1,attempted:2},three:{made:1,attempted:2},efg:'62.5'});
- assert.equal(shootingLine(f.two),'1-2 (50.0%)');assert.equal(shootingLine({made:0,attempted:0}),'0-0 (—)');
- assert.equal(shootingFigures([]).efg,'—');
+ assert.equal(shootingLine(f.two),'1-2 (50.0%)');assert.equal(shootingLine({made:0,attempted:0}),'0-0 (-)');
+ assert.equal(shootingFigures([]).efg,'-');
 });
 test('game 66: periods, shooters, areas and header figures agree with the play-by-play and the box score',()=>{
  const recording=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));

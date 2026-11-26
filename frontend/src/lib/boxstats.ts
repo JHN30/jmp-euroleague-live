@@ -3,7 +3,7 @@ import type { Header, Player, TeamBox } from "../../../shared/model.ts";
 export const boxViews = ["Traditional", "Advanced"] as const;
 export type BoxView = (typeof boxViews)[number];
 
-/** A box score line's derived shooting and usage figures, formatted for the table; "—" where the inputs give nothing to divide by. */
+/** A box score line's derived shooting and usage figures, formatted for the table; "-" where the inputs give nothing to divide by. */
 export type AdvancedStats = { fg: string; fgPct: string; efgPct: string; tsPct: string; usgPct: string; astTo: string };
 
 /** Made and attempted from the adapter's "made/attempted" text. */
@@ -12,13 +12,13 @@ export function shots(pair: string) {
   return { made: made || 0, attempted: attempted || 0 };
 }
 
-/** Minutes played from the feed's "mm:ss"; 0 for "DNP", "—", or anything else. */
+/** Minutes played from the feed's "mm:ss"; 0 for "DNP", "-", the feed's "—", or anything else. */
 export function minutesPlayed(minutes: string) {
   const m = minutes.match(/^(\d+):(\d{2})$/);
   return m ? Number(m[1]) + Number(m[2]) / 60 : 0;
 }
 
-const percent = (part: number, whole: number) => (whole > 0 ? ((100 * part) / whole).toFixed(1) : "—");
+const percent = (part: number, whole: number) => (whole > 0 ? ((100 * part) / whole).toFixed(1) : "-");
 
 /** Field goals, free-throw attempts, and turnovers: the inputs every usage and efficiency figure shares. */
 export function totals(p: Player) {
@@ -34,7 +34,7 @@ export function totals(p: Player) {
 
 /**
  * Which team is ahead on one of `teamLine`'s stats, given both teams' shown values: 0 home, 1 away, null for a tie or a
- * value that is not a number ("—"). Turnovers: fewer is better.
+ * value that is not a number ("-"). Turnovers: fewer is better.
  */
 export function teamAhead(label: string, home: string, away: string): 0 | 1 | null {
   const a = Number.parseFloat(home),
@@ -57,7 +57,7 @@ export const boxOrder = (players: Player[]) => {
 
 /**
  * A box score value as a number to sort by, highest first: a count as it is, made/attempted by made then attempted,
- * minutes "mm:ss" as seconds, a percentage or ratio as its number; "—" and blanks below everything.
+ * minutes "mm:ss" as seconds, a percentage or ratio as its number; "-" (and the feed's "—") and blanks below everything.
  */
 export function sortKey(value: string | number): number {
   if (typeof value === "number") return value;
@@ -93,11 +93,11 @@ export function columnLeaders(players: Player[]): Partial<Record<LeaderStat, num
 /** A team at a glance for the dashboard, from its totals row: whole-number shooting percentages, then counting totals. */
 export function teamLine(team: Player | undefined): { label: string; value: string }[] {
   const pct = ({ made, attempted }: { made: number; attempted: number }) =>
-    attempted > 0 ? `${Math.round((100 * made) / attempted)}%` : "—";
+    attempted > 0 ? `${Math.round((100 * made) / attempted)}%` : "-";
   const own = team && totals(team);
   return [
-    { label: "FG", value: own ? pct({ made: own.fgm, attempted: own.fga }) : "—" },
-    { label: "3P", value: team ? pct(shots(team.three)) : "—" },
+    { label: "FG", value: own ? pct({ made: own.fgm, attempted: own.fga }) : "-" },
+    { label: "3P", value: team ? pct(shots(team.three)) : "-" },
     ...(
       [
         ["REB", "rebounds"],
@@ -106,18 +106,18 @@ export function teamLine(team: Player | undefined): { label: string; value: stri
         ["BLK", "blocks"],
         ["TO", "turnovers"],
       ] as const
-    ).map(([label, key]) => ({ label, value: team ? String(team[key]) : "—" })),
+    ).map(([label, key]) => ({ label, value: team ? String(team[key]) : "-" })),
   ];
 }
 
 /**
  * FG, FG%, eFG%, TS%, USG%, and AST/TO for one line. `team` is the team's totals row; without it (the totals row itself)
- * usage is "—". USG% = 100 · (FGA + 0.44·FTA + TO) · (team minutes / 5) / (minutes · (team FGA + 0.44·team FTA + team TO)).
+ * usage is "-". USG% = 100 · (FGA + 0.44·FTA + TO) · (team minutes / 5) / (minutes · (team FGA + 0.44·team FTA + team TO)).
  */
 export function advancedStats(p: Player, team?: Player): AdvancedStats {
   const own = totals(p);
   const possessions = own.fga + 0.44 * own.fta + p.turnovers;
-  let usgPct = "—";
+  let usgPct = "-";
   const minutes = minutesPlayed(p.minutes);
   if (team && minutes > 0) {
     const t = totals(team);
@@ -129,7 +129,7 @@ export function advancedStats(p: Player, team?: Player): AdvancedStats {
     efgPct: percent(own.fgm + 0.5 * own.threes, own.fga),
     tsPct: percent(p.points, 2 * (own.fga + 0.44 * own.fta)),
     usgPct,
-    astTo: p.turnovers > 0 ? (p.assists / p.turnovers).toFixed(1) : "—",
+    astTo: p.turnovers > 0 ? (p.assists / p.turnovers).toFixed(1) : "-",
   };
 }
 

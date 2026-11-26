@@ -25,7 +25,7 @@ const openTab=async(b:Browser,from:string,name:string)=>{
  const chosen=`document.querySelector('[role=tab][aria-selected=true]')`;
  await waitFor<boolean>(b,`${chosen}.textContent.startsWith(${JSON.stringify(name)})&&document.activeElement===${chosen}`,v=>v,5000,`the ${name} tab from ${from}`);
 };
-// Each time cell shows an age and holds the clock time in its title; a cell without a time shows "—", and Next shows
+// Each time cell shows an age and holds the clock time in its title; a cell without a time shows "-", and Next shows
 // "stopped" when polling is halted.
 const time=(i:number)=>`(r.cells[${i}].title||r.cells[${i}].textContent)`;
 const sources=`Object.fromEntries([...document.querySelectorAll('[data-testid=sources-table] tbody tr')].map(r=>[r.cells[0].textContent,{checked:${time(3)},valid:${time(4)},changed:${time(5)},next:${time(6)}}]))`;
@@ -56,7 +56,7 @@ test('dev React app updates every tab and Source health from live polling withou
    const h=v.header;if(h&&h.checked!==rows.at(-1)?.checked)rows.push(h);
    return rows.some((r,i)=>i>0&&r.changed===rows[i-1].changed)&&rows.some((r,i)=>i>0&&r.changed!==rows[i-1].changed)&&rows.length>=4;
   },25000,'Header checks with and without data changes');
-  assert.ok(rows.every(r=>r.next!=='—'),'Next check shown for live endpoints');
+  assert.ok(rows.every(r=>r.next!=='-'),'Next check shown for live endpoints');
   const supplementary=await browser.evaluate<Record<string,Row>>(sources);
   await waitFor<Record<string,Row>>(browser,sources,v=>v.points.checked!==supplementary.points.checked&&v.shootinggraphic.checked!==supplementary.shootinggraphic.checked,20000,'supplementary checks');
   await tab(browser,'Box score');
@@ -96,7 +96,7 @@ test('a game that has not opened shows its start without polling times, and Sour
   const next=await waitFor<Record<string,Row>>(browser,sources,v=>Object.keys(v).length>=7,10000,'Source health rows');
   const opens=Object.values(next)[0].next;
   assert.match(opens,/^\d\d:\d\d:\d\d$/);
-  assert.ok(Object.values(next).every(r=>r.next===opens&&r.checked==='—'),JSON.stringify(next));
+  assert.ok(Object.values(next).every(r=>r.next===opens&&r.checked==='-'),JSON.stringify(next));
   await new Promise(r=>setTimeout(r,4000));
   assert.equal([...server.output().matchAll(/E2026:48\s+\w+\s+HTTP/g)].length,0,'no game request before the opening');
   assert.deepEqual(browser.state.exceptions,[]);
@@ -229,7 +229,7 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.equal(await browser.evaluate<number>('[...document.querySelectorAll("[data-testid=zone-courts] table tbody tr td:nth-child(2)")].reduce((n,td)=>n+Number(td.textContent.split("/")[1]),0)'),located);
   // Zones show first, under each team's header from the box score; the switch swaps in the shot chart.
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=shot-chart]')`),false);
-  const shotLine=(pair:string)=>{const [m,a]=pair.split('/').map(Number);return `${m}-${a} (${a?(100*m/a).toFixed(1)+'%':'—'})`;};
+  const shotLine=(pair:string)=>{const [m,a]=pair.split('/').map(Number);return `${m}-${a} (${a?(100*m/a).toFixed(1)+'%':'-'})`;};
   const homeTotals=recordedStore.state.data.boxscore![0].totals;
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelector('[data-testid=team-shooting]').querySelectorAll('dd')].map(d=>d.textContent)`),[shotLine(homeTotals.two),shotLine(homeTotals.three),advancedStats(homeTotals).efgPct+'%']);
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=team-shooting]').length`),2);
@@ -647,7 +647,7 @@ test('the Game flow tab shows one summary strip, time leading, and a fixed-heigh
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
   // Before tip-off nothing has happened yet.
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Pregame').click(),true`);
-  await waitFor<string[]>(browser,values,v=>v.length===6&&v.every(x=>x==='—'),10000,'empty strip before tip-off');
+  await waitFor<string[]>(browser,values,v=>v.length===6&&v.every(x=>x==='-'),10000,'empty strip before tip-off');
   assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=lead-tracker]')&&document.querySelector('[data-testid=game-flow]').textContent.includes('The lead tracker starts at tip-off.')`),true);
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
@@ -1194,7 +1194,7 @@ test('the Shooting tab fits one screen with a centre column, and its period and 
  const fgs=d.points!.filter(isFieldGoal);
  const codes=[h.homeCode,h.awayCode];
  const located=(i:number,period:string|null,player:string|null)=>selectShots(fgs,codes[i],period,player).filter(hasLocation).length;
- const figures=(i:number,period:string|null,player:string|null)=>{const f=shootingFigures(selectShots(fgs,codes[i],period,player));return [shootingLine(f.two),shootingLine(f.three),f.efg==='—'?'—':f.efg+'%'];};
+ const figures=(i:number,period:string|null,player:string|null)=>{const f=shootingFigures(selectShots(fgs,codes[i],period,player));return [shootingLine(f.two),shootingLine(f.three),f.efg==='-'?'-':f.efg+'%'];};
  const player=shooters(fgs,h.homeCode,'Q1')[0].player;
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
  const panel=`document.querySelector('[data-testid=shooting-centre]').closest('section')`;
@@ -1375,6 +1375,28 @@ const layoutViolations=`(()=>{
  return out;
 })()`;
 const FAN_TABS=['Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play'];
+test('no view shows an em dash: empty and not-yet-known values read as a plain "-" at Pregame and Final state',{skip,timeout:180000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ // Every text node on the page outside the dev-only Replay lab, plus titles and labels, that holds an em dash.
+ const found=`(()=>{const out=[],skip=e=>!!e.closest('[data-testid=replay-lab],[data-testid=source-health]');const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n=w.nextNode();n;n=w.nextNode())if(n.textContent.includes('—')&&!skip(n.parentElement))out.push(n.textContent.trim().slice(0,40));for(const e of document.querySelectorAll('[title],[aria-label]'))if(!skip(e)&&((e.getAttribute('title')||'')+(e.getAttribute('aria-label')||'')).includes('—'))out.push('attr: '+(e.getAttribute('title')||e.getAttribute('aria-label')).slice(0,40));return out;})()`;
+ try{
+  for(const width of [1440,390]){
+   await browser.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<1024});
+   await browser.send('Page.navigate',{url:`${await server.page()}/`});
+   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
+   for(const moment of ['Pregame','Final state']){
+    await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='${moment}').click(),true`);
+    for(const name of ['Dashboard',...FAN_TABS]){
+     await tab(browser,name);
+     await new Promise(r=>setTimeout(r,150));
+     assert.deepEqual(await browser.evaluate<string[]>(found),[],`${width} px, ${moment}, ${name}`);
+    }
+   }
+  }
+  assert.deepEqual(browser.state.exceptions,[]);
+ }finally{await browser.close();await server.stop();}
+});
 const WIDTHS=[320,375,425,768,1024];
 const setWidth=(b:Browser,width:number)=>b.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<768});
 const settle=()=>new Promise(r=>setTimeout(r,350));

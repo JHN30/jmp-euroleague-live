@@ -16,7 +16,7 @@ const Better = ({ className }: { className: string }) => (
 );
 
 /**
- * Team statistics side by side, one line each, with a thin share bar under it; a null value shows "—". The feed
+ * Team statistics side by side, one line each, with a thin share bar under it; a null value shows "-". The feed
  * Comparison rows fit as they are. A `better` row marks the leading side with a dot, a `detail` (made/attempted) sits
  * beside its value, and a `hint` or `note` row explains itself behind an asterisk; `shared` rows show their one value
  * beside the label, without a bar, and neighbouring ones share a line.
@@ -29,7 +29,7 @@ export function Compare({ rows }: { rows: StatRow[] }) {
       {rows.map((r, i) => {
         const [home, away] = [r.home ?? 0, r.away ?? 0];
         const share = home + away ? (home / (home + away)) * 100 : 50;
-        const show = (v: number | null) => (v === null ? "—" : r.decimals === undefined ? v : v.toFixed(r.decimals));
+        const show = (v: number | null) => (v === null ? "-" : r.decimals === undefined ? v : v.toFixed(r.decimals));
         if (r.shared) {
           // A run of shared rows is one line, drawn at its first row.
           if (rows[i - 1]?.shared) return null;
@@ -40,7 +40,7 @@ export function Compare({ rows }: { rows: StatRow[] }) {
                 <span key={s.label}>
                   {j > 0 && <span className="text-xs text-base-content/60"> · </span>}
                   <span className="text-xs font-semibold text-base-content/70">{s.label}</span>{" "}
-                  <strong className="text-sm/[1.125rem] font-extrabold tabular-nums">{s.home ?? "—"}</strong>
+                  <strong className="text-sm/[1.125rem] font-extrabold tabular-nums">{s.home ?? "-"}</strong>
                 </span>
               ))}
             </div>

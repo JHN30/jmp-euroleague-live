@@ -30,9 +30,9 @@ const resultMark: Record<CheckResult, { mark: string; label: string; tone: strin
   none: { mark: "–", label: "no data", tone: "text-base-content/60" },
 };
 
-/** "12s", "4m", "2h" from now to `time`, with "ago" or "in"; "—" without a time. */
+/** "12s", "4m", "2h" from now to `time`, with "ago" or "in"; "-" without a time. */
 function age(time: string | null, now: number) {
-  if (!time) return "—";
+  if (!time) return "-";
   const seconds = Math.round((Date.parse(time) - now) / 1000),
     s = Math.abs(seconds);
   const span = s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`;
@@ -104,13 +104,13 @@ function EndpointTable({ game, reference, now }: { game: GameState; reference: n
                       {stale ? " · stale" : ""}
                     </span>
                   </td>
-                  <td className={compactTdClass}>{s.httpStatus ?? "—"}</td>
+                  <td className={compactTdClass}>{s.httpStatus ?? "-"}</td>
                   <AgeCell time={s.checkedAt} now={now} />
                   <AgeCell time={s.validAt} now={now} />
                   <AgeCell time={s.changedAt} now={now} />
                   {game.halted ? <td className={compactTdClass}>stopped</td> : <AgeCell time={next} now={now} />}
                   <td className={`${compactTdClass} ${s.ms !== null && s.ms > SLOW_MS ? "font-semibold text-warning" : ""}`}>
-                    {s.ms === null ? "—" : `${s.ms.toLocaleString("en-GB")} ms`}
+                    {s.ms === null ? "-" : `${s.ms.toLocaleString("en-GB")} ms`}
                   </td>
                   <td className={compactTdClass} title="Failures in a row · failed checks since the server started">
                     {s.failures} · {s.failed}
@@ -195,8 +195,8 @@ function Service({ status, connected }: { status: ServiceStatus | null; connecte
           <Pair label="Schedule" tone={schedule?.state === "retrying" ? "text-warning" : ""}>
             {schedule ? `${schedule.state}${schedule.fixtures !== null ? ` · ${schedule.fixtures} fixtures` : ""}` : "not read"}
           </Pair>
-          <Pair label="Last read">{schedule?.lastSuccessAt ? stamp(schedule.lastSuccessAt) : "—"}</Pair>
-          <Pair label="Next read">{schedule?.nextAttemptAt ? stamp(schedule.nextAttemptAt) : "—"}</Pair>
+          <Pair label="Last read">{schedule?.lastSuccessAt ? stamp(schedule.lastSuccessAt) : "-"}</Pair>
+          <Pair label="Next read">{schedule?.nextAttemptAt ? stamp(schedule.nextAttemptAt) : "-"}</Pair>
           <Pair label="Collection" tone={collection.state === "halted" ? "text-error" : ""}>
             {collection.state}
             {halt ? ` · HTTP ${halt.httpStatus} from ${halt.source} at ${stamp(halt.at)}` : ""}
@@ -210,7 +210,7 @@ function Service({ status, connected }: { status: ServiceStatus | null; connecte
           <Pair label="Excluded">
             <span title={list(collection.excluded)}>{list(collection.excluded)}</span>
           </Pair>
-          <Pair label="Window">{status.window ? `${hourMinute(status.window.from)} – ${hourMinute(status.window.to)}` : "—"}</Pair>
+          <Pair label="Window">{status.window ? `${hourMinute(status.window.from)} – ${hourMinute(status.window.to)}` : "-"}</Pair>
           <Pair label="Max tracking">{status.maxTrackingHours ? `${status.maxTrackingHours} h` : "none"}</Pair>
           {schedule?.error && (
             <Pair label="Schedule error" tone="text-warning">

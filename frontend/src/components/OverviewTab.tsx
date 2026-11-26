@@ -37,7 +37,7 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="micro-label self-center">{label}</dt>
-          <dd className="min-w-0 font-semibold wrap-anywhere">{value === "" || value === null ? "—" : value}</dd>
+          <dd className="min-w-0 font-semibold wrap-anywhere">{value === "" || value === null ? "-" : value}</dd>
         </div>
       ))}
     </dl>
@@ -304,7 +304,7 @@ function TeamsPanel({ h, plays, box, schedule }: { h: Header; plays: Play[]; box
             <dl className="contents">
               <dt className={label}>Coach</dt>
               <dd className="font-semibold" data-testid="overview-coach">
-                {fullName(h.coaches[i]) || "—"}
+                {fullName(h.coaches[i]) || "-"}
               </dd>
               <dt className={label}>Starters</dt>
               <dd>

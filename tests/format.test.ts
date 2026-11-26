@@ -13,7 +13,7 @@ test("relative describes future, past, and current times", () => {
 });
 
 test("stamp handles missing times", () => {
-  assert.equal(stamp(null), "—");
+  assert.equal(stamp(null), "-");
   assert.match(stamp(iso(0)), /^\d\d:\d\d:\d\d$/);
 });
 

@@ -50,7 +50,7 @@ const columns: Record<BoxView, Column[]> = {
     { label: "TO", title: "Turnovers", value: (p) => p.turnovers },
     { label: "PF", title: "Fouls committed", value: (p) => p.foulsCommitted },
     pir,
-    { label: "+/−", title: "Plus-minus", value: (p) => p.plusMinus ?? "—" },
+    { label: "+/−", title: "Plus-minus", value: (p) => p.plusMinus ?? "-" },
   ],
   Advanced: [
     minutes,
@@ -112,7 +112,7 @@ function StatCell({
       data-changed={flashes ? "" : undefined}
       title={title}
     >
-      {/* The shared helpers mark "nothing to divide by" (and no plus-minus) with "—"; the box score shows a plain "-". */}
+      {/* The feed reports missing minutes as "—" (kept in stored data); the box score shows a plain "-". */}
       {value === "—" ? "-" : value}
     </td>
   );

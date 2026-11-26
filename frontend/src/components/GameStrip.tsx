@@ -50,7 +50,7 @@ export function GameStrip({
                   )}
                 </span>
                 <span className="text-sm font-extrabold tabular-nums">
-                  {t.score ? `${t.score[0]} : ${t.score[1]}` : (t.start ?? "—")}
+                  {t.score ? `${t.score[0]} : ${t.score[1]}` : (t.start ?? "-")}
                 </span>
                 <span className="truncate text-[0.7rem] font-semibold text-base-content/65">{t.status}</span>
               </button>

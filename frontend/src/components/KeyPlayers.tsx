@@ -27,7 +27,7 @@ function StatValue({ value }: { value: number | null }) {
   }
   return (
     <b key={bumps} className={`stat-value text-lg leading-tight${bumps ? " stat-bump" : ""}`}>
-      {value ?? <span title="No leader yet">—</span>}
+      {value ?? <span title="No leader yet">-</span>}
     </b>
   );
 }
@@ -40,7 +40,7 @@ function Cell({ label, leader }: { label: string; leader: Leader | null }) {
       <p className="micro-label">{label}</p>
       <StatValue value={leader?.value ?? null} />
       <p className="max-w-full truncate text-xs font-semibold" title={leader?.players.map((p) => playerName(p.name)).join(", ")}>
-        {first ? playerName(first.name) : <span title="No leader yet">—</span>}
+        {first ? playerName(first.name) : <span title="No leader yet">-</span>}
         {others.length > 0 && (
           <span className="ml-1 font-bold text-base-content/60" title={`Tied with ${others.map((p) => playerName(p.name)).join(", ")}`}>
             +{others.length}
@@ -100,7 +100,7 @@ function LeaderSide({ leader, away }: { leader: Leader | null; away: boolean }) 
     <div className={`flex min-w-0 items-center gap-2 ${away ? "flex-row-reverse text-left" : "text-right"}`}>
       {/* The name wraps rather than cutting off, so the longest names stay whole at 320 px. */}
       <p className="min-w-0 flex-1 text-xs leading-tight font-semibold break-words" title={leader?.players.map((p) => playerName(p.name)).join(", ")}>
-        {first ? playerName(first.name) : <span title="No leader yet">—</span>}
+        {first ? playerName(first.name) : <span title="No leader yet">-</span>}
         {others.length > 0 && (
           <span className="ml-1 font-bold text-base-content/60" title={`Tied with ${others.map((p) => playerName(p.name)).join(", ")}`}>
             +{others.length}

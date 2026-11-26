@@ -40,14 +40,14 @@ function SummaryStrip({ flow, teams }: { flow: GameFlow; teams: Teams }) {
   return (
     <Panel>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6" data-testid="flow-strip">
-        <Cell label="Lead changes" title="Lead changes" value={started ? flow.changes : "—"} />
-        <Cell label="Ties" title="Ties" value={started ? flow.ties : "—"} />
+        <Cell label="Lead changes" title="Lead changes" value={started ? flow.changes : "-"} />
+        <Cell label="Ties" title="Ties" value={started ? flow.ties : "-"} />
         {flow.leads.map((lead, i) => (
           <Cell
             key={`lead-${i}`}
             label={<>{code(i)} biggest lead</>}
             title={`${teams.names[i]} biggest lead`}
-            value={lead ? `+${lead.size}` : "—"}
+            value={lead ? `+${lead.size}` : "-"}
             detail={lead ? when(lead) : started ? "Never led" : ""}
           />
         ))}
@@ -56,7 +56,7 @@ function SummaryStrip({ flow, teams }: { flow: GameFlow; teams: Teams }) {
             key={`run-${i}`}
             label={<>{code(i)} best run</>}
             title={`${teams.names[i]} best run`}
-            value={run ? `${run.size}-0` : "—"}
+            value={run ? `${run.size}-0` : "-"}
             mark={
               run &&
               run === flow.longest && (

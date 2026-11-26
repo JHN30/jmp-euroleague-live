@@ -49,7 +49,7 @@ export function EventRow({
         <time className="text-[0.7rem] font-semibold leading-tight text-base-content/60">
           {row.period}
           <br />
-          {row.clock || "—"}
+          {row.clock || "-"}
         </time>
       </div>
       <div className="flex min-w-0 items-start gap-2">
