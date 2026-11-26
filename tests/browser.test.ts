@@ -339,8 +339,10 @@ test('a finished game downloads once and plays in the browser without an event s
   await waitFor<string>(browser,tabView,v=>v.includes('MIN')&&v.includes('+/-')&&v.includes('Most-used lineups'),5000,'the Rotations tab');
   await tab(browser,'Team comparison');
   await waitFor<string>(browser,tabView,v=>v.includes('Four factors')&&!v.includes('Comparison data will appear'),5000,'the team comparison');
-  // Six groups, the points split with TV codes, better-team dots, lead changes and ties sharing one line, no overflow.
-  assert.deepEqual(await waitFor<string[]>(browser,`[...document.querySelectorAll('#game-view [data-testid=comparison-group] h3')].map(h=>h.textContent)`,v=>v.length===6,5000,'six comparison groups'),['Where the points came from','Efficiency','Four factors','Rebounds, ball control, and fouls','Starters vs bench','Game control']);
+  // Nine groups under Traditional and Advanced, the points split with TV codes, better-team dots, lead changes and ties
+  // sharing one line, no overflow.
+  assert.deepEqual(await waitFor<string[]>(browser,`[...document.querySelectorAll('#game-view [data-testid=comparison-group] h3')].map(h=>h.textContent)`,v=>v.length===9,5000,'nine comparison groups'),['Shooting','Rebounds','Ball and defense','Where the points came from','Starters vs bench','Efficiency','Four factors','Rates and style','Game flow']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=column-heading]')].map(h=>h.textContent)`),['Traditional','Advanced']);
   assert.match(await browser.evaluate<string>(`document.querySelector('#game-view [data-testid=points-split]').textContent`),/PAR.*2PT \d+.*CZV.*2PT \d+/);
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('#game-view [data-testid=better]').length`)>10,'better-team markers');
   const shared=await browser.evaluate<string[]>(`[...document.querySelectorAll('#game-view [data-testid=shared-row]')].map(s=>s.textContent)`);
@@ -591,30 +593,32 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=team-comparison]')`,v=>v,5000,'the Team comparison tab');
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll on Team comparison at 390 px');
   assert.equal(await browser.evaluate<number>(clipped),0);
-  // Phones: points first and game control second; every row on one line (a detail or the 40 px tap height at most
-  // doubles it), the team codes over each panel's values, and the points bars' parts as text.
-  const phone=await browser.evaluate<{order:string[];row:number;codes:number;text:string[]}>(`(()=>{const q=s=>[...document.querySelectorAll(s)];return {order:q('[data-testid=comparison-group]').sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top).map(g=>g.querySelector('h3').textContent),row:Math.max(...q('[data-testid=team-comparison] [data-testid=compare-row]').map(r=>Math.round(r.getBoundingClientRect().height))),codes:q('[data-testid=compare-codes]').filter(c=>c.offsetParent).length,text:q('[data-testid=points-text]').map(p=>p.textContent)}})()`);
-  assert.deepEqual(phone,{order:['Where the points came from','Game control','Four factors','Efficiency','Rebounds, ball control, and fouls','Starters vs bench'],row:40,codes:5,text:['2PT 52 · 3PT 21 · FT 12','2PT 38 · 3PT 24 · FT 20']});
+  // Phones: Traditional's panels, then Advanced's; a table of 40 px rows (44 px for the three Game flow rows whose long
+  // detail takes a grey line under them), the team codes over each panel's values, and the points bars' parts as text.
+  const phone=await browser.evaluate<{order:string[];row:string;codes:number;text:string[]}>(`(()=>{const q=s=>[...document.querySelectorAll(s)];return {order:q('[data-testid=comparison-group]').sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top).map(g=>g.querySelector('h3').textContent),row:(h=>Math.min(...h)+','+h.filter(x=>x>40).length+','+(Math.max(...h)<=46))(q('[data-testid=team-comparison] [data-testid=compare-row], [data-testid=team-comparison] [data-testid=shared-row]').map(r=>Math.round(r.getBoundingClientRect().height))),codes:q('[data-testid=compare-codes]').filter(c=>c.offsetParent).length,text:q('[data-testid=points-text]').map(p=>p.textContent)}})()`);
+  assert.deepEqual(phone,{order:['Shooting','Rebounds','Ball and defense','Where the points came from','Starters vs bench','Efficiency','Four factors','Rates and style','Game flow'],row:'40,3,true',codes:8,text:['2PT 52 · 3PT 21 · FT 12','2PT 38 · 3PT 24 · FT 20']});
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no horizontal scroll on Team comparison at 1366 px');
   assert.equal(await browser.evaluate<number>(clipped),0);
-  // The whole comparison fits one screen in three columns of two panels that end level, on a laptop and on a wide desktop.
-  const fit=`(()=>{const q=s=>[...document.querySelectorAll(s)];const h=e=>Math.round(e.getBoundingClientRect().height);return {height:h(document.querySelector('[data-testid=team-comparison]')),columns:new Set(q('[data-testid=comparison-group]').map(g=>Math.round(g.getBoundingClientRect().left))).size,perColumn:q('[data-testid=comparison-column]').map(c=>c.querySelectorAll('[data-testid=comparison-group]').length).join(),row:Math.max(...q('[data-testid=team-comparison] [data-testid=compare-row]').map(h)),bottoms:new Set(q('[data-testid=comparison-column]').map(c=>Math.round(c.lastElementChild.getBoundingClientRect().bottom))).size,split:h(document.querySelector('[data-testid=points-split]')),clipped:${clipped},scroll:${scroll}}})()`;
-  type Fit={height:number;columns:number;perColumn:string;row:number;bottoms:number;split:number;clipped:number;scroll:number};
+  // Traditional and Advanced side by side, five panels and four, ending level; every row on one line.
+  const layout=`(()=>{const q=s=>[...document.querySelectorAll(s)];const r=e=>e.getBoundingClientRect();return {columns:new Set(q('[data-testid=comparison-column]').map(c=>Math.round(r(c).left))).size,perColumn:q('[data-testid=comparison-column]').map(c=>c.querySelectorAll('[data-testid=comparison-group]').length).join(),bottoms:new Set(q('[data-testid=comparison-column]').map(c=>Math.round(r(c.lastElementChild).bottom))).size,row:Math.max(...q('[data-testid=team-comparison] [data-testid=compare-row]').map(e=>Math.round(r(e).height))),split:Math.round(r(document.querySelector('[data-testid=points-split]')).height),clipped:${clipped},scroll:${scroll}}})()`;
+  type Layout={columns:number;perColumn:string;bottoms:number;row:number;split:number;clipped:number;scroll:number};
   for(const [width,height] of [[1366,768],[1600,900]]){
    await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
-   const f=await waitFor<Fit>(browser,fit,v=>v.columns===3,5000,`three columns at ${width} px`);
-   assert.ok(f.height<=560&&f.perColumn==='2,2,2'&&f.bottoms===1&&f.row<=23&&f.split<=52&&f.clipped===0&&f.scroll===0,`${width}: ${JSON.stringify(f)}`);
+   const f=await waitFor<Layout>(browser,layout,v=>v.columns===2,5000,`two columns at ${width} px`);
+   assert.ok(f.perColumn==='5,4'&&f.bottoms===1&&f.row<=23&&f.split<=52&&f.clipped===0&&f.scroll===0,`${width}: ${JSON.stringify(f)}`);
   }
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=extra-chances]').textContent`),'CZV +3 extra chances');
   // One line per team in the points bars; lead changes and ties share a line; no row keeps a second line under its label.
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=points-split] > div')].map(d=>[...d.querySelectorAll(':scope > span, span > span, strong')].map(e=>e.textContent).join('|'))`),['PAR|2PT 52|3PT 21|FT 12|85','CZV|2PT 38|3PT 24|FT 20|82']);
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=team-comparison] [data-testid=shared-row]')].map(s=>s.textContent)`),['Lead changes 2 · Ties 3']);
-  // The biggest edges head the tab; starters and bench are one table; Team fouls repeats Fouls committed here, so it's
-  // left out; the drought says when.
-  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=edges]').textContent`),'PAR vs CZV · Biggest edges: CZV bench 57-42 · PAR paint 46-34 · CZV free throws 20-12');
+  // "PAR vs CZV" heads the tab; starters and bench are one table; Team fouls repeats Fouls committed here, so it's
+  // left out; team turnovers show beside Turnovers; the drought says when.
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=matchup]').textContent`),'PAR vs CZV');
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=units] tr')].map(r=>[...r.children].map(c=>c.textContent).join('|'))`),['|Starters|Bench','|PAR|CZV|PAR|CZV','Points|43|25|42|57','Rebounds|14|11|19|20','Assists|7|6|5|7','Steals|1|2|4|4','Turnovers|8|3|7|8']);
   const labels=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=team-comparison] [data-testid=compare-row]')].map(r=>r.firstElementChild.children[1].querySelector('span').textContent)`);
-  assert.ok(labels.includes('Fouls committed')&&!labels.includes('Team fouls')&&!labels.includes('Bench points'));
+  assert.ok(['Fouls committed','Fouls drawn','Blocks against','Bench points','Net rating','Runs of 6+','Quarters won','Clutch points'].every(l=>labels.includes(l))&&!labels.includes('Team fouls'),labels.join());
+  assert.match(await browser.evaluate<string>(`[...document.querySelectorAll('[data-testid=compare-row]')].find(r=>r.textContent.includes('Turnovers')).textContent`),/^15Turnovers.*3 team14(3 team)?$/);
   const drought=await browser.evaluate<string>(`[...document.querySelectorAll('[data-testid=compare-row]')].find(r=>r.textContent.includes('Longest drought')).textContent`);
   assert.ok(drought.includes('4:55from Q4 3:04')&&drought.includes('from Q3 3:02'),drought);
   // Tapping Total rebounds shows each team's top two; tapping again closes it.

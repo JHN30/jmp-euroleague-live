@@ -152,6 +152,8 @@ export type StatRow = {
   hint?: string;
   /** Each team's top players for the stat ("C. Jones 7 · A. Lakic 6"), shown when the row is opened. */
   leaders?: [string, string];
+  /** A shorter label for phones ("Off. rebounds"). */
+  short?: string;
 };
 
 /** Why Header's team fouls differ from the box score's: shown once, on the row's asterisk. */

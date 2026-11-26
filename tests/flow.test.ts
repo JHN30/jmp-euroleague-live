@@ -83,6 +83,15 @@ test('game time counts down each period: 10-minute quarters, 5-minute overtimes'
  assert.equal(elapsedSeconds({period:'',clock:'05:00'}),undefined);
 });
 
+test('runs of 6+: each unanswered run that reaches 6 counts once, whoever breaks it',()=>{
+ const plays=[play('Q1','09:00',[2,0]),play('Q1','08:30',[4,0]),play('Q1','08:00',[7,0]),play('Q1','07:30',[9,0]),
+  play('Q1','07:00',[9,2]),play('Q1','06:30',[11,2]),play('Q1','06:00',[11,5],'3FGM'),play('Q1','05:30',[11,8],'3FGM'),
+  play('Q1','05:00',[11,9],'FTM'),play('Q1','04:30',[13,9])];
+ // Home: 9-0 (one run, counted once though it passes 6 twice over); away: 3 + 3 + 1 = 7 unanswered.
+ assert.deepEqual(gameFlow(plays,false).bigRuns,[1,1]);
+ assert.deepEqual(gameFlow([],false).bigRuns,[0,0]);
+});
+
 test('a free throw breaks a run; an equal later run keeps the first; a team that never leads has no lead',()=>{
  const plays=[
   play('Q1','09:30',[2,0]),play('Q1','09:00',[4,0]),play('Q1','08:30',[4,1],'FTM'),
@@ -107,7 +116,7 @@ test('an overtime game is longer, and a tie at the end of regulation counts',()=
  assert.equal(f.ties,1);
  assert.equal(f.changes,1);
  assert.deepEqual(f.points.at(-1),{seconds:2520,margin:-3,score:[80,83],period:'OT1',clock:'03:00'});
- assert.deepEqual(gameFlow([],false),{changes:0,ties:0,leads:[null,null],runs:[null,null],longest:null,leading:{home:0,away:0,tied:0},points:[{seconds:0,margin:0,score:[0,0],period:'Q1',clock:'10:00'}],droughts:[null,null],marks:[],end:0,length:2400});
+ assert.deepEqual(gameFlow([],false),{changes:0,ties:0,leads:[null,null],runs:[null,null],bigRuns:[0,0],longest:null,leading:{home:0,away:0,tied:0},points:[{seconds:0,margin:0,score:[0,0],period:'Q1',clock:'10:00'}],droughts:[null,null],marks:[],end:0,length:2400});
 });
 
 test('Header keeps this season\x27s TV codes beside the club codes',()=>{

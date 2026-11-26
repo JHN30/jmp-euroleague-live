@@ -1,6 +1,5 @@
-import { Fragment } from "react";
 import type { GameState } from "../../../shared/model.ts";
-import { comparisonGroups, type Edge, type PointsSplit, type UnitRow } from "../lib/comparison.ts";
+import { comparisonGroups, type Chances, type PointsSplit, type UnitRow } from "../lib/comparison.ts";
 import { Compare } from "./charts.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
@@ -110,42 +109,53 @@ function UnitsTable({ units, codes }: { units: UnitRow[]; codes: [string, string
   );
 }
 
-/** "PAR vs CZV · Biggest edges: CZV bench 57-42 · PAR paint 46-34 · …", each code in its team colour. */
-function Heading({ codes, edges }: { codes: [string, string]; edges: Edge[] }) {
-  const code = (side: number) => <span className={`font-extrabold ${side ? "text-secondary" : "text-primary"}`}>{codes[side]}</span>;
+/** "PAR vs CZV", each code in its team colour: the key to the colours below. */
+function Heading({ codes }: { codes: [string, string] }) {
   return (
-    <h2 className="px-1 text-sm/5 font-bold tracking-tight" data-testid="edges">
-      {code(0)} vs {code(1)}
-      {edges.length > 0 && (
-        <span className="font-semibold text-base-content/80">
-          <span className="text-base-content/50"> · </span>Biggest edges:{" "}
-          {edges.map((e, i) => (
-            <Fragment key={e.what}>
-              {i > 0 && <span className="text-base-content/50"> · </span>}
-              <span className="whitespace-nowrap">
-                {code(e.team)} {e.what} <span className="tabular-nums">{e.values.join("-")}</span>
-              </span>
-            </Fragment>
-          ))}
-        </span>
-      )}
+    <h2 className="px-1 text-sm/5 font-bold tracking-tight" data-testid="matchup">
+      <span className="font-extrabold text-primary">{codes[0]}</span> vs <span className="font-extrabold text-secondary">{codes[1]}</span>
     </h2>
   );
 }
 
-/** Below xl, by group: points, game control, four factors, efficiency, rebounds, then starters vs bench. */
-const order = ["max-xl:order-1", "max-xl:order-3", "max-xl:order-4", "max-xl:order-5", "max-xl:order-6", "max-xl:order-2"];
+/** "CZV +2 extra chances" under the four factors, the code in its team colour; "Even extra chances" when level. */
+function ExtraChances({ chances, codes }: { chances: Chances; codes: [string, string] }) {
+  return (
+    <p className="h-[23px] text-center text-xs/[23px] font-semibold text-base-content/70" data-testid="extra-chances">
+      {chances.team === null ? (
+        "Even extra chances"
+      ) : (
+        <>
+          <span className={`font-extrabold ${chances.team ? "text-secondary" : "text-primary"}`}>{codes[chances.team]}</span>{" "}
+          <strong className="font-extrabold tabular-nums text-base-content">+{chances.size}</strong> extra chances
+        </>
+      )}
+    </p>
+  );
+}
 
 const notes: Record<string, string> = {
+  Shooting: "Made and attempted beside each percentage; a dot marks the better side",
+  Rebounds: "Box score totals. Tap a stat for its top players",
+  "Ball and defense": "Box score totals; team turnovers belong to no player. Tap a stat for its top players",
   "Where the points came from": "Twos, threes, and free throws, then where the points were scored",
-  "Four factors": "Shooting, turnovers, offensive rebounding, and free throws: the four things that decide most games",
-  Efficiency: "Possessions estimated from the box score; points per 100 of them",
-  "Rebounds, ball control, and fouls": "Box score totals; a dot marks the better side. Tap a stat for its top players",
   "Starters vs bench": "From the box score's starters; team rebounds and turnovers are left out of both",
-  "Game control": "Leads, runs, and scoring droughts from play-by-play; period points from the box score",
+  Efficiency: "Possessions estimated from the box score; points per 100 of them",
+  "Four factors":
+    "Shooting, turnovers, offensive rebounding, and free throws: the four things that decide most games. Extra chances = offensive rebounds + opponent turnovers - own turnovers",
+  "Rates and style": "How each team plays: shot mix, ball movement, and defense, as rates",
+  "Game flow": "Leads, runs, droughts, and clutch points from play-by-play; periods from the box score",
 };
 
-/** The two teams side by side: points by source, the four factors, efficiency, rebounds and ball control, units, and game control. */
+const columns = [
+  ["traditional", "Traditional"],
+  ["advanced", "Advanced"],
+] as const;
+
+/**
+ * The two teams side by side in two labelled columns, Traditional (shooting, rebounds, ball and defense, points by source,
+ * starters vs bench) and Advanced (efficiency, four factors, rates and style, game flow).
+ */
 export function TeamComparisonTab({ game }: { game: GameState }) {
   const h = game.data.header;
   const data = comparisonGroups({
@@ -156,32 +166,33 @@ export function TeamComparisonTab({ game }: { game: GameState }) {
     feed: game.data.shootinggraphic,
     final: game.phase === "final",
   });
-  // Three stacks of two panels from xl, the lower panel stretching so the columns end level; below that the six panels
-  // flow through one grid, points first and game control second (`order`).
-  const columns = [
-    [0, 2],
-    [1, 3],
-    [4, 5],
-  ];
+  // Side by side from lg, each column's last panel stretching so both end level; stacked below that.
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2" data-testid="team-comparison">
-      {h && <Heading codes={h.tvCodes} edges={data?.edges ?? []} />}
+      {h && <Heading codes={h.tvCodes} />}
       {data && h ? (
-        <div className="grid gap-2 lg:grid-cols-2 xl:grid-cols-3">
-          {columns.map((column) => (
-            <div key={column[0]} className="contents xl:grid xl:grid-rows-[auto_1fr] xl:gap-2" data-testid="comparison-column">
-              {column.map((i) => {
-                const g = data.groups[i];
-                return (
-                  <Panel key={g.title} className={order[i]}>
+        <div className="grid gap-2 lg:grid-cols-2">
+          {columns.map(([column, label]) => (
+            <div key={column} className="flex min-w-0 flex-col gap-2" data-testid="comparison-column">
+              <h2 className="micro-label px-1 pt-1" data-testid="column-heading">
+                {label}
+              </h2>
+              {data.groups
+                .filter((g) => g.column === column)
+                .map((g, i, all) => (
+                  <Panel key={g.title} className={i === all.length - 1 ? "flex-1" : ""}>
                     <div data-testid="comparison-group">
                       <PanelTitle title={g.title} note={notes[g.title]} />
-                      {i === 0 && <PointsBars split={data.split} codes={h.tvCodes} />}
-                      {i === 4 ? <UnitsTable units={data.units} codes={h.tvCodes} /> : <Compare rows={g.rows} compact codes={h.tvCodes} />}
+                      {g.title === "Where the points came from" && <PointsBars split={data.split} codes={h.tvCodes} />}
+                      {g.title === "Starters vs bench" ? (
+                        <UnitsTable units={data.units} codes={h.tvCodes} />
+                      ) : (
+                        <Compare rows={g.rows} compact codes={h.tvCodes} />
+                      )}
+                      {g.title === "Four factors" && <ExtraChances chances={data.chances} codes={h.tvCodes} />}
                     </div>
                   </Panel>
-                );
-              })}
+                ))}
             </div>
           ))}
         </div>

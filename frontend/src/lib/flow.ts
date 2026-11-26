@@ -37,6 +37,8 @@ export type GameFlow = {
   ties: number;
   leads: [FlowMoment | null, FlowMoment | null];
   runs: [FlowMoment | null, FlowMoment | null];
+  /** Each team's unanswered runs that reached 6 points, each counted once. */
+  bigRuns: [number, number];
   /** The longer run; the earlier one when both are as long. */
   longest: FlowMoment | null;
   /** Seconds each team led and the seconds tied, from 0:00 to `end`. */
@@ -96,6 +98,7 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
   const moments = keyMoments(plays).filter((m) => m.kind === "lead");
   const leads: GameFlow["leads"] = [null, null],
     runs: GameFlow["runs"] = [null, null];
+  const bigRuns: [number, number] = [0, 0];
   const leading = { home: 0, away: 0, tied: 0 };
   const points: FlowPoint[] = [{ seconds: 0, margin: 0, score: [0, 0], period: "Q1", clock: "10:00" }];
   const tipOff: Spot = { period: "Q1", clock: "10:00", score: [0, 0] };
@@ -135,10 +138,12 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
       const at: Spot = { period: play.period, clock: play.clock, score: play.score };
       dry(team, seconds, at);
       lastScored[team] = { seconds, at };
+      const before = run.team === team ? run.size : 0;
       run =
         run.team === team
           ? { ...run, size: run.size + gained }
           : { team, size: gained, from: seconds, start: { period: play.period, clock: play.clock, score: prev } };
+      if (before < 6 && run.size >= 6) bigRuns[team]++;
       if (run.size > (runs[team]?.size ?? 0)) runs[team] = { ...moment(team, run.size), from: run.from, start: run.start };
     }
     hold(seconds);
@@ -170,6 +175,7 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
     ties: moments.filter((m) => m.title === "Tied").length,
     leads,
     runs,
+    bigRuns,
     longest,
     leading,
     points,
