@@ -610,44 +610,77 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('the Game flow tab shows one summary strip, time leading, and a fixed-height lead tracker with peaks, runs, and period scores',{skip,timeout:90000},async()=>{
+test('the Game flow tab shows one summary strip, time leading, and a lead tracker that fills the screen, with peaks, best runs and droughts in their own lanes (text on a phone), lead changes, ties, period scores, and a readout',{skip,timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
- const heights=`(()=>{const r=e=>Math.round(document.querySelector(e).getBoundingClientRect().height);return [r('[data-testid=game-flow]'),r('[data-testid=lead-tracker]')]})()`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Game flow');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
-  // Game 66 final: 2 lead changes, 3 ties, PAR up by 18, RED (TV code CZV) up by 4, runs of 9-0 and 11-0 (the longest).
+  // Game 66 final: 2 lead changes, 3 ties, PAR up by 18, RED (TV code CZV) up by 4, runs of 9-0 and 11-0 (the longest),
+  // and longest droughts of 4:55 (PAR, Q4 into overtime) and 4:30 (CZV).
   const values=`[...document.querySelectorAll('[data-testid=flow-value]')].map(v=>v.textContent)`;
-  await waitFor<string[]>(browser,values,v=>v.join('|')==='2|3|+18|+4|9-0|11-0',10000,'the final summary strip');
+  await waitFor<string[]>(browser,values,v=>v.join('|')==='2|3|+18|+4|9-0|11-0|4:55|4:30',10000,'the final summary strip');
   const strip=await browser.evaluate<string>(`document.querySelector('[data-testid=flow-strip]').textContent`);
-  for(const detail of ['Q3 08:55 · 56-38','OT1 02:07 · 77-81','Q2 07:58 · 38-21','Q4 05:29 · 68-64'])assert.ok(strip.includes(detail),detail);
+  for(const detail of ['Q3 08:55 · 56-38','OT1 02:07 · 77-81','Q2 07:58 · 38-21','Q4 05:29 · 68-64','Q4 03:04 → OT1 03:09','Q3 03:02 → Q4 08:32'])assert.ok(strip.includes(detail),detail);
   assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=longest-run]').closest('.min-w-0').querySelector('[data-testid=flow-value]').textContent`),'11-0');
   // The chart draws once its panel width is measured, a frame after the strip.
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=lead-tracker]')`,v=>v,5000,'the lead tracker');
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=lead-tracker]').getAttribute('aria-label')`),/PAR led by up to 18; CZV led by up to 4; 2 lead changes/);
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=time-leading]').textContent`),/PAR led \d+:\d\d.*Tied.*CZV led/);
   const chart=await browser.evaluate<string>(`document.querySelector('[data-testid=lead-tracker]').textContent`);
-  for(const mark of ['+18','+4','9-0','11-0'])assert.ok(chart.includes(mark),mark);
+  for(const mark of ['+18','+4','9-0 run','11-0 run','4:55 drought','4:30 drought'])assert.ok(chart.includes(mark),mark);
   const scores=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=period-score]')].map(t=>t.textContent)`);
   assert.equal(scores.length,5,'four quarters and OT1');
   assert.equal(scores[0],'31-21');
   assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=turning-points]')&&!document.querySelector('[data-testid=margin-row]')`),true);
-  // The whole tab fits one screen: at most 500 px, the chart 280 px.
+  // Only each team's best run (a lane above the plot) and longest drought (a lane below it), no list of every run; 2
+  // lead-change ticks and 3 tie dots on the zero line. The phone notes are hidden from sm.
+  assert.deepEqual(await browser.evaluate<number[]>(`['run','drought'].map(k=>document.querySelectorAll('[data-testid='+k+'-bar]').length)`),[2,2]);
+  const lanes=await browser.evaluate<{runs:number,droughts:number,plot:number}>(`(()=>{const t=s=>Math.max(...[...document.querySelectorAll(s)].map(e=>e.getBoundingClientRect().top));return {runs:t('[data-testid=run-bar]'),droughts:t('[data-testid=drought-bar]'),plot:document.querySelector('[data-testid=peak] circle').getBoundingClientRect().top}})()`);
+  assert.ok(lanes.runs<lanes.plot&&lanes.droughts>lanes.plot,`runs above, droughts below: ${JSON.stringify(lanes)}`);
+  assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=runs-list]')&&!document.querySelector('[data-testid=flow-notes]').offsetParent`),true);
+  assert.deepEqual(await browser.evaluate<number[]>(`['change','tie'].map(k=>document.querySelectorAll('[data-testid=flow-mark-'+k+']').length)`),[2,3]);
+  // The tab fills the screen below the tab strip: the chart taller than 280 px and at most 480, the tab on screen.
   for(const [width,height] of [[1600,900],[1366,768]]){
    await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
-   await waitFor<number[]>(browser,heights,([all,chart])=>all<=500&&chart===280,5000,`the Game flow tab within 500 px at ${width} x ${height}`);
+   await tab(browser,'Dashboard');
+   await tab(browser,'Game flow');
+   const fit=await waitFor<{chart:number,bottom:number}>(browser,`(()=>{const r=e=>document.querySelector(e).getBoundingClientRect();return {chart:Math.round(r('[data-testid=lead-tracker]').height),bottom:Math.round(r('[data-testid=game-flow]').bottom)}})()`,v=>v.chart>280,5000,`a taller chart at ${width} x ${height}`);
+   assert.ok(fit.chart<=480&&fit.bottom<=height,`${width} x ${height}: ${JSON.stringify(fit)}`);
    assert.equal(await browser.evaluate<number>(scroll),0);
   }
+  // The readout: pointing at the chart shows the score at that basket and a guide line in place of the time-leading
+  // labels; leaving brings them back. Focused, the arrow keys step through the baskets.
+  const readout=`document.querySelector('[data-testid=flow-readout]')?.textContent??null`;
+  await browser.evaluate(`(()=>{const s=document.querySelector('[data-testid=lead-tracker]'),r=s.getBoundingClientRect();s.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width*0.55,clientY:r.top+r.height/2,bubbles:true}));return true})()`);
+  assert.match(await waitFor<string|null>(browser,readout,v=>!!v,3000,'the pointer readout')??'',/^Q3 \d\d:\d\d · \d+-\d+ · PAR \+\d+$/);
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=flow-guide]')&&!document.querySelector('[data-testid=time-leading-labels]')`),true);
+  await browser.evaluate(`document.querySelector('[data-testid=lead-tracker]').dispatchEvent(new PointerEvent('pointerout',{bubbles:true,relatedTarget:document.body})),true`);
+  await waitFor<string|null>(browser,readout,v=>v===null,3000,'the time-leading labels back');
+  await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+  await browser.evaluate(`document.querySelector('[data-testid=lead-tracker]').focus(),true`);
+  assert.equal(await waitFor<string|null>(browser,readout,v=>!!v,3000,'the readout on focus'),'OT1 00:17 · 85-82 · PAR +3','focus starts at the last basket');
+  await browser.evaluate(`document.querySelector('[data-testid=lead-tracker]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true})),true`);
+  assert.notEqual(await waitFor<string|null>(browser,readout,v=>v!=='OT1 00:17 · 85-82 · PAR +3',3000,'a step back'),null);
+  await browser.evaluate(`document.activeElement.blur(),true`);
+  await waitFor<string|null>(browser,readout,v=>v===null,3000,'blurred');
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
+  // On a phone the chart has no lanes; the best runs and longest droughts are text under it, with how the score went.
+  await tab(browser,'Dashboard');
+  await tab(browser,'Game flow');
+  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=flow-notes] li').length`,v=>v===4,5000,'the phone notes');
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=run-bar],[data-testid=drought-bar]').length`),0);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=flow-notes] li')].map(l=>l.textContent)`),[
+   'PAR 9-0 run · Q1 00:11 → Q2 07:58 · 29-21 → 38-21','CZV 11-0 run · Q4 07:57 → Q4 05:29 · 68-53 → 68-64',
+   'PAR 4:55 drought · Q4 03:04 → OT1 03:09 · 75-69 → 77-77','CZV 4:30 drought · Q3 03:02 → Q4 08:32 · 58-50 → 65-52']);
   // Before tip-off nothing has happened yet.
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Pregame').click(),true`);
-  await waitFor<string[]>(browser,values,v=>v.length===6&&v.every(x=>x==='-'),10000,'empty strip before tip-off');
+  await waitFor<string[]>(browser,values,v=>v.length===8&&v.every(x=>x==='-'),10000,'empty strip before tip-off');
   assert.equal(await browser.evaluate<boolean>(`!document.querySelector('[data-testid=lead-tracker]')&&document.querySelector('[data-testid=game-flow]').textContent.includes('The lead tracker starts at tip-off.')`),true);
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);

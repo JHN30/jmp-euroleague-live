@@ -5,7 +5,32 @@ import { keyMoments } from "./moments.ts";
  * A team's peak lead or best run: its size and the play that reached it (period, clock, and the score after it). A run
  * also has `from`, the game time of its first basket.
  */
-export type FlowMoment = { team: 0 | 1; size: number; period: string; clock: string; score: [number, number]; seconds: number; from?: number };
+export type FlowMoment = {
+  team: 0 | 1;
+  size: number;
+  period: string;
+  clock: string;
+  score: [number, number];
+  seconds: number;
+  from?: number;
+  /** A run's first basket: its period and clock, and the score just before it. */
+  start?: Spot;
+};
+
+/** A moment in the game: period, clock, and the score then. */
+export type Spot = { period: string; clock: string; score: [number, number] };
+
+/** A point on the lead tracker: a scoring play's game time, margin (home minus away), score, period, and clock. */
+export type FlowPoint = { seconds: number; margin: number; score: [number, number]; period: string; clock: string };
+
+/**
+ * A team's longest stretch of game time without a point: its length, its start and end in game seconds, and where it
+ * started (the team's last score, or tip-off) and ended (its next score, or the end so far), each with the score then.
+ */
+export type Drought = { seconds: number; start: number; end: number; from: Spot; to: Spot };
+
+/** Where the lead changed hands (`leader` is the new leader) or the game was tied, by game time. */
+export type FlowMark = { seconds: number; kind: "change" | "tie"; leader: 0 | 1 | null };
 
 export type GameFlow = {
   changes: number;
@@ -17,7 +42,11 @@ export type GameFlow = {
   /** Seconds each team led and the seconds tied, from 0:00 to `end`. */
   leading: { home: number; away: number; tied: number };
   /** The margin (home minus away) from each scoring play on, starting at 0 at 0:00. */
-  points: { seconds: number; margin: number }[];
+  points: FlowPoint[];
+  /** Each team's longest stretch without a point, from tip-off or its last score to its next score or `end`. */
+  droughts: [Drought | null, Drought | null];
+  /** Lead changes and ties, in game order (the ones `changes` and `ties` count). */
+  marks: FlowMark[];
   /** The game time the flow runs to: the latest play's, or the end of the last period once the game is final. */
   end: number;
   /** Regulation, or the end of the last overtime played: the chart's width. */
@@ -68,9 +97,17 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
   const leads: GameFlow["leads"] = [null, null],
     runs: GameFlow["runs"] = [null, null];
   const leading = { home: 0, away: 0, tied: 0 };
-  const points = [{ seconds: 0, margin: 0 }];
+  const points: FlowPoint[] = [{ seconds: 0, margin: 0, score: [0, 0], period: "Q1", clock: "10:00" }];
+  const tipOff: Spot = { period: "Q1", clock: "10:00", score: [0, 0] };
+  // Each team's last score (game time and where), for its droughts.
+  const lastScored = [{ seconds: 0, at: tipOff }, { seconds: 0, at: tipOff }];
+  const droughts: GameFlow["droughts"] = [null, null];
+  const dry = (team: 0 | 1, seconds: number, to: Spot) => {
+    const gap = seconds - lastScored[team].seconds;
+    if (gap > (droughts[team]?.seconds ?? 0)) droughts[team] = { seconds: gap, start: lastScored[team].seconds, end: seconds, from: lastScored[team].at, to };
+  };
   let prev: [number, number] = [0, 0],
-    run = { team: -1, size: 0, from: 0 },
+    run = { team: -1, size: 0, from: 0, start: tipOff },
     at = 0,
     margin = 0;
   const hold = (until: number) => {
@@ -95,18 +132,37 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
     for (const team of [0, 1] as const) {
       const gained = play.score[team] - prev[team];
       if (gained <= 0) continue;
-      run = run.team === team ? { ...run, size: run.size + gained } : { team, size: gained, from: seconds };
-      if (run.size > (runs[team]?.size ?? 0)) runs[team] = { ...moment(team, run.size), from: run.from };
+      const at: Spot = { period: play.period, clock: play.clock, score: play.score };
+      dry(team, seconds, at);
+      lastScored[team] = { seconds, at };
+      run =
+        run.team === team
+          ? { ...run, size: run.size + gained }
+          : { team, size: gained, from: seconds, start: { period: play.period, clock: play.clock, score: prev } };
+      if (run.size > (runs[team]?.size ?? 0)) runs[team] = { ...moment(team, run.size), from: run.from, start: run.start };
     }
     hold(seconds);
     margin = play.score[0] - play.score[1];
     const leader = margin > 0 ? 0 : 1;
     if (margin !== 0 && Math.abs(margin) > (leads[leader]?.size ?? 0)) leads[leader] = moment(leader, Math.abs(margin));
-    points.push({ seconds, margin });
+    points.push({ seconds, margin, score: play.score, period: play.period, clock: play.clock });
     prev = play.score;
   }
   const { end, length } = gameSpan(plays, final);
   hold(end);
+  // A drought still running counts up to the end: the last period's final buzzer once final, else the latest play.
+  const latest = plays.reduce<Play | null>((best, p) => ((elapsedSeconds(p) ?? -1) >= (best ? (elapsedSeconds(best) ?? -1) : -1) ? p : best), null);
+  if (latest && points.length > 1) {
+    const at: Spot = { period: latest.period, clock: final ? "00:00" : latest.clock, score: prev };
+    dry(0, end, at);
+    dry(1, end, at);
+  }
+  const marks: FlowMark[] = moments.flatMap((m) => {
+    const seconds = elapsedSeconds(m.play);
+    if (seconds === undefined || !m.score) return [];
+    const lead = m.score[0] - m.score[1];
+    return [{ seconds, kind: m.title === "Tied" ? ("tie" as const) : ("change" as const), leader: lead > 0 ? 0 : lead < 0 ? 1 : null }];
+  });
   const [home, away] = runs;
   const longest = !home || !away ? (home ?? away) : away.size > home.size || (away.size === home.size && away.seconds < home.seconds) ? away : home;
   return {
@@ -117,6 +173,8 @@ export function gameFlow(plays: Play[], final: boolean): GameFlow {
     longest,
     leading,
     points,
+    droughts,
+    marks,
     end,
     length,
   };

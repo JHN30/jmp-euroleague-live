@@ -106,8 +106,8 @@ test('an overtime game is longer, and a tie at the end of regulation counts',()=
  assert.equal(f.length,2700);
  assert.equal(f.ties,1);
  assert.equal(f.changes,1);
- assert.deepEqual(f.points.at(-1),{seconds:2520,margin:-3});
- assert.deepEqual(gameFlow([],false),{changes:0,ties:0,leads:[null,null],runs:[null,null],longest:null,leading:{home:0,away:0,tied:0},points:[{seconds:0,margin:0}],end:0,length:2400});
+ assert.deepEqual(f.points.at(-1),{seconds:2520,margin:-3,score:[80,83],period:'OT1',clock:'03:00'});
+ assert.deepEqual(gameFlow([],false),{changes:0,ties:0,leads:[null,null],runs:[null,null],longest:null,leading:{home:0,away:0,tied:0},points:[{seconds:0,margin:0,score:[0,0],period:'Q1',clock:'10:00'}],droughts:[null,null],marks:[],end:0,length:2400});
 });
 
 test('Header keeps this season\x27s TV codes beside the club codes',()=>{
@@ -117,4 +117,33 @@ test('Header keeps this season\x27s TV codes beside the club codes',()=>{
  assert.deepEqual(h.tvCodes,['PAR','CZV']);
  const blank=normalize('header',{...g.header,TVCodeB:''}) as Header;
  assert.equal(blank.tvCodes[1],'RED','falls back to the club code');
+});
+test('game 66: each best run and longest drought with where they started and ended and the score then, and the lead changes and ties',()=>{
+ const f=gameFlow(finals.find(g=>g.game==='66')!.plays,true);
+ const spot=(x:{period:string,clock:string,score:[number,number]})=>`${x.period} ${x.clock} ${x.score.join('-')}`;
+ assert.deepEqual(f.runs.map(r=>r&&`${r.size}: ${spot(r.start!)} -> ${r.period} ${r.clock} ${r.score.join('-')}`),['9: Q1 00:11 29-21 -> Q2 07:58 38-21','11: Q4 07:57 68-53 -> Q4 05:29 68-64']);
+ assert.deepEqual(f.droughts.map(d=>d&&`${d.seconds} ${d.end-d.start}: ${spot(d.from)} -> ${spot(d.to)}`),['295 295: Q4 03:04 75-69 -> OT1 03:09 77-77','270 270: Q3 03:02 58-50 -> Q4 08:32 65-52']);
+ assert.deepEqual(f.marks.map(m=>m.kind),['tie','change','tie','tie','change']);
+ assert.equal(f.marks.filter(m=>m.kind==='change').length,f.changes);
+ assert.equal(f.marks.filter(m=>m.kind==='tie').length,f.ties);
+ assert.deepEqual(f.marks.filter(m=>m.kind==='change').map(m=>m.leader),[1,0]);
+ assert.deepEqual(f.points[0],{seconds:0,margin:0,score:[0,0],period:'Q1',clock:'10:00'});
+ assert.deepEqual(f.points.at(-1),{seconds:f.points.at(-1)!.seconds,margin:3,score:[85,82],period:'OT1',clock:f.points.at(-1)!.clock});
+});
+test('every recording: droughts fit inside the game and each run starts from the score before its first basket',()=>{
+ for(const g of finals){
+  const f=gameFlow(g.plays,true);
+  for(const team of [0,1] as const){
+   const d=f.droughts[team];
+   assert.ok(d&&d.seconds>0&&d.seconds===d.end-d.start&&d.end<=f.end,`game ${g.game} drought ${team}`);
+   const r=f.runs[team];
+   if(r)assert.equal(r.score[team]-r.start!.score[team]>=r.size&&r.score[1-team]===r.start!.score[1-team],true,`game ${g.game} run ${team}`);
+  }
+ }
+});
+test('before tip-off: no runs, droughts, or marks; a team that never scores is dry from tip-off',()=>{
+ const empty=gameFlow([],false);
+ assert.deepEqual([empty.runs,empty.droughts,empty.marks],[[null,null],[null,null],[]]);
+ const one=gameFlow([play('Q1','08:00',[2,0]),play('Q1','06:00',[4,0])],false);
+ assert.deepEqual(one.droughts.map(d=>d&&`${d.seconds} ${d.from.clock}-${d.to.clock}`),['120 10:00-08:00','240 10:00-06:00'],'equal stretches: the first keeps it');
 });
