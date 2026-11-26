@@ -1,5 +1,6 @@
+import { Fragment } from "react";
 import type { GameState } from "../../../shared/model.ts";
-import { comparisonGroups, type PointsSplit } from "../lib/comparison.ts";
+import { comparisonGroups, type Edge, type PointsSplit, type UnitRow } from "../lib/comparison.ts";
 import { Compare } from "./charts.tsx";
 import { Empty, Panel, PanelTitle } from "./ui.tsx";
 
@@ -47,18 +48,100 @@ function PointsBars({ split, codes }: { split: [PointsSplit, PointsSplit]; codes
             ))}
           </div>
           <strong className="text-right text-sm/5 font-extrabold tabular-nums">{s.total}</strong>
+          {/* Phones: the parts as text, since the bar has no room for them. */}
+          <p className="col-start-2 col-end-4 -mt-1 text-[0.7rem] font-semibold tabular-nums text-base-content/70 sm:hidden" data-testid="points-text">
+            {parts.map(([k, label]) => `${label} ${s[k]}`).join(" · ")}
+          </p>
         </div>
       ))}
     </div>
   );
 }
 
+/** The better of two values: 0 or 1, or -1 on a tie. */
+const better = ([a, b]: [number, number], dir: "high" | "low") => (a === b ? -1 : (a > b) === (dir === "high") ? 0 : 1);
+
+/**
+ * Starters and bench side by side: Points, Rebounds, Assists, Steals, and Turnovers, each team's value under its code,
+ * a dot on the better one of each pair.
+ */
+function UnitsTable({ units, codes }: { units: UnitRow[]; codes: [string, string] }) {
+  const head = "micro-label px-1 text-center text-[0.65rem]";
+  const pair = (values: [number, number], dir: "high" | "low", first: boolean) => {
+    const best = better(values, dir);
+    return values.map((v, side) => (
+      <td key={side} className={`h-[23px] px-1 text-right text-sm font-extrabold ${side ? "text-secondary" : "text-primary"} ${first && side ? "pr-3" : ""}`}>
+        {best === side && <i className="mr-1 inline-block size-1.5 rounded-full bg-current align-middle" data-testid="better" aria-label="better" />}
+        {v}
+      </td>
+    ));
+  };
+  return (
+    <table className="w-full tabular-nums" data-testid="units">
+      <thead>
+        <tr>
+          <td />
+          <th colSpan={2} className={`${head} pr-3`}>
+            Starters
+          </th>
+          <th colSpan={2} className={head}>
+            Bench
+          </th>
+        </tr>
+        <tr className="text-right text-xs font-extrabold">
+          <td />
+          {[0, 1, 0, 1].map((side, i) => (
+            <th key={i} className={`px-1 ${side ? "text-secondary" : "text-primary"} ${i === 1 ? "pr-3" : ""}`}>
+              {codes[side]}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {units.map((u) => (
+          <tr key={u.label} className="border-t border-base-300/60">
+            <th className="text-left text-xs font-semibold text-base-content/70">{u.label}</th>
+            {pair(u.starters, u.better, true)}
+            {pair(u.bench, u.better, false)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** "PAR vs CZV · Biggest edges: CZV bench 57-42 · PAR paint 46-34 · …", each code in its team colour. */
+function Heading({ codes, edges }: { codes: [string, string]; edges: Edge[] }) {
+  const code = (side: number) => <span className={`font-extrabold ${side ? "text-secondary" : "text-primary"}`}>{codes[side]}</span>;
+  return (
+    <h2 className="px-1 text-sm/5 font-bold tracking-tight" data-testid="edges">
+      {code(0)} vs {code(1)}
+      {edges.length > 0 && (
+        <span className="font-semibold text-base-content/80">
+          <span className="text-base-content/50"> · </span>Biggest edges:{" "}
+          {edges.map((e, i) => (
+            <Fragment key={e.what}>
+              {i > 0 && <span className="text-base-content/50"> · </span>}
+              <span className="whitespace-nowrap">
+                {code(e.team)} {e.what} <span className="tabular-nums">{e.values.join("-")}</span>
+              </span>
+            </Fragment>
+          ))}
+        </span>
+      )}
+    </h2>
+  );
+}
+
+/** Below xl, by group: points, game control, four factors, efficiency, rebounds, then starters vs bench. */
+const order = ["max-xl:order-1", "max-xl:order-3", "max-xl:order-4", "max-xl:order-5", "max-xl:order-6", "max-xl:order-2"];
+
 const notes: Record<string, string> = {
   "Where the points came from": "Twos, threes, and free throws, then where the points were scored",
   "Four factors": "Shooting, turnovers, offensive rebounding, and free throws: the four things that decide most games",
   Efficiency: "Possessions estimated from the box score; points per 100 of them",
-  "Rebounds, ball control, and fouls": "Box score totals; a dot marks the better side",
-  "Starters vs bench": "From the box score's starters; team turnovers are left out of both",
+  "Rebounds, ball control, and fouls": "Box score totals; a dot marks the better side. Tap a stat for its top players",
+  "Starters vs bench": "From the box score's starters; team rebounds and turnovers are left out of both",
   "Game control": "Leads, runs, and scoring droughts from play-by-play; period points from the box score",
 };
 
@@ -73,20 +156,16 @@ export function TeamComparisonTab({ game }: { game: GameState }) {
     feed: game.data.shootinggraphic,
     final: game.phase === "final",
   });
-  // Three stacks of two panels from xl, the lower panel stretching so the columns end level; below that the six panels flow in this order through one grid.
+  // Three stacks of two panels from xl, the lower panel stretching so the columns end level; below that the six panels
+  // flow through one grid, points first and game control second (`order`).
   const columns = [
     [0, 2],
     [1, 3],
     [4, 5],
   ];
   return (
-    <div className="grid gap-2" data-testid="team-comparison">
-      {h && (
-        <h2 className="px-1 text-sm/5 font-bold tracking-tight">
-          <span className="font-extrabold text-primary">{h.tvCodes[0]}</span> vs{" "}
-          <span className="font-extrabold text-secondary">{h.tvCodes[1]}</span>
-        </h2>
-      )}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2" data-testid="team-comparison">
+      {h && <Heading codes={h.tvCodes} edges={data?.edges ?? []} />}
       {data && h ? (
         <div className="grid gap-2 lg:grid-cols-2 xl:grid-cols-3">
           {columns.map((column) => (
@@ -94,11 +173,11 @@ export function TeamComparisonTab({ game }: { game: GameState }) {
               {column.map((i) => {
                 const g = data.groups[i];
                 return (
-                  <Panel key={g.title}>
+                  <Panel key={g.title} className={order[i]}>
                     <div data-testid="comparison-group">
                       <PanelTitle title={g.title} note={notes[g.title]} />
                       {i === 0 && <PointsBars split={data.split} codes={h.tvCodes} />}
-                      <Compare rows={g.rows} />
+                      {i === 4 ? <UnitsTable units={data.units} codes={h.tvCodes} /> : <Compare rows={g.rows} compact codes={h.tvCodes} />}
                     </div>
                   </Panel>
                 );

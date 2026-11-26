@@ -4,7 +4,7 @@ import {readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../backend/src/recordings.ts';
 import {normalize} from '../backend/src/adapters.ts';
-import {comparisonGroups,longestDroughts} from '../frontend/src/lib/comparison.ts';
+import {comparisonGroups} from '../frontend/src/lib/comparison.ts';
 import type {Comparison,Header,Play,Player,Shot,TeamBox} from '../shared/model.ts';
 const dir=fileURLToPath(new URL('../backend/data/',import.meta.url));
 const games=readdirSync(dir).filter(f=>f.endsWith('.json.gz')).map(f=>{
@@ -44,10 +44,15 @@ test('every recorded game: points split adds up, starters and bench add up, pain
    assert.equal(s.two+s.three+s.ft,s.total,`game ${g.game} split`);
    const tot=g.inputs.box[side].totals;
    const key=side?'away':'home';
-   for(const [stat,f] of [['points','points'],['assists','assists'],['steals','steals']] as const)
-    assert.equal((find(g.data,`Starters' ${stat}`)[key] as number)+(find(g.data,`Bench ${stat}`)[key] as number),tot[f as keyof Player],`game ${g.game} ${stat}`);
-   const units=(find(g.data,"Starters' turnovers")[key] as number)+(find(g.data,'Bench turnovers')[key] as number);
-   assert.ok(units<=tot.turnovers,`game ${g.game} turnovers leave out the team's own`);
+   const unit=(label:string)=>{const u=g.data.units.find(x=>x.label===label)!;return u.starters[side]+u.bench[side];};
+   for(const [label,f] of [['Points','points'],['Assists','assists'],['Steals','steals']] as const)
+    assert.equal(unit(label),tot[f],`game ${g.game} ${label}`);
+   assert.ok(unit('Turnovers')<=tot.turnovers&&unit('Rebounds')<=tot.rebounds,`game ${g.game} turnovers and rebounds leave out the team's own`);
+   // Leaders: at most two per team, each figure positive and no more than the team's.
+   for(const r of g.data.groups.flatMap(x=>x.rows).filter(r=>r.leaders)){
+    const figures=r.leaders![side].split(' · ').filter(Boolean).map(x=>Number(x.split(' ').at(-1)));
+    assert.ok(figures.length<=2&&figures.every(v=>v>0&&v<=(r[key] as number)),`game ${g.game} ${r.label} leaders`);
+   }
    assert.ok((find(g.data,'Points in the paint')[key] as number)<=s.two,`game ${g.game} paint`);
   }
  }
@@ -66,29 +71,40 @@ test('biggest run and its score span match the Comparison feed in every recorded
  }
 });
 
-test('scoring droughts, best periods, three-point attempt rate, PIR, and timeouts',()=>{
- let n=0;
- const play=(period:string,clock:string,score:[number,number]|null):Play=>({id:String(++n),order:n,period,clock,team:'',player:'',playerId:'',description:'',type:'',score});
- // Home scores at 1:00 and 9:00 (an 8:00 wait); away only at 2:00, then nothing to the 10:00 mark (8:00 as well).
- const plays=[play('Q1','09:00',[2,0]),play('Q1','08:00',[2,3]),play('Q1','07:00',null),play('Q1','01:00',[4,3])];
- assert.deepEqual(longestDroughts(plays,600),[480,480]);
- assert.deepEqual(longestDroughts(plays,540),[480,420],'live: the wait runs to the latest play');
- assert.deepEqual(longestDroughts([],0),[0,0]);
- // Game 66: Partizan's best period was Q1 (31), Zvezda's Q4 (25); the droughts are shown as game time.
+test('scoring droughts, best periods, three-point attempt rate, PIR, timeouts, edges, units, and leaders',()=>{
+ // Game 66: Partizan's best period was Q1 (31), Zvezda's Q4 (25); the droughts (Game flow's) are shown as game time with
+ // where they began.
  const g=games.find(x=>x.game==='66')!,d=g.data;
  const best=find(d,'Best period');
  assert.deepEqual([best.home,best.away,best.detail],[31,25,['Q1','Q4']]);
- const drought=find(d,'Longest scoring drought');
+ const drought=find(d,'Longest drought');
  assert.deepEqual([drought.home,drought.away,drought.display,drought.better],[295,270,['4:55','4:30'],'low']);
+ assert.deepEqual(drought.detail,['from Q4 3:04','from Q3 3:02']);
+ // The three biggest point differences: Zvezda's bench, Partizan's paint, Zvezda's free throws.
+ assert.deepEqual(d.edges,[{team:1,what:'bench',values:[57,42]},{team:0,what:'paint',values:[46,34]},{team:1,what:'free throws',values:[20,12]}]);
+ assert.deepEqual(d.units.map(u=>[u.label,...u.starters,...u.bench,u.better]),[
+  ['Points',43,25,42,57,'high'],['Rebounds',14,11,19,20,'high'],
+  ['Assists',7,6,5,7,'high'],['Steals',1,2,4,4,'high'],['Turnovers',8,3,7,8,'low']]);
+ const reb=find(d,'Total rebounds');
+ const top=(side:0|1)=>g.inputs.box[side].players.map(p=>p.rebounds).sort((a,b)=>b-a).slice(0,2).join(',');
+ assert.deepEqual(reb.leaders!.map(l=>l.split(' · ').map(x=>x.split(' ').at(-1)).join(',')),[top(0),top(1)]);
+ assert.deepEqual(reb.leaders,['K. Hayes 8 · L. Stevens 6','J. Nwora 8 · C. Jones 4']);
+ assert.deepEqual(find(d,'Blocks').leaders,['K. Hayes 3',''],'zeros are left out');
+ assert.match(reb.leaders![0],/^[A-Z]\. \S.* \d+ · [A-Z]\. \S.* \d+$/);
+ // Team fouls repeat Fouls committed in game 66, so the row is left out; it shows when Header's figure differs.
+ assert.equal(find(d,'Team fouls'),undefined);
+ const odd=comparisonGroups({...g.inputs,header:{...g.inputs.header,fouls:[26,20]}})!;
+ assert.deepEqual([find(odd,'Team fouls').home,find(odd,'Team fouls').away],[26,20]);
  const t=g.inputs.box[0].totals,[,threeA]=made(t.three),[,twoA]=made(t.two);
  assert.equal(find(d,'Three-point attempt rate').home,Math.round(1000*threeA/(twoA+threeA))/10);
  assert.equal(find(d,'PIR').home,t.pir);
  assert.deepEqual([find(d,'Timeouts taken').home,find(d,'Timeouts taken').away],g.inputs.header.timeouts);
- // Every figure appears once, and the three columns carry the same number of lines (the points bars count as two).
+ // Every figure appears once, and the three columns carry about the same number of lines (the points bars count as
+ // two, the units table as its two header lines and five rows).
  const labels=d.groups.flatMap(x=>x.rows).map(r=>r.label);
  assert.equal(new Set(labels).size,labels.length);
  const lines=(i:number)=>d.groups[i].rows.filter((r,j,rows)=>!(r.shared&&rows[j-1]?.shared)).length;
- assert.deepEqual([2+lines(0)+lines(2),lines(1)+lines(3),lines(4)+lines(5)],[15,15,15]);
+ assert.deepEqual([2+lines(0)+lines(2),lines(1)+lines(3),2+d.units.length+lines(5)],[15,14,14]);
 });
 
 test('no data, and zero denominators, give nothing to show',()=>{

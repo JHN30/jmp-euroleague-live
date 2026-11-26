@@ -1,13 +1,18 @@
 import type { Comparison, Header, Play, Player, Shot, TeamBox } from "../../../shared/model.ts";
 import { shots, TEAM_FOULS_HINT, totals, type StatGroup, type StatRow } from "./boxstats.ts";
-import { elapsedSeconds, gameFlow, type FlowMoment } from "./flow.ts";
+import { playerName } from "./events.ts";
+import { gameFlow, type Drought, type FlowMoment } from "./flow.ts";
 import { gameTime } from "./format.ts";
 import { periodColumns } from "./quarters.ts";
 import { hasLocation, shotZone } from "./zones.ts";
 
 /** One team's points by shot type, for the stacked bar. */
 export type PointsSplit = { two: number; three: number; ft: number; total: number };
-export type TeamComparisonData = { groups: StatGroup[]; split: [PointsSplit, PointsSplit] };
+/** One stat for the starters and the bench, each as [home, away]; `better` says whether more or fewer wins. */
+export type UnitRow = { label: string; starters: [number, number]; bench: [number, number]; better: "high" | "low" };
+/** One of the biggest point differences: the team ahead, what it is ("paint"), and both values, the leader's first. */
+export type Edge = { team: 0 | 1; what: string; values: [number, number] };
+export type TeamComparisonData = { groups: StatGroup[]; split: [PointsSplit, PointsSplit]; units: UnitRow[]; edges: Edge[] };
 
 type Inputs = {
   box: TeamBox[] | undefined;
@@ -44,25 +49,20 @@ function runSpan(run: FlowMoment | null) {
   return `${score(start)} → ${score(run.score)}`;
 }
 
-/**
- * Each team's longest stretch of game time without scoring, in seconds: from the tip to its first points, between its
- * scoring plays, and from its last points to `end`.
- */
-export function longestDroughts(plays: Play[], end: number): [number, number] {
-  const longest: [number, number] = [0, 0],
-    since: [number, number] = [0, 0];
-  let prev: [number, number] = [0, 0];
-  for (const play of plays) {
-    const seconds = elapsedSeconds(play);
-    if (!play.score || seconds === undefined) continue;
-    for (const side of [0, 1] as const) {
-      if (play.score[side] <= prev[side]) continue;
-      longest[side] = Math.max(longest[side], seconds - since[side]);
-      since[side] = seconds;
-    }
-    prev = play.score;
-  }
-  return [Math.max(longest[0], end - since[0]), Math.max(longest[1], end - since[1])];
+/** Where a drought began, short enough to sit beside its length on a laptop: "from Q4 3:04". */
+const droughtStart = (d: Drought | null) => (d ? `from ${d.from.period} ${d.from.clock.replace(/^0/, "")}` : "");
+
+/** Each team's top two players for a stat, "C. Jones 7 · A. Lakic 6", leaving out zeros; ties keep box order. */
+function leadersOf(sides: TeamBox[], value: (p: Player) => number): [string, string] {
+  return sides.map((t) =>
+    t.players
+      .map((p) => ({ name: playerName(p.name), v: value(p) }))
+      .filter((p) => p.v > 0)
+      .sort((a, b) => b.v - a.v)
+      .slice(0, 2)
+      .map((p) => `${p.name} ${p.v}`)
+      .join(" · "),
+  ) as [string, string];
 }
 
 /** Each team's highest-scoring period: its points and the period's label; null before any period has points. */
@@ -117,13 +117,42 @@ export function comparisonGroups({ box, header, plays, points, feed, final }: In
     sides.map((t) => t.players.filter((p) => p.starter === starter).reduce((s, p) => s + value(p), 0)) as [number, number];
 
   const flow = gameFlow(plays, final);
-  const droughts = longestDroughts(plays, flow.end);
+  const droughts: [number, number] = [flow.droughts[0]?.seconds ?? 0, flow.droughts[1]?.seconds ?? 0];
   const periods = bestPeriods(box);
   const fouls = header.fouls;
   const split = both((p, t) => ({ two: 2 * t.twoMade, three: 3 * t.threes, ft: t.ftm, total: p.points }));
+  const lead = (value: (p: Player) => number) => ({ leaders: leadersOf(sides, value) });
+  const units = (
+    [
+      ["Points", (p: Player) => p.points, "high"],
+      ["Rebounds", (p: Player) => p.rebounds, "high"],
+      ["Assists", (p: Player) => p.assists, "high"],
+      ["Steals", (p: Player) => p.steals, "high"],
+      ["Turnovers", (p: Player) => p.turnovers, "low"],
+    ] as const
+  ).map(([label, value, better]): UnitRow => ({ label, starters: unit(true, value), bench: unit(false, value), better }));
+  // The biggest point differences, largest first; a tie keeps this order, and a level one is left out.
+  const edges = (
+    [
+      ["paint", paint],
+      ["fast breaks", fromFeed("Fast-break points")],
+      ["second chances", fromFeed("Second-chance points")],
+      ["off turnovers", fromFeed("Points off turnovers")],
+      ["bench", units[0].bench],
+      ["threes", [split[0].three, split[1].three]],
+      ["free throws", [split[0].ft, split[1].ft]],
+    ] as [string, [number | null, number | null]][]
+  )
+    .flatMap(([what, [h, a]]) => (h === null || a === null || h === a ? [] : [{ what, h, a }]))
+    .sort((x, y) => Math.abs(y.h - y.a) - Math.abs(x.h - x.a))
+    .slice(0, 3)
+    .map(({ what, h, a }): Edge => ({ team: h > a ? 0 : 1, what, values: h > a ? [h, a] : [a, h] }));
+  const foulsDiffer = (fouls[0] !== null || fouls[1] !== null) && (fouls[0] !== home.foulsCommitted || fouls[1] !== away.foulsCommitted);
 
   return {
     split,
+    units,
+    edges,
     groups: [
       {
         title: "Where the points came from",
@@ -168,38 +197,29 @@ export function comparisonGroups({ box, header, plays, points, feed, final }: In
             decimals: 1,
             note: "Share of field-goal attempts taken from three",
           }),
-          row("PIR", both((p) => p.pir), { better: "high" }),
+          row("PIR", both((p) => p.pir), { better: "high", ...lead((p) => p.pir) }),
         ],
       },
       {
         title: "Rebounds, ball control, and fouls",
         rows: [
-          row("Offensive rebounds", both((p) => p.offRebounds), { better: "high" }),
-          row("Defensive rebounds", both((p) => p.defRebounds), { better: "high" }),
-          row("Total rebounds", both((p) => p.rebounds), { better: "high" }),
-          row("Assists", both((p) => p.assists), { better: "high" }),
+          row("Offensive rebounds", both((p) => p.offRebounds), { better: "high", ...lead((p) => p.offRebounds) }),
+          row("Defensive rebounds", both((p) => p.defRebounds), { better: "high", ...lead((p) => p.defRebounds) }),
+          row("Total rebounds", both((p) => p.rebounds), { better: "high", ...lead((p) => p.rebounds) }),
+          row("Assists", both((p) => p.assists), { better: "high", ...lead((p) => p.assists) }),
           row("Assists per turnover", both((p) => div(p.assists, p.turnovers, 1)), { decimals: 1, better: "high" }),
           row("Assisted field goals %", both((p, t) => div(p.assists, t.fgm)), { decimals: 1, better: "high" }),
-          row("Steals", both((p) => p.steals), { better: "high" }),
-          row("Turnovers", both((p) => p.turnovers), { better: "low" }),
-          row("Blocks", both((p) => p.blocks), { better: "high" }),
-          row("Fouls committed", both((p) => p.foulsCommitted), { better: "low" }),
-          ...(fouls[0] !== null || fouls[1] !== null ? [row("Team fouls", fouls, { better: "low", hint: TEAM_FOULS_HINT })] : []),
+          row("Steals", both((p) => p.steals), { better: "high", ...lead((p) => p.steals) }),
+          row("Turnovers", both((p) => p.turnovers), { better: "low", ...lead((p) => p.turnovers) }),
+          row("Blocks", both((p) => p.blocks), { better: "high", ...lead((p) => p.blocks) }),
+          row("Fouls committed", both((p) => p.foulsCommitted), { better: "low", ...lead((p) => p.foulsCommitted) }),
+          // Header's team fouls only when they differ from the box score's (technical and unsportsmanlike fouls).
+          ...(foulsDiffer ? [row("Team fouls", fouls, { better: "low", hint: TEAM_FOULS_HINT })] : []),
         ],
       },
       {
         title: "Starters vs bench",
-        rows: (
-          [
-            ["points", (p: Player) => p.points, "high"],
-            ["assists", (p: Player) => p.assists, "high"],
-            ["steals", (p: Player) => p.steals, "high"],
-            ["turnovers", (p: Player) => p.turnovers, "low"],
-          ] as const
-        ).flatMap(([stat, value, better]) => [
-          row(`Starters' ${stat}`, unit(true, value), { better }),
-          row(`Bench ${stat}`, unit(false, value), { better }),
-        ]),
+        rows: [],
       },
       {
         title: "Game control",
@@ -221,10 +241,11 @@ export function comparisonGroups({ box, header, plays, points, feed, final }: In
           }),
           row("Lead changes", [flow.changes, null], { shared: true }),
           row("Ties", [flow.ties, null], { shared: true }),
-          row("Longest scoring drought", droughts, {
+          row("Longest drought", droughts, {
             better: "low",
             display: [gameTime(droughts[0]), gameTime(droughts[1])],
-            note: "The longest stretch of game time without a point",
+            detail: [droughtStart(flow.droughts[0]), droughtStart(flow.droughts[1])],
+            note: "The longest stretch of game time without a point, and when it began",
           }),
           row("Best period", [periods[0]?.points ?? null, periods[1]?.points ?? null], {
             better: "high",
