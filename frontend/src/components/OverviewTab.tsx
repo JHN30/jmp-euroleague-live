@@ -1,11 +1,11 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { GameSchedule, GameState, Header, Play, TeamBox } from "../../../shared/model.ts";
 import { teamStatGroups } from "../lib/boxstats.ts";
 import { fullName } from "../lib/events.ts";
 import { startText } from "../lib/format.ts";
 import { displayPeriod, gameStatus, type GameStatus } from "../lib/moments.ts";
 import { crowd, headerDate, readable } from "../lib/overview.ts";
-import { periodColumns, periodNumber, periodPlayed, runningScores } from "../lib/quarters.ts";
+import { periodColumns, periodNumber, periodPlayed, runningScores, timeoutsTaken, type TimeoutBlock } from "../lib/quarters.ts";
 import { currentPeriod, currentScore, reconcileBox } from "../lib/scoring.ts";
 import { focusRing, statusTone } from "../lib/styles.ts";
 import { shortName, sideCodes } from "../lib/teams.ts";
@@ -44,6 +44,42 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
+/**
+ * The game in one line above the facts: who won and how, or who leads (or "Tied") while it is on, with the leading
+ * team's name in its colour. No line before tip-off or before any score.
+ */
+function Result({ game, h }: { game: GameState; h: Header }) {
+  const score = currentScore(game.data);
+  const on = game.phase === "in-progress" || game.phase === "finalizing";
+  if (!score || (game.phase !== "final" && !on) || (on && score[0] + score[1] === 0)) return null;
+  const [a, b] = score;
+  const side: 0 | 1 = a >= b ? 0 : 1;
+  const shown = `${Math.max(a, b)}–${Math.min(a, b)}`;
+  const overtimes = periodColumns(game.data.boxscore).filter((c) => c.n > 4 && periodPlayed(game.data.boxscore ?? [], c.key, c.n, periodNumber(currentPeriod(game.data)))).length;
+  const extra = overtimes === 1 ? " in overtime" : overtimes > 1 ? ` after ${overtimes} overtimes` : "";
+  const name = (
+    <span className={side === 0 ? "text-primary" : "text-secondary"}>
+      <TeamName full={readable(side === 0 ? h.home : h.away)} short={shortName(game.schedule, side)} />
+    </span>
+  );
+  return (
+    <p className="text-base font-extrabold sm:col-span-2" data-testid="overview-result">
+      {a === b && game.phase !== "final" ? (
+        `Tied ${a}–${b}`
+      ) : game.phase === "final" ? (
+        <>
+          {name} won {shown}
+          {extra}
+        </>
+      ) : (
+        <>
+          {name} lead {shown}
+        </>
+      )}
+    </p>
+  );
+}
+
 /** The game facts in two columns from `sm` up: status, competition, and phase; then tip-off, arena, and attendance. */
 function GamePanel({ game, h, plays }: { game: GameState; h: Header; plays: Play[] }) {
   const s = status(game, h, plays);
@@ -53,6 +89,7 @@ function GamePanel({ game, h, plays }: { game: GameState; h: Header; plays: Play
   const people = crowd(h.attendance, game.schedule?.capacity);
   return (
     <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+      <Result game={game} h={h} />
       <Facts
         rows={[
           [
@@ -98,7 +135,13 @@ function GamePanel({ game, h, plays }: { game: GameState; h: Header; plays: Play
 function PeriodTable({ box, codes, period }: { box: TeamBox[]; codes: [string, string]; period: number }) {
   const columns = periodColumns(box);
   const after = runningScores(box, columns.map((c) => c.key));
-  const cell = "px-2 py-1 text-right tabular-nums first:text-left";
+  // Tight cells and a smaller Score row on phones, so one overtime still fits 320 px without scrolling.
+  const cell = "px-0.5 py-1 text-right tabular-nums first:text-left min-[400px]:px-1.5 sm:px-2";
+  // The team that scored more in a played period shows that value in its colour; ties stay plain.
+  const won = (key: string, i: number) => {
+    const [a, b] = box.slice(0, 2).map((t) => t.quarters[key] ?? 0);
+    return i === 0 ? a > b : b > a;
+  };
   const line = "border-b border-base-300/60";
   const dash = <span className="text-base-content/60">–</span>;
   return (
@@ -131,14 +174,18 @@ function PeriodTable({ box, codes, period }: { box: TeamBox[]; codes: [string, s
                 {codes[i] || readable(t.name)}
               </th>
               {columns.map(({ key, n }) => (
-                <td key={key} className={`${cell} ${line}`}>
+                <td
+                  key={key}
+                  className={`${cell} ${line} ${periodPlayed(box, key, n, period) && won(key, i) ? `font-extrabold ${i === 0 ? "text-primary" : "text-secondary"}` : ""}`}
+                  data-won={periodPlayed(box, key, n, period) && won(key, i) ? "" : undefined}
+                >
                   {periodPlayed(box, key, n, period) ? (t.quarters[key] ?? "–") : dash}
                 </td>
               ))}
               <td className={`${cell} ${line} font-extrabold`}>{t.totals.points}</td>
             </tr>
           ))}
-          <tr className="text-xs text-base-content/70" data-testid="running-scores">
+          <tr className="text-[0.7rem] text-base-content/70 sm:text-xs" data-testid="running-scores">
             <th scope="row" className={`${cell} font-semibold`}>
               Score
             </th>
@@ -155,25 +202,34 @@ function PeriodTable({ box, codes, period }: { box: TeamBox[]; codes: [string, s
   );
 }
 
-/** Timeouts taken as filled pips: five per game, more once overtime adds them. */
-function Timeouts({ taken, tone }: { taken: number; tone: string }) {
-  const pips = Math.max(5, taken);
+/** A team's timeouts taken of each block's limit: "1st half 1/2 · 2nd half 1/3 · OT 0/1". */
+function Timeouts({ blocks, side }: { blocks: TimeoutBlock[]; side: 0 | 1 }) {
   return (
-    <span className="inline-flex items-center gap-1" aria-label={`${taken} timeouts taken`}>
-      {Array.from({ length: pips }, (_, i) => (
-        <i key={i} className={`size-2 rounded-full ${i < taken ? tone : "border border-base-content/30"}`} />
+    <span className="tabular-nums" data-testid="overview-timeouts">
+      {/* Each block stays whole; the line wraps between blocks. */}
+      {blocks.map((b, i) => (
+        <Fragment key={b.label}>
+          {i > 0 && <span className="text-base-content/50"> · </span>}
+          <span className="whitespace-nowrap">
+            <span className="text-base-content/70">{b.label}</span>{" "}
+            <span className="font-semibold">
+              {b.taken[side]}
+              <span className="text-base-content/60">/{b.limit}</span>
+            </span>
+          </span>
+        </Fragment>
       ))}
-      <span className="ml-1 tabular-nums">{taken}</span>
     </span>
   );
 }
 
-/** Per team its name and code, then coach and timeouts on one line; the referees on one line under both. */
-function TeamsPanel({ h, schedule }: { h: Header; schedule: GameSchedule | undefined }) {
+/** Per team its name and code, its coach, then its timeouts per half and overtime; the referees on one line under both. */
+function TeamsPanel({ h, plays, schedule }: { h: Header; plays: Play[]; schedule: GameSchedule | undefined }) {
   const teams = [
-    { name: h.home, code: sideCodes(h)[0], text: "text-primary", fill: "bg-primary", edge: "border-primary" },
-    { name: h.away, code: sideCodes(h)[1], text: "text-secondary", fill: "bg-secondary", edge: "border-secondary" },
+    { name: h.home, code: sideCodes(h)[0], text: "text-primary", edge: "border-primary" },
+    { name: h.away, code: sideCodes(h)[1], text: "text-secondary", edge: "border-secondary" },
   ];
+  const timeouts = timeoutsTaken(plays, [h.homeCode, h.awayCode]);
   return (
     <div className="grid gap-3">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -185,17 +241,15 @@ function TeamsPanel({ h, schedule }: { h: Header; schedule: GameSchedule | undef
               </span>{" "}
               <span className="text-xs font-bold text-base-content/65">{t.code}</span>
             </p>
-            <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-              <span className="min-w-0">
-                <span className="micro-label mr-1.5">Coach</span>
-                <span className="font-semibold" data-testid="overview-coach">
-                  {fullName(h.coaches[i]) || "—"}
-                </span>
+            <p className="mt-1 text-sm">
+              <span className="micro-label mr-1.5">Coach</span>
+              <span className="font-semibold" data-testid="overview-coach">
+                {fullName(h.coaches[i]) || "—"}
               </span>
-              <span className="inline-flex items-center">
-                <span className="micro-label mr-1.5">Timeouts</span>
-                <Timeouts taken={h.timeouts[i]} tone={t.fill} />
-              </span>
+            </p>
+            <p className="mt-1 text-sm">
+              <span className="micro-label mr-1.5">Timeouts</span>
+              <Timeouts blocks={timeouts} side={i as 0 | 1} />
             </p>
           </div>
         ))}
@@ -207,7 +261,7 @@ function TeamsPanel({ h, schedule }: { h: Header; schedule: GameSchedule | undef
             {h.referees.map((r, i) => (
               <span key={r} role="listitem">
                 {i > 0 && <span className="text-base-content/50"> · </span>}
-                {fullName(r)}
+                <span className="whitespace-nowrap">{fullName(r)}</span>
               </span>
             ))}
           </span>
@@ -247,8 +301,8 @@ export function OverviewTab({ game, plays, onCompare }: { game: GameState; plays
           )}
         </Panel>
         <Panel className="flex-1">
-          <PanelTitle title="Teams and officials" note="Timeouts taken for the whole game" />
-          {h ? <TeamsPanel h={h} schedule={game.schedule} /> : <Empty text="Not available yet." />}
+          <PanelTitle title="Teams and officials" note="Timeouts taken of each half's or overtime's limit" />
+          {h ? <TeamsPanel h={h} plays={plays} schedule={game.schedule} /> : <Empty text="Not available yet." />}
         </Panel>
       </div>
       <Panel>

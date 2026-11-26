@@ -85,3 +85,32 @@ export function timeoutsLeft(plays: Play[], codes: [string, string], period: str
   });
   return [left[0], left[1]];
 }
+
+/** One block of timeouts: its label, its limit, and how many each team (home first) took in it. */
+export type TimeoutBlock = { label: string; limit: number; taken: [number, number] };
+
+/**
+ * Timeouts taken per block from the teams' own `TOUT` plays (not TV timeouts): the 1st and 2nd half always, then each
+ * overtime once played, labelled "OT" when there is one and "OT1", "OT2"… when there are more.
+ */
+export function timeoutsTaken(plays: Play[], codes: [string, string]): TimeoutBlock[] {
+  const overtimes = Math.max(0, ...plays.map((p) => periodNumber(p.period) - 4));
+  const blocks: (TimeoutBlock & { block: number })[] = [
+    { block: 1, label: "1st half", limit: 2, taken: [0, 0] },
+    { block: 2, label: "2nd half", limit: 3, taken: [0, 0] },
+    ...Array.from({ length: overtimes }, (_, i) => ({
+      block: 5 + i,
+      label: overtimes === 1 ? "OT" : `OT${i + 1}`,
+      limit: 1,
+      taken: [0, 0] as [number, number],
+    })),
+  ];
+  for (const p of plays) {
+    const i = codes.indexOf(p.team);
+    const n = periodNumber(p.period);
+    if (p.type !== "TOUT" || i < 0 || !n) continue;
+    const b = blocks.find((x) => x.block === timeoutBlock(n));
+    if (b) b.taken[i]++;
+  }
+  return blocks.map(({ label, limit, taken }) => ({ label, limit, taken }));
+}

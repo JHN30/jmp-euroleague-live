@@ -515,6 +515,16 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
   assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=overview-coach]')].every(c=>c.textContent.length>1)`));
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=referees] [role=listitem]').length`),3);
   assert.equal(await browser.evaluate<number>(`new Set([...document.querySelectorAll('[data-testid=referees] [role=listitem]')].map(r=>Math.round(r.getBoundingClientRect().top))).size`),1,'referees on one line');
+  // The result line, the timeouts per half and overtime (their lines level across both teams), and Q4's winner in the
+  // away colour while the loser's cell stays plain.
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=overview-result]').textContent`),'Partizan Mozzart Bet Belgrade won 85–82 in overtime');
+  assert.equal(await browser.evaluate<string>(`getComputedStyle(document.querySelector('[data-testid=overview-result] span')).color`),await browser.evaluate<string>(`getComputedStyle(document.querySelector('[data-testid=overview-periods] tbody th')).color`),'the winner in the home colour');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=overview-timeouts]')].map(t=>t.textContent)`),['1st half 2/2 · 2nd half 0/3 · OT 0/1','1st half 1/2 · 2nd half 1/3 · OT 1/1']);
+  assert.equal(await browser.evaluate<number>(`new Set([...document.querySelectorAll('[data-testid=overview-timeouts]')].map(t=>Math.round(t.getBoundingClientRect().top))).size`),1,'timeouts lines level');
+  const q4=await browser.evaluate<{won:boolean,color:string,row:string}[]>(`[...document.querySelectorAll('[data-testid=overview-periods] tbody tr')].slice(0,2).map(r=>{const c=r.children[4];return {won:c.hasAttribute('data-won'),color:getComputedStyle(c).color,row:getComputedStyle(r.children[0]).color}})`);
+  assert.deepEqual(q4.map(c=>c.won),[false,true],'CZV won Q4 25-10');
+  assert.equal(q4[1].color,q4[1].row,'the away colour');
+  assert.notEqual(q4[0].color,q4[0].row,'the home 10 stays plain');
   // Team stats: the headline rows only, the better side marked (the lower one for turnovers and fouls), one fouls explanation.
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=team-stats] h4')].map(h=>h.textContent)`),['Shooting','Rebounds','Playmaking and defense','Fouls and PIR']);
   const rows=await browser.evaluate<{label:string,home:number,away:number,dot:number}[]>(`[...document.querySelectorAll('[data-testid=team-stats] [data-testid=compare-row]')].map(r=>{const [l,c,a]=r.firstElementChild.children;return {label:c.querySelector('span').textContent,home:Number(l.querySelector('strong').textContent),away:Number(a.querySelector('strong').textContent),dot:l.querySelector('[data-testid=better]')?0:a.querySelector('[data-testid=better]')?1:-1}})`);
@@ -544,6 +554,14 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
   await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
   assert.equal(await browser.evaluate<number>(clipped),0);
+  // At 390 and 320 px the period table (with its overtime) fits without its own scroll, each referee's name and the
+  // timeouts stay inside the panel, and no name breaks across lines.
+  for(const width of [390,320]){
+   await browser.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
+   const phone=await waitFor<{table:number,names:number[],timeouts:boolean}>(browser,`(()=>{const t=document.querySelector('[data-testid=overview-periods]');return {table:t.parentElement.scrollWidth-t.parentElement.clientWidth,names:[...document.querySelectorAll('[data-testid=referees] [role=listitem] > span:last-child')].map(n=>n.getClientRects().length),timeouts:[...document.querySelectorAll('[data-testid=overview-timeouts]')].every(e=>e.getBoundingClientRect().right<=e.closest('[data-testid=overview-team]').getBoundingClientRect().right+0.5)}})()`,v=>v.table===0,5000,`the period table fits at ${width} px`);
+   assert.deepEqual(phone,{table:0,names:[1,1,1],timeouts:true},`${width} px`);
+  }
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   // "Full comparison" opens the Team comparison tab, whose rows fit at 390 and 1366 px too.
   await browser.evaluate(`document.querySelector('[data-testid=full-comparison]').click(),true`);
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=team-comparison]')`,v=>v,5000,'the Team comparison tab');
