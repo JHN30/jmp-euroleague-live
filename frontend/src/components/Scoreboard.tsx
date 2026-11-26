@@ -6,8 +6,8 @@ import { useScoreGains, type Gain } from "../score-gains.ts";
 import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
 import { currentPeriod, currentRun, currentScore, reconcileBox, RUN_POINTS } from "../lib/scoring.ts";
 import { crestUrl, shortName, sideCodes, teamName } from "../lib/teams.ts";
-import { statusTone } from "../lib/styles.ts";
-import { Dot, TeamName } from "./ui.tsx";
+import { focusRing, statusTone } from "../lib/styles.ts";
+import { Dot } from "./ui.tsx";
 
 /**
  * Points per period for both teams, as small as a table gets: team codes, one number per period, the total, then
@@ -26,12 +26,13 @@ function PeriodScores({
   period: string | undefined;
   header: GameState["data"]["header"];
 }) {
-  // Every regulation period shows from the start; one not played yet reads "–" (the feed reports 0 for it).
-  const columns = periodColumns(box);
+  // Every regulation period shows from the start; one not played yet reads "–" (the feed reports 0 for it). An overtime
+  // shows only once it is played, so the table never carries an empty OT column and fits a phone without scrolling.
   const current = periodNumber(period);
-  const cell = "px-2 py-0.5 text-center tabular-nums sm:px-3";
+  const columns = periodColumns(box).filter(({ key, n }) => n <= 4 || periodPlayed(box, key, n, current));
+  const cell = "px-1 py-0.5 text-center tabular-nums min-[400px]:px-1.5 sm:px-3";
   return (
-    <table className="data-table-sticky mx-auto text-xs" data-testid="period-scores">
+    <table className="mx-auto text-xs" data-testid="period-scores">
       <caption className="sr-only">Points by period</caption>
       <thead>
         <tr className="micro-label text-[0.65rem]">
@@ -97,7 +98,7 @@ function Team({
   side: "home" | "away";
   code?: string;
   name?: string;
-  /** The clubs list's short name, shown below 640 px. */
+  /** The clubs list's abbreviated name, shown from 640 px. */
   short: string | null;
   crest?: string | null;
   compact: boolean;
@@ -136,7 +137,13 @@ function Team({
           title={compact ? shown : undefined}
           data-testid={compact ? "team-name" : undefined}
         >
-          <TeamName full={compact ? teamName(shown) : shown} short={short} />
+          {/* The TV code always fits a phone; wider screens get the abbreviated name, or the full one without the clubs list. */}
+          <span className="sm:hidden" data-testid="name-code">
+            {code || (home ? "Home" : "Away")}
+          </span>
+          <span className="hidden sm:inline" data-testid="name-full">
+            {short ?? (compact ? teamName(shown) : shown)}
+          </span>
         </h2>
       </div>
     </div>
@@ -144,6 +151,41 @@ function Team({
 }
 
 const modeLabels: Record<GameState["mode"], string> = { live: "Live", playback: "Playback" };
+// The dashboard's scoreboard, which the mini score scrolls back to; its scroll margin clears the sticky page header.
+const SCOREBOARD_ID = "dashboard-scoreboard";
+
+/**
+ * The phone dashboard's pinned score, shown below the page header once the scoreboard has scrolled away: codes,
+ * score, and the period and clock. A tap brings the scoreboard back and focuses its Summary button (this row then goes
+ * away).
+ */
+export function MiniScore({ game, plays }: { game: GameState; plays: Play[] }) {
+  const h = game.data.header;
+  const score = currentScore(game.data);
+  const codes = h ? sideCodes(h) : game.schedule?.tvCodes;
+  const when = game.phase === "final" ? "Final" : [displayPeriod(h, plays), h?.clock].filter(Boolean).join(" · ");
+  const back = () => {
+    const board = document.getElementById(SCOREBOARD_ID);
+    board?.scrollIntoView({ block: "start" });
+    board?.querySelector<HTMLElement>("[data-testid=detail-open]")?.focus({ preventScroll: true });
+  };
+  return (
+    <button
+      type="button"
+      onClick={back}
+      className={`flex min-h-10 w-full items-center justify-center gap-2 px-3 text-sm font-extrabold tracking-wide ${focusRing}`}
+      aria-label={`Back to the scoreboard: ${codes?.[0] ?? "Home"} ${score?.[0] ?? "—"}, ${codes?.[1] ?? "Away"} ${score?.[1] ?? "—"}${when ? `, ${when}` : ""}`}
+      data-testid="mini-score"
+    >
+      <span className="text-primary">{codes?.[0] ?? "Home"}</span>
+      <span className="stat-value text-lg leading-none tabular-nums">
+        {score?.[0] ?? "—"}–{score?.[1] ?? "—"}
+      </span>
+      <span className="text-secondary">{codes?.[1] ?? "Away"}</span>
+      {when && <span className="text-xs font-bold tracking-normal text-base-content/70">· {when}</span>}
+    </button>
+  );
+}
 
 /** One team's score, with its +1/+2/+3 badge drawn beneath by `.score-gain::after` (outside the text content). */
 function TeamScore({ value, gain, side }: { value?: number; gain: Gain | null; side: "home" | "away" }) {
@@ -208,7 +250,12 @@ export function Scoreboard({
     </span>
   );
   return (
-    <section className={`panel overflow-hidden ${fill ? "flex h-full flex-col" : ""}`}>
+    <section
+      id={fill ? SCOREBOARD_ID : undefined}
+      data-testid="scoreboard"
+      data-game={game.game}
+      className={`panel overflow-hidden ${fill ? "flex h-full scroll-mt-[4.5rem] flex-col lg:scroll-mt-0" : ""}`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3 sm:px-5">
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-wider ${onAir ? "bg-success/15 text-success" : game.phase === "final" ? "bg-base-300 text-base-content/80" : "bg-primary/15 text-primary"}`}
@@ -218,7 +265,7 @@ export function Scoreboard({
         </span>
         <span className="flex items-center gap-3">
           <span className="micro-label text-[0.65rem]">
-            Round {h?.round || planned?.round || "—"} · Game {game.game}
+            Round {h?.round || planned?.round || "—"}
             {h?.date ? ` · ${h.date}` : ""}
           </span>
           {action}
@@ -282,7 +329,7 @@ export function Scoreboard({
         <Team side="away" code={codes?.[1]} name={names?.[1]} short={shortName(game.schedule, 1)} crest={crestUrl(game.schedule, 1)} compact={fill} />
       </div>
       {fill && !!game.data.boxscore?.length && (
-        <div className="overflow-x-auto border-t border-base-300 px-3 py-2">
+        <div className="border-t border-base-300 px-2 py-2 sm:px-3">
           {/* Points go to Play-by-Play's current period (a new period's first basket, F-08); which columns count as
               played follows the clock line, so a break does not show the next period as played. */}
           <PeriodScores

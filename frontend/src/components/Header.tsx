@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { IconMoon, IconSun } from "@tabler/icons-react";
 import type { GameState, StreamEnd } from "../../../shared/model.ts";
 import { seasonLabel } from "../lib/format.ts";
@@ -13,6 +13,8 @@ export function Header({
   start,
   playback,
   dashboard = false,
+  score = null,
+  scoreShown = false,
 }: {
   connected: boolean;
   /** The server ended the stream: the game is final, or collection has not opened yet. */
@@ -23,6 +25,10 @@ export function Header({
   playback: boolean;
   /** On desktop: not pinned, so the dashboard can fill the screen. */
   dashboard?: boolean;
+  /** Below a desktop, the dashboard's pinned score, in a row just below the header. */
+  score?: ReactNode;
+  /** Whether the pinned score shows: once the dashboard's scoreboard has scrolled away. */
+  scoreShown?: boolean;
 }) {
   return (
     <header
@@ -66,6 +72,17 @@ export function Header({
           <ThemeToggle />
         </div>
       </div>
+      {/* Positioned below the header, so neither the header's height nor the page moves when it shows. It fades and slides
+          in and out; while hidden it is invisible, so it cannot take focus. */}
+      {score && (
+        <div
+          className={`absolute inset-x-0 top-full border-b border-base-300 bg-base-100/95 transition-[opacity,translate,visibility] duration-200 ease-out motion-reduce:transition-none lg:hidden ${scoreShown ? "visible translate-y-0 opacity-100" : "invisible -translate-y-1 opacity-0"}`}
+          data-testid="mini-score-bar"
+          data-shown={scoreShown || undefined}
+        >
+          {score}
+        </div>
+      )}
     </header>
   );
 }

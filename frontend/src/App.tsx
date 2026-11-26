@@ -16,7 +16,7 @@ import { Footer } from "./components/Footer.tsx";
 import { Header, PageHeading } from "./components/Header.tsx";
 import { PlayByPlayTab } from "./components/PlayByPlayTab.tsx";
 import { ReplayLab } from "./components/ReplayLab.tsx";
-import { Scoreboard } from "./components/Scoreboard.tsx";
+import { MiniScore, Scoreboard } from "./components/Scoreboard.tsx";
 import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
 import { GameStrip } from "./components/GameStrip.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
@@ -57,6 +57,8 @@ export function App() {
   const [shooting, setShooting] = useState<ShootingTabView>("Zones");
   const [pbpFilter, setPbpFilter] = useState<PbpFilter>(NO_PBP_FILTER);
   const [now, setNow] = useState(Date.now());
+  // Whether the dashboard's scoreboard has scrolled away under the page header (phone and tablet only).
+  const [scoreOut, setScoreOut] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -86,6 +88,8 @@ export function App() {
         start={game?.schedule?.start ?? null}
         playback={playback.active}
         dashboard={dashboard}
+        score={dashboard && game ? <MiniScore game={game} plays={game.data.playbyplay?.plays ?? []} /> : null}
+        scoreShown={dashboard && scoreOut}
       />
       <main
         className="mx-auto flex w-full min-w-0 flex-col gap-6 p-3 sm:p-5 lg:px-6 lg:py-8"
@@ -145,6 +149,7 @@ export function App() {
                     stale={stale}
                     onOpen={open}
                     restoreFocus={openedFrom.current}
+                    onScoreboardOut={setScoreOut}
                   />
                 )}
                 {view === "Overview" && (

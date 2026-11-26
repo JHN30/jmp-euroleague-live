@@ -6,13 +6,15 @@ import { EventRow } from "./events.tsx";
 import { Empty } from "./ui.tsx";
 
 const LIMIT = 12;
+// The phone dashboard's feed: this many whole rows at their natural height, nothing scrolling inside the card.
+const FEED_ROWS = 5;
 // A compact row is `h-12`. The list shows a whole number of rows (at least two) so none is cut off at the bottom.
 const ROW_PX = 48;
 const MIN_ROWS = 2;
 
 /** One team's latest baskets, timeouts, and technical-type fouls, newest first; new ones slide in and flash. */
 export function KeyPlays({ plays, code, header, gameKey }: { plays: Play[]; code: string; header?: Header; gameKey: string }) {
-  const moments = teamKeyPlays(plays, code, LIMIT, header);
+  const moments = teamKeyPlays(plays, [code], LIMIT, header);
   const fresh = useFreshIds(
     moments.map((m) => m.id),
     gameKey,
@@ -28,6 +30,26 @@ export function KeyPlays({ plays, code, header, gameKey }: { plays: Play[]; code
         ))}
         {!moments.length && <Empty text="No key plays yet." />}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The phone dashboard's key plays: the chosen teams' (both, or one) newest plays in one feed, each row with its team
+ * chip. Rows keep their natural height, so a wrapped row is never cut off; Moments opens the rest.
+ */
+export function KeyPlayFeed({ plays, codes, header, gameKey }: { plays: Play[]; codes: string[]; header?: Header; gameKey: string }) {
+  const moments = teamKeyPlays(plays, codes, FEED_ROWS, header);
+  const fresh = useFreshIds(
+    moments.map((m) => m.id),
+    gameKey,
+  );
+  return (
+    <div className="-mx-2 mt-1 px-2" data-testid="key-plays">
+      {moments.map((m) => (
+        <EventRow key={m.id} row={momentRow(m)} header={header} fresh={fresh.has(m.id)} compact chip />
+      ))}
+      {!moments.length && <Empty text="No key plays yet." />}
     </div>
   );
 }

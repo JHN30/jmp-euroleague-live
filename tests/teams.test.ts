@@ -36,7 +36,7 @@ test('play texts name teams by TV code while the plays keep club codes',()=>{
  const upToTimeout=plays.slice(0,plays.indexOf(timeout.play)+1);
  assert.equal(gameStatus('in-progress',{...header,period:'Q1',clock:'05:00'},upToTimeout)?.label,'Timeout · CZV');
  // Key plays still match Crvena zvezda by its club code.
- const zvezda=teamKeyPlays(plays,'RED',50,header);
+ const zvezda=teamKeyPlays(plays,['RED'],50,header);
  assert.ok(zvezda.length>0&&zvezda.every(m=>m.play.team==='RED'));
 });
 

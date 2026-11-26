@@ -203,26 +203,30 @@ const sameTrip = (a: Moment, b: Moment) =>
   a.play.clock === b.play.clock;
 
 /**
- * A team's baskets, free-throw trips, own timeouts, and technical-type fouls, newest first. Free throws by one player at
- * one clock are one row ("Free throws 1/2") that keeps the first throw's id while the trip grows, and carries the last
- * throw's detail and score. A row whose play changed the lead, tied the game, or completed a run says so in `tags`.
- * Plays with another or no team never match.
+ * The teams' baskets, free-throw trips, own timeouts, and technical-type fouls, newest first: one team's (the desktop
+ * column) or both teams' in one feed (the phone dashboard). Free throws by one player at one clock are one row ("Free
+ * throws 1/2") that keeps the first throw's id while the trip grows, and carries the last throw's detail and score; a
+ * trip joins its own team's latest row, so the other team's plays in the same feed never split it. A row whose play
+ * changed the lead, tied the game, or completed a run says so in `tags`. Plays with another or no team never match.
  */
-export function teamKeyPlays(plays: Play[], teamCode: string, limit: number, header?: Header): Moment[] {
-  if (!teamCode) return [];
+export function teamKeyPlays(plays: Play[], teamCodes: string[], limit: number, header?: Header): Moment[] {
+  const teams = teamCodes.filter(Boolean);
+  if (!teams.length) return [];
   const all = keyMoments(plays, true, header);
   const tags = scoringTags(plays, all);
   const rows: { first: Moment; last: Moment; made: number; throws: number; tags: string[] }[] = [];
   for (const m of all) {
     const mine =
-      m.play.team === teamCode &&
+      teams.includes(m.play.team) &&
       (m.kind === "score" || m.kind === "freethrow" || m.kind === "technical" || (m.kind === "timeout" && m.play.type === "TOUT"));
     if (!mine) continue;
     const made = m.play.type === "FTM" ? 1 : 0;
     const own = tags.get(m.play.id) ?? [];
-    const trip = rows.at(-1);
+    let at = rows.length - 1;
+    while (at >= 0 && rows[at].last.play.team !== m.play.team) at--;
+    const trip = rows[at];
     if (trip && sameTrip(trip.last, m))
-      rows[rows.length - 1] = { first: trip.first, last: m, made: trip.made + made, throws: trip.throws + 1, tags: [...trip.tags, ...own] };
+      rows[at] = { first: trip.first, last: m, made: trip.made + made, throws: trip.throws + 1, tags: [...trip.tags, ...own] };
     else rows.push({ first: m, last: m, made, throws: 1, tags: own });
   }
   return rows

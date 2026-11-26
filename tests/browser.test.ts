@@ -154,11 +154,15 @@ test('a finished game downloads once and plays in the browser without an event s
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  try{
+  // The desktop dashboard's team columns; the phone and tablet cards have their own test.
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   const loads=browser.state.navigations;
   const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
-  assert.match(await browser.evaluate<string>(`document.querySelector('main').textContent`),/Game 66/);
+  // The score header names the round and date, not the game number.
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=dashboard-header]').textContent`),/Round 7 · 22\/10\/2026/);
+  assert.doesNotMatch(await browser.evaluate<string>(`document.querySelector('[data-testid=dashboard-header]').textContent`),/Game 66/);
   assert.equal(await browser.evaluate<string>(text('[data-testid=connection]')),'Playback · downloaded');
   // The dev build lists Source health (its first text node is the name, before any badge).
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.firstChild.textContent)`),['Dashboard','Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play','Source health']);
@@ -372,8 +376,9 @@ test('an open page follows a server restart with a different game, without a ref
  try{
   // The production page is the fan page: no developer views, even when the address asks for debug mode.
   await browser.send('Page.navigate',{url:`http://localhost:${port}/?debug`});
-  const shown=`document.querySelector('main')?.textContent??''`;
-  await waitFor<string>(browser,shown,v=>v.includes('Game 48'),20000,'game 48');
+  // The score header names the round and date only; the game shown is on its data-game.
+  const shown=`document.querySelector('[data-testid=scoreboard]')?.dataset.game??''`;
+  await waitFor<string>(browser,shown,v=>v==='48',20000,'game 48');
   const tabNames=`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.firstChild.textContent)`;
   assert.equal((await browser.evaluate<string[]>(tabNames)).includes('Source health'),false);
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('#tab-source-health')`),false);
@@ -396,7 +401,7 @@ test('an open page follows a server restart with a different game, without a ref
   await server.stop();
   await waitFor<string>(browser,`document.querySelector('[data-testid=connection]').textContent`,v=>v.startsWith('Reconnecting'),10000,'disconnect');
   server=await startServer([...args,'--games','49'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:schedule}});
-  await waitFor<string>(browser,shown,v=>v.includes('Game 49'),20000,'switch to game 49');
+  await waitFor<string>(browser,shown,v=>v==='49',20000,'switch to game 49');
   assert.equal(await browser.evaluate<string|null>(`document.querySelector('[role=alert]')?.textContent??null`),null);
   assert.equal(browser.state.navigations,loads,'page must not reload');
  }finally{await browser.close();await server.stop();}
@@ -888,7 +893,7 @@ test('on the narrowest and a wide desktop the longest team names stay whole insi
    await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard-header] [data-testid=period-scores]')&&innerWidth===${width}`,v=>v,30000,`the dashboard scoreboard at ${width}px`);
    // Game 66 has two of the longest names in the league; each is whole (not clipped), inside the panel, above the table,
    // and broken only between words (each word's text lies on one line).
-   const names=await browser.evaluate<{text:string;title:string;inside:boolean;clear:boolean;whole:boolean;split:string[]}[]>(`(()=>{const sb=document.querySelector('[data-testid=dashboard-header] section').getBoundingClientRect(),table=document.querySelector('[data-testid=period-scores]').parentElement.getBoundingClientRect();return [...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-name]')].map(n=>{const r=n.getBoundingClientRect(),node=n.firstChild,split=[];for(const m of node.textContent.matchAll(/\\S+/g)){const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);if(new Set([...range.getClientRects()].map(c=>Math.round(c.top))).size>1)split.push(m[0])}return {text:n.textContent,title:n.title,inside:r.left>=sb.left&&r.right<=sb.right,clear:r.bottom<=table.top,whole:n.scrollHeight<=n.clientHeight&&n.scrollWidth<=n.clientWidth,split}})})()`);
+   const names=await browser.evaluate<{text:string;title:string;inside:boolean;clear:boolean;whole:boolean;split:string[]}[]>(`(()=>{const sb=document.querySelector('[data-testid=dashboard-header] section').getBoundingClientRect(),table=document.querySelector('[data-testid=period-scores]').parentElement.getBoundingClientRect();return [...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-name]')].map(n=>{const r=n.getBoundingClientRect(),node=n.querySelector('[data-testid=name-full]').firstChild,split=[];for(const m of node.textContent.matchAll(/\\S+/g)){const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);if(new Set([...range.getClientRects()].map(c=>Math.round(c.top))).size>1)split.push(m[0])}return {text:node.textContent,title:n.title,inside:r.left>=sb.left&&r.right<=sb.right,clear:r.bottom<=table.top,whole:n.scrollHeight<=n.clientHeight&&n.scrollWidth<=n.clientWidth,split}})})()`);
    assert.deepEqual(names.map(n=>n.text),['Partizan Mozzart Bet Belgrade','Crvena Zvezda Meridianbet Belgrade']);
    assert.deepEqual(names.map(n=>n.title),['PARTIZAN MOZZART BET BELGRADE','CRVENA ZVEZDA MERIDIANBET BELGRADE']);
    for(const n of names)assert.ok(n.inside&&n.clear&&n.whole&&n.split.length===0,`${width}px: ${JSON.stringify(n)}`);
@@ -980,6 +985,88 @@ test('team column headings keep all detail actions and recording metadata follow
   await waitFor<string[]>(browser,results,v=>v.length===9&&v.every(r=>r.endsWith(':pass')),5000,'every check passing at the final state');
   assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=health-summary] b').textContent`),'All clear');
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=health-badge]')`),false);
+  assert.deepEqual(browser.state.exceptions,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('below a desktop the dashboard is one card per topic with both teams: leaders, a merged key plays feed, and one court on a phone',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ const size=(width:number)=>browser.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:false});
+ const inCard=(name:string,selector:string)=>`[...document.querySelectorAll('[data-panel=${name}] ${selector}')]`;
+ const chips=`${inCard('key-plays','[data-testid=team-chip]')}.map(c=>c.textContent)`;
+ const pick=(group:string,label:string)=>browser.evaluate(`[...document.querySelectorAll('[data-testid=${group}] button')].find(b=>b.textContent===${JSON.stringify(label)}).click(),true`);
+ const courts=`[...document.querySelectorAll('[data-testid=shooting-side]')].filter(s=>s.checkVisibility()).map(s=>s.dataset.side)`;
+ // Long enough for an IntersectionObserver callback and a render, so a check for no change means something.
+ const settleFrames=(b:Browser)=>b.evaluate(`new Promise(r=>setTimeout(()=>r(true),300))`);
+ try{
+  await size(390);
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Final state').click(),true`);
+  await waitFor<string>(browser,`document.querySelector('[data-testid=score]').textContent`,v=>v.startsWith('85:82'),10000,'the final score');
+  // The scoreboard, then the four cards in order.
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=dashboard]').dataset.layout`),'cards');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard] > *')].map(e=>e.dataset.testid==='dashboard-header'?'scoreboard':e.dataset.panel)`),
+   ['scoreboard','leaders','key-plays','shooting','score-evolution']);
+  // The period table fits a 320 px phone without scrolling, overtime included, and carries no unplayed OT column.
+  await size(320);
+  await waitFor<boolean>(browser,`innerWidth===320`,v=>v,5000,'320 px');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=period-scores] thead th')].slice(1).map(t=>t.textContent)`),['Q1','Q2','Q3','Q4','OT1','TOT','FLS','TOUT']);
+  assert.equal(await browser.evaluate<boolean>(`(()=>{const t=document.querySelector('[data-testid=period-scores]');return t.getBoundingClientRect().width<=t.parentElement.clientWidth&&!/auto|scroll/.test(getComputedStyle(t.parentElement).overflowX)})()`),true);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-name]')].map(n=>n.innerText.trim())`),['PAR','CZV']);
+  await size(390);
+  // Leaders: three rows, each with both teams' leader, and both teams' totals.
+  assert.equal(await browser.evaluate<number>(`${inCard('leaders','[data-testid=leader-row]')}.length`),3);
+  assert.deepEqual(await browser.evaluate<string[]>(`${inCard('leaders','[data-testid=team-line] tbody th')}.map(t=>t.textContent)`),['PAR','CZV']);
+  // Key plays: at most five rows from both teams, whole, with nothing scrolling inside the card.
+  const both=await browser.evaluate<string[]>(chips);
+  assert.ok(both.length>0&&both.length<=5,`${both.length} rows`);
+  assert.equal(await browser.evaluate<boolean>(`(()=>{const k=document.querySelector('[data-panel=key-plays] [data-testid=key-plays]');return k.scrollHeight<=k.clientHeight+1&&!/auto|scroll/.test(getComputedStyle(k).overflowY)})()`),true);
+  await pick('key-plays-filter','CZV');
+  await waitFor<string[]>(browser,chips,v=>v.length>0&&v.every(c=>c==='CZV'),5000,'only CZV key plays');
+  await pick('key-plays-filter','PAR');
+  await waitFor<string[]>(browser,chips,v=>v.length>0&&v.every(c=>c==='PAR'),5000,'only PAR key plays');
+  await pick('key-plays-filter','All');
+  await waitFor<string[]>(browser,chips,v=>v.join()===both.join(),5000,'both teams again');
+  // Shooting: one court on a phone, chosen by the team switch; the Zones/Shots switch is in the card.
+  assert.deepEqual(await browser.evaluate<string[]>(courts),['home']);
+  await pick('shooting-team','CZV');
+  await waitFor<string[]>(browser,courts,v=>v.join()==='away',5000,'the CZV court');
+  assert.equal(await browser.evaluate<number>(`${inCard('shooting','[data-testid=dashboard-shooting-switch]')}.length`),1);
+  await pick('dashboard-shooting-switch','Shots');
+  await waitFor<string[]>(browser,`[...document.querySelectorAll('[data-testid=shooting-panel]')].map(p=>p.dataset.view)`,v=>v.join()==='shots,shots',5000,'both courts on shots');
+  // The pinned mini score: none while the scoreboard shows; once it has scrolled away under the header, the header
+  // carries the score, and a tap brings the scoreboard back below the header.
+  const mini=`(()=>{const b=document.querySelector('[data-testid=mini-score-bar]');return b?.dataset.shown&&b.checkVisibility({visibilityProperty:true})?b.textContent:''})()`;
+  assert.match(await browser.evaluate<string>(`getComputedStyle(document.querySelector('[data-testid=mini-score-bar]')).transitionProperty`),/opacity/,'the mini score fades');
+  await browser.evaluate(`document.querySelector('[data-testid=dashboard-header]').scrollIntoView({block:'center'}),true`);
+  await settleFrames(browser);
+  assert.equal(await browser.evaluate<string>(mini),'');
+  await browser.evaluate(`scrollBy(0,document.querySelector('[data-testid=dashboard-header]').getBoundingClientRect().bottom+200),true`);
+  assert.match(await waitFor<string>(browser,mini,v=>v!=='',5000,'the mini score'),/^PAR85–82CZV· Final$/);
+  await browser.evaluate(`document.querySelector('[data-testid=mini-score]').click(),true`);
+  await waitFor<string>(browser,mini,v=>v==='',5000,'the mini score to go');
+  await waitFor<boolean>(browser,`document.querySelector('[data-testid=mini-score-bar]').checkVisibility({visibilityProperty:true})`,v=>!v,5000,'the hidden mini score, which cannot take focus');
+  assert.equal(await browser.evaluate<boolean>(`(()=>{const b=document.querySelector('[data-testid=dashboard-header]').getBoundingClientRect(),h=document.querySelector('header').getBoundingClientRect();return b.top>=h.bottom&&b.top<innerHeight})()`),true,'the scoreboard is back in view below the header');
+  assert.equal(await browser.evaluate<string>(`document.activeElement.dataset.from`),'header');
+  // Each card's Details button opens its view, and focus comes back to it.
+  for(const from of ['leaders','key-plays','shooting','score-evolution']){
+   await browser.evaluate(`document.querySelector('[data-testid=detail-open][data-from=${from}]').click(),true`);
+   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=detail-page]')`,v=>v,5000,`the ${from} view`);
+   await backToDashboard(browser);
+   assert.equal(await browser.evaluate<string>(`document.activeElement.dataset.from`),from);
+  }
+  // A tablet shows both courts side by side, without the team switch; a desktop keeps the team columns.
+  await size(768);
+  await waitFor<string[]>(browser,courts,v=>v.join()==='home,away',5000,'both courts at 768 px');
+  assert.equal(await browser.evaluate<boolean>(`document.querySelector('[data-testid=shooting-team]').checkVisibility()`),false);
+  await size(1440);
+  await waitFor<string>(browser,`document.querySelector('[data-testid=dashboard]').dataset.layout??'columns'`,v=>v==='columns',5000,'the desktop layout');
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-panel=home-key-plays],[data-panel=away-key-plays]').length`),2);
+  // A desktop never pins the score: its header scrolls away with the page.
+  await browser.evaluate(`scrollTo(0,document.documentElement.scrollHeight),true`);
+  await settleFrames(browser);
+  assert.equal(await browser.evaluate<string>(mini),'');
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });
@@ -1106,8 +1193,9 @@ test('the header toggle switches between the dark and light themes, and the choi
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('below 640 px the score header shows the clubs list short names, from 640 px the full names; without the list, full names',{skip,timeout:120000},async()=>{
+test('below 640 px the score header shows the TV codes; from 640 px the clubs list abbreviated names, else the full names',{skip,timeout:120000},async()=>{
  const names=`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-name]')].map(n=>n.innerText.trim())`;
+ const codes=`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody th')].map(t=>t.textContent)`;
  for(const clubs of ['list','']){
   const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":-600}',MOCK_UPSTREAM_PATTERN:'change',...(clubs?{MOCK_CLUBS:clubs}:{})}});
   const browser=await launchBrowser(chrome!);
@@ -1115,16 +1203,12 @@ test('below 640 px the score header shows the clubs list short names, from 640 p
    await browser.send('Emulation.setDeviceMetricsOverride',{width:375,height:800,deviceScaleFactor:1,mobile:true});
    await browser.send('Page.navigate',{url:`${await server.page()}/`});
    const narrow=await waitFor<string[]>(browser,names,v=>v.length===2&&v.every(Boolean),30000,'both team names');
+   assert.deepEqual(narrow,await waitFor<string[]>(browser,codes,v=>v.length===2,30000,'the period table codes'),'the TV codes on a phone');
    await browser.send('Emulation.setDeviceMetricsOverride',{width:1024,height:800,deviceScaleFactor:1,mobile:false});
    await new Promise(r=>setTimeout(r,300));
    const wide=await browser.evaluate<string[]>(names);
-   if(clubs){
-    assert.deepEqual(narrow.map(n=>n.toLowerCase()),['crvena zvezda','bayern munich']);
-    assert.ok(wide.every((n,i)=>n.length>narrow[i].length),`full names from 640 px: ${wide.join(' | ')}`);
-   }else{
-    assert.deepEqual(narrow.map(n=>n.toLowerCase()),wide.map(n=>n.toLowerCase()),'without the clubs list both widths show the same full names');
-    assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=name-short]').length`),0);
-   }
+   if(clubs)assert.deepEqual(wide.map(n=>n.toLowerCase()),['crvena zvezda','bayern munich']);
+   else assert.ok(wide.every((n,i)=>n.length>narrow[i].length+6),`full names without the clubs list: ${wide.join(' | ')}`);
    assert.deepEqual(browser.state.exceptions,[]);
   }finally{await browser.close();await server.stop();}
  }
