@@ -165,11 +165,11 @@ test("both teams' key plays are one newest-first feed, and each team's free-thro
 test("a team's key play says when it changed the lead, tied the game, or completed a run",()=>{
  const tags=(plays:Play[],team:string)=>teamKeyPlays(plays,[team],50).map(m=>m.tags).reverse();
  const plays=[score('AAA',[2,0]),score('BES',[2,2]),score('BES',[2,5]),score('BES',[2,8]),score('BES',[2,10]),score('AAA',[4,10])];
- assert.deepEqual(tags(plays,'BES'),[['Tied'],['Lead change'],['8–0 run'],undefined]);
+ assert.deepEqual(tags(plays,'BES'),[['Tied'],['Lead change','5–0 run'],undefined,undefined],'a run shows from 5–0');
  assert.deepEqual(tags(plays,'AAA'),[undefined,undefined]);
  assert.equal(keyMoments(plays).some(m=>m.tags),false,'game-wide key moments carry no tags');
  assert.equal('tags' in momentRow(keyMoments(plays)[0]),false);
  // A trip that completes a run carries the label once.
  const ft=(s:[number,number])=>play('FTM',{team:'BES',player:'A, B',clock:'01:00',score:s});
- assert.deepEqual(teamKeyPlays([score('BES',[0,3]),score('BES',[0,6]),ft([0,7]),ft([0,8])],['BES'],1)[0].tags,['8–0 run']);
+ assert.deepEqual(teamKeyPlays([score('BES',[0,2]),ft([0,3]),ft([0,4]),ft([0,5])],['BES'],1)[0].tags,['5–0 run']);
 });

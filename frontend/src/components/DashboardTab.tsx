@@ -7,7 +7,7 @@ import { tvCode } from "../lib/teams.ts";
 import { ShootingPanel, type ShootingView } from "./ShootingPanel.tsx";
 import { Scoreboard } from "./Scoreboard.tsx";
 import { DetailsButton } from "./ui.tsx";
-import type { DetailView } from "../lib/detail.ts";
+import type { TabName } from "./Tabs.tsx";
 import { lagNotes } from "../lib/lag.ts";
 import { snapDelta } from "../lib/snap.ts";
 import { useMediaQuery } from "../media.ts";
@@ -16,7 +16,7 @@ import { useMediaQuery } from "../media.ts";
 const GLIDE_MS = 250;
 
 type Side = "home" | "away";
-type Open = (view: DetailView, from: string) => void;
+type Open = (tab: TabName) => void;
 const SIDES = ["home", "away"] as const;
 
 /** A choice that holds for one game: another game starts again from `initial`. */
@@ -79,7 +79,7 @@ function EvolutionPanel({ game, onOpen }: { game: GameState; onOpen: Open }) {
     <DashPanel name="score-evolution" className="lg:flex-48">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h3 className="text-sm font-bold tracking-tight">Score evolution</h3>
-        <DetailsButton view="score-evolution" from="score-evolution" onOpen={onOpen} />
+        <DetailsButton tab="Game flow" from="score-evolution" onOpen={onOpen} />
       </div>
       <Evolution game={game} fill animate />
       <EvolutionLegend game={game} />
@@ -102,7 +102,7 @@ function DashPanel({ name, className = "", children }: { name: string; className
 function TeamPanel({
   side,
   title,
-  view,
+  tab,
   onOpen,
   code,
   className,
@@ -110,7 +110,7 @@ function TeamPanel({
 }: {
   side: Side;
   title: string;
-  view: DetailView;
+  tab: TabName;
   onOpen: Open;
   code?: string;
   className: string;
@@ -123,7 +123,7 @@ function TeamPanel({
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="text-sm font-bold tracking-tight">{title}</h3>
         <span className="ml-auto flex items-center gap-2">
-          <DetailsButton view={view} from={name} onOpen={onOpen} team={code || (home ? "Home" : "Away")} />
+          <DetailsButton tab={tab} from={name} onOpen={onOpen} team={code || (home ? "Home" : "Away")} />
         </span>
       </div>
       {children}
@@ -161,13 +161,13 @@ function TeamColumn({
       <h2 className="sr-only" data-testid="team-column-heading">
         {label || game.schedule?.tvCodes?.[i] || (side === "home" ? "Home" : "Away")}
       </h2>
-      <TeamPanel side={side} title="Key players" view="players" onOpen={onOpen} code={label} className="lg:flex-none">
+      <TeamPanel side={side} title="Key players" tab="Box score" onOpen={onOpen} code={label} className="lg:flex-none">
         <KeyPlayers boxscore={game.data.boxscore} side={side} />
       </TeamPanel>
       <TeamPanel
         side={side}
         title="Key plays"
-        view="plays"
+        tab="Play-by-play"
         onOpen={onOpen}
         code={label}
         className="lg:min-h-49 lg:flex-1"
@@ -177,24 +177,25 @@ function TeamColumn({
       <TeamPanel
         side={side}
         title="Shooting"
-        view="shooting"
+        tab="Shooting"
         onOpen={onOpen}
         code={label}
         className="lg:flex-initial"
       >
-        <ShootingPanel game={game} side={side} view={shooting} onView={onShooting} />
+        {/* The away court is turned, so the two columns' courts read as one full court. */}
+        <ShootingPanel game={game} side={side} view={shooting} onView={onShooting} turn={side === "away"} />
       </TeamPanel>
     </div>
   );
 }
 
 /** A phone or tablet card: its title and Details button, then its content. */
-function TopicPanel({ name, title, view, onOpen, children }: { name: string; title: string; view: DetailView; onOpen: Open; children: ReactNode }) {
+function TopicPanel({ name, title, tab, onOpen, children }: { name: string; title: string; tab: TabName; onOpen: Open; children: ReactNode }) {
   return (
     <DashPanel name={name}>
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-bold tracking-tight">{title}</h3>
-        <DetailsButton view={view} from={name} onOpen={onOpen} />
+        <DetailsButton tab={tab} from={name} onOpen={onOpen} />
       </div>
       {children}
     </DashPanel>
@@ -221,6 +222,8 @@ function TopicCards({
 }) {
   const [from, setFrom] = useGameChoice<"all" | Side>(game.key, "all");
   const [court, setCourt] = useGameChoice<Side>(game.key, "home");
+  // From 640 px both courts sit side by side, the away one turned; a phone's single court is never turned.
+  const sideBySide = useMediaQuery("(min-width: 40rem)");
   const header = game.data.header;
   // The club code matches plays and shots; the TV code is what the cards show.
   const codes = [header?.homeCode ?? "", header?.awayCode ?? ""];
@@ -228,10 +231,10 @@ function TopicCards({
   const sideOptions = SIDES.map((side, i) => ({ value: side, label: labels[i] }));
   return (
     <>
-      <TopicPanel name="leaders" title="Leaders" view="players" onOpen={onOpen}>
+      <TopicPanel name="leaders" title="Leaders" tab="Box score" onOpen={onOpen}>
         <Leaders boxscore={game.data.boxscore} codes={labels} />
       </TopicPanel>
-      <TopicPanel name="key-plays" title="Key plays" view="plays" onOpen={onOpen}>
+      <TopicPanel name="key-plays" title="Key plays" tab="Play-by-play" onOpen={onOpen}>
         <Chips
           label="Key plays from"
           options={[{ value: "all", label: "All" }, ...sideOptions]}
@@ -247,7 +250,7 @@ function TopicCards({
           gameKey={game.key}
         />
       </TopicPanel>
-      <TopicPanel name="shooting" title="Shooting" view="shooting" onOpen={onOpen}>
+      <TopicPanel name="shooting" title="Shooting" tab="Shooting" onOpen={onOpen}>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs">
           <Chips label="Shooting team" options={sideOptions} value={court} onChange={setCourt} testid="shooting-team" className="sm:hidden" />
           <Chips label="Shooting view for both teams" options={shootingViews} value={shooting} onChange={onShooting} testid="dashboard-shooting-switch" />
@@ -257,7 +260,7 @@ function TopicCards({
             <div key={side} className={side === court ? "" : "hidden sm:block"} data-testid="shooting-side" data-side={side}>
               {/* On a phone the team switch names the court; side by side, each court is labelled. */}
               <h4 className={`mt-2 hidden text-xs font-extrabold tracking-wide sm:block ${i === 0 ? "text-primary" : "text-secondary"}`}>{labels[i]}</h4>
-              <ShootingPanel game={game} side={side} view={shooting} onView={onShooting} />
+              <ShootingPanel game={game} side={side} view={shooting} onView={onShooting} turn={sideBySide && side === "away"} />
             </div>
           ))}
         </div>
@@ -278,7 +281,6 @@ export function DashboardTab({
   reference,
   stale,
   onOpen,
-  restoreFocus,
   onScoreboardOut,
 }: {
   game: GameState;
@@ -286,8 +288,6 @@ export function DashboardTab({
   reference: number;
   stale: boolean;
   onOpen: Open;
-  /** The panel whose Details button opened the view just closed; it gets focus back. */
-  restoreFocus: string | null;
   /** Below a desktop: whether the scoreboard has scrolled away under the sticky page header. */
   onScoreboardOut: (out: boolean) => void;
 }) {
@@ -314,14 +314,9 @@ export function DashboardTab({
     };
   }, [desktop, onScoreboardOut]);
   const grid = useRef<HTMLDivElement>(null);
+  // Only when the dashboard opens: later renders must not move the page.
   useEffect(() => {
     if (window.matchMedia("(min-width: 64rem)").matches) grid.current?.scrollIntoView({ block: "start" });
-    // Only when the dashboard opens: later renders must not steal focus.
-    if (restoreFocus)
-      grid.current
-        ?.querySelector<HTMLElement>(`[data-testid=detail-open][data-from="${CSS.escape(restoreFocus)}"]`)
-        ?.focus({ preventScroll: true });
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs once when the dashboard opens; later renders must not move focus
   }, []);
   // On a desktop, a scroll that stops with at least 90% of the dashboard in view settles it back into place with a short
   // glide. Chrome cancels a smooth scrollBy that starts as a wheel scroll ends, so the glide is drawn here in instant
@@ -371,14 +366,15 @@ export function DashboardTab({
     };
   }, []);
   const header = (
-    <div ref={board} className="min-h-0 lg:flex-48" data-testid="dashboard-header">
+    // On a desktop the scoreboard takes its natural height; Score evolution takes the rest of the centre column.
+    <div ref={board} className="min-h-0 lg:flex-none" data-testid="dashboard-header">
       <Scoreboard
         game={game}
         plays={plays}
         reference={reference}
         stale={stale}
         fill
-        action={<DetailsButton view="game-summary" from="header" onOpen={onOpen} />}
+        action={<DetailsButton tab="Overview" from="header" onOpen={onOpen} />}
       />
     </div>
   );

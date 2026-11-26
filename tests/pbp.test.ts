@@ -56,11 +56,11 @@ test('sentences read by player, on game 66',()=>{
  assert.ok(g.rows.some(r=>r.tags.includes('Lead change')));
 });
 
-test('a run tag appears where unanswered points reach eight, and the other team scoring resets it',()=>{
+test('a run tag appears where unanswered points reach five, and the other team scoring resets it',()=>{
  let n=0;
  const shot=(team:string,score:[number,number]):Play=>({id:String(++n),order:n,period:'Q1',clock:`0${9-n}:00`.slice(-5),team,player:'A, B',playerId:'1',description:'Three Pointer (1/1 - 3 pt)',type:'3FGM',score});
  const rows=pbpRows([shot('H',[3,0]),shot('H',[6,0]),shot('A',[6,3]),shot('H',[9,3]),shot('H',[12,3]),shot('H',[15,3])],[]);
- assert.deepEqual(rows.map(r=>r.tags),[[],[],[],[],[],['9–0 run']]);
+ assert.deepEqual(rows.map(r=>r.tags),[[],['6–0 run'],[],[],['6–0 run'],[]]);
  assert.deepEqual(rows.map(r=>r.gained),[3,3,3,3,3,3]);
 });
 

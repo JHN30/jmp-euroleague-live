@@ -1,56 +1,7 @@
-import type { GameState } from "../../../shared/model.ts";
 import type { StatRow } from "../lib/boxstats.ts";
-import { periodColumns } from "../lib/quarters.ts";
-import { tableClass, tdClass, thClass } from "../lib/styles.ts";
-import { Empty, Hint, TeamName } from "./ui.tsx";
+import { Empty, Hint } from "./ui.tsx";
 
 export { Evolution, EvolutionLegend } from "./Evolution.tsx";
-
-/** Points per period. */
-export function QuarterTable({
-  box,
-  short = [null, null],
-}: {
-  box: GameState["data"]["boxscore"];
-  /** The clubs list's short names, shown below 640 px. */
-  short?: [string | null, string | null];
-}) {
-  if (!box?.length) return <Empty text="Not available yet." />;
-  const columns = periodColumns(box);
-  return (
-    <div className="overflow-x-auto">
-      <table className={`${tableClass} data-table-sticky`}>
-        <thead>
-          <tr>
-            <th className={thClass}>Team</th>
-            {columns.map(({ key, label }) => (
-              <th key={key} className={thClass}>
-                {label}
-              </th>
-            ))}
-            <th className={thClass}>TOT</th>
-          </tr>
-        </thead>
-        <tbody>
-          {box.map((t, i) => (
-            <tr key={t.name}>
-              <td className={`${tdClass} max-w-40 whitespace-normal font-semibold leading-snug`}>
-                <span className={i === 0 ? "text-primary" : "text-secondary"}>■ </span>
-                <TeamName full={t.name} short={short[i] ?? null} />
-              </td>
-              {columns.map(({ key }) => (
-                <td key={key} className={tdClass}>
-                  {t.quarters[key] ?? "—"}
-                </td>
-              ))}
-              <td className={`${tdClass} font-extrabold`}>{t.totals.points}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 /** The side with the better value (`better` says whether higher or lower wins); none on a tie or a missing value. */
 function betterSide(r: StatRow) {

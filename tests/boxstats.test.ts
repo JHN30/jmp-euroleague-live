@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {loadRecording} from '../backend/src/recordings.ts';
 import {normalize} from '../backend/src/adapters.ts';
-import {advancedStats,boxOrder,columnLeaders,minutesPlayed,teamLine} from '../frontend/src/lib/boxstats.ts';
+import {advancedStats,boxOrder,columnLeaders,minutesPlayed,teamAhead,teamLine} from '../frontend/src/lib/boxstats.ts';
 import type {Player,TeamBox} from '../shared/model.ts';
 const p=(o:Partial<Player>={}):Player=>({id:'1',name:'A',number:'1',minutes:'25:00',starter:false,playing:false,points:0,rebounds:0,offRebounds:0,defRebounds:0,assists:0,steals:0,blocks:0,blocksAgainst:0,turnovers:0,foulsCommitted:0,foulsDrawn:0,pir:0,plusMinus:null,two:'0/0',three:'0/0',ft:'0/0',...o});
 
@@ -54,4 +54,13 @@ test('column leaders: the highest value above zero, ties shared, none when every
 test('players who did not play come last; the others keep the feed order',()=>{
  const order=boxOrder([p({id:'a'}),p({id:'b',minutes:'DNP'}),p({id:'c',minutes:'00:00'}),p({id:'d',minutes:'DNP'}),p({id:'e'})]);
  assert.deepEqual(order.map(x=>x.id),['a','c','e','b','d']);
+});
+
+test('the team ahead on a totals stat: more is better, fewer turnovers are better, ties and dashes have no leader',()=>{
+ assert.equal(teamAhead('FG','54%','41%'),0);
+ assert.equal(teamAhead('3P','26%','33%'),1);
+ assert.equal(teamAhead('REB','29','29'),null);
+ assert.equal(teamAhead('TO','13','14'),0,'fewer turnovers');
+ assert.equal(teamAhead('TO','15','12'),1);
+ assert.equal(teamAhead('3P','—','0%'),null);
 });

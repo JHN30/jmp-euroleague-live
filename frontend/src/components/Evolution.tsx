@@ -5,6 +5,7 @@ import { useSeriesTween } from "../series-tween.ts";
 import { currentScore, extendEvolution, lastScoringPlay, playMinute } from "../lib/scoring.ts";
 import { leadPoints, leadScale } from "../lib/lead-chart.ts";
 import { sideCodes } from "../lib/teams.ts";
+import { gameFlow } from "../lib/flow.ts";
 import { Empty } from "./ui.tsx";
 
 export function Evolution({ game, fill = false, animate = false }: { game: GameState; fill?: boolean; animate?: boolean }) {
@@ -30,6 +31,14 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
   const point = actual[index];
   const lead = point.lead === 0 ? "Tied" : `${codes[point.lead > 0 ? 0 : 1]} leads by ${Math.abs(point.lead)}`;
   const readout = `${point.minute} min: ${codes[0]} ${point.home}, ${codes[1]} ${point.away}. ${lead}`;
+  // At rest the caption gives what only the chart knows; pointing at it or focusing it shows the minute readout.
+  const plays = game.data.playbyplay?.plays ?? [];
+  const flow = plays.length ? gameFlow(plays, game.phase === "final") : null;
+  const biggest = flow?.leads.flatMap((m, i) => (m ? [`${codes[i]} +${m.size} (${m.period})`] : [])) ?? [];
+  // Each fact stays whole; a narrow chart wraps between them.
+  const factParts = flow && [biggest.length ? `Biggest lead ${biggest.join(" · ")}` : "No lead yet", `Lead changes ${flow.changes}`, `Ties ${flow.ties}`];
+  const facts = factParts?.join(" · ");
+  const reading = selection?.key === game.key || !facts;
   const ticks = Array.from({ length: 2 * bound / step + 1 }, (_, i) => -bound + i * step);
   const periods = Array.from({ length: last <= 40 ? Math.ceil(last / 10) : 4 + Math.ceil((last - 40) / 5) }, (_, i) => ({
     label: i < 4 ? `Q${i + 1}` : `OT${i - 3}`, from: i < 4 ? i * 10 : 40 + (i - 4) * 5,
@@ -45,6 +54,9 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
             event.key === "ArrowLeft" ? Math.max(0, index - 1) : event.key === "ArrowRight" ? Math.min(actual.length - 1, index + 1) : null;
           if (next !== null) { event.preventDefault(); setSelection({ key: game.key, minute: actual[next].minute }); }
         }}
+        onFocus={() => setSelection(s => s?.key === game.key ? s : { key: game.key, minute: actual.at(-1)!.minute })}
+        onBlur={() => setSelection(null)}
+        onPointerLeave={event => { if (document.activeElement !== event.currentTarget) setSelection(null); }}
         onPointerMove={event => {
           const rect = event.currentTarget.getBoundingClientRect();
           const minute = ((event.clientX - rect.left) / rect.width * width - 44) / (width - 60) * last;
@@ -73,7 +85,11 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
         </g>)}
         <circle cx={x(point.minute)} cy={y(point.lead)} r="4" fill="currentColor" />
       </svg>
-      <p className="mt-1 truncate text-xs text-base-content/70" data-testid="lead-readout" title={readout}>{readout}</p>
+      {reading
+        ? <p className="mt-1 truncate text-xs text-base-content/70" data-testid="lead-readout" title={readout}>{readout}</p>
+        : <p className="mt-1 text-xs text-base-content/70" data-testid="lead-facts">
+          {factParts!.map((part, i) => <span key={i}>{i > 0 && " · "}<span className="whitespace-nowrap">{part}</span></span>)}
+        </p>}
     </div>
   );
 }

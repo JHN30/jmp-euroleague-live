@@ -14,7 +14,10 @@ export function EventRow({
   row: EventRowData;
   header?: Header;
   fresh?: boolean;
-  /** A fixed-height row, by default without the team chip, for a list that already says whose plays it shows. */
+  /**
+   * A fixed-height row (48 px, or the list's `--row-h`), by default without the team chip, for a list that already says
+   * whose plays it shows.
+   */
   compact?: boolean;
   /** The team chip; a compact row in a feed of both teams keeps it. */
   chip?: boolean;
@@ -37,7 +40,7 @@ export function EventRow({
   const chipBeside = !compact;
   return (
     <div
-      className={`event-row${enter ? " event-enter" : ""} grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-base-300/60 last:border-b-0 ${compact ? (chip ? "min-h-12 py-1.5" : "min-h-12 py-1 sm:h-12 sm:py-0") : "py-3"}`}
+      className={`event-row${enter ? " event-enter" : ""} grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-base-300/60 last:border-b-0 ${compact ? (chip ? "min-h-12 py-1.5" : "min-h-12 py-1 sm:h-[var(--row-h,3rem)] sm:py-0") : "py-3"}`}
       data-fresh={fresh || undefined}
       data-testid="event-row"
     >

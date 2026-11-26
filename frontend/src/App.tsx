@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlayback } from "./playback.ts";
-import { useDetail } from "./detail.ts";
 import { useRevealedPlays } from "./reveal.ts";
 import { useGameFeed } from "./feed.ts";
 import { BoxScoreTab } from "./components/BoxScoreTab.tsx";
@@ -10,7 +9,6 @@ import { RotationsTab } from "./components/RotationsTab.tsx";
 import { TeamComparisonTab } from "./components/TeamComparisonTab.tsx";
 import type { BoxView } from "./lib/boxstats.ts";
 import { DashboardTab } from "./components/DashboardTab.tsx";
-import { DetailPage } from "./components/DetailPage.tsx";
 import { Shooting, type ShootingTabView } from "./components/ShootingTab.tsx";
 import { Footer } from "./components/Footer.tsx";
 import { Header, PageHeading } from "./components/Header.tsx";
@@ -21,7 +19,6 @@ import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
 import { GameStrip } from "./components/GameStrip.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
 import { dataChecks, problemCount } from "./lib/health.ts";
-import type { DetailView } from "./lib/detail.ts";
 import { NO_PBP_FILTER, type PbpFilter } from "./lib/pbp.ts";
 import { alertClass, focusRing } from "./lib/styles.ts";
 import { serviceMessage } from "./lib/status.ts";
@@ -37,21 +34,23 @@ export function App() {
   const error = playback.active ? playback.error || feed.error : feed.error;
   // A halt or schedule retry, shown whatever game is selected (or none).
   const service = serviceMessage(feed.status, games.length);
-  // The Plays detail view and Play-by-play show the same revealed plays.
+  // Play-by-play shows the plays as they are revealed.
   const revealed = useRevealedPlays(game);
   const [tab, setTab] = useState<TabName>("Dashboard");
-  const [detail, openDetail, closeDetail] = useDetail();
-  // The panel whose Details button opened the view, so focus returns to it when the dashboard comes back.
-  const openedFrom = useRef<string | null>(null);
-  const open = (view: DetailView, from: string) => {
-    openedFrom.current = from;
-    openDetail(view);
-  };
-  const chooseTab = (name: TabName) => {
-    openedFrom.current = null;
-    if (detail) closeDetail();
+  const chooseTab = (name: TabName) => setTab(name);
+  // A dashboard panel's button opens its full tab: the tab strip scrolls into view below the sticky header, and the
+  // chosen tab takes focus, so keyboard and screen-reader users land on it.
+  const tabs = useRef<HTMLDivElement>(null);
+  const [jumps, setJumps] = useState(0);
+  const openTab = (name: TabName) => {
     setTab(name);
+    setJumps((n) => n + 1);
   };
+  useEffect(() => {
+    if (!jumps) return;
+    tabs.current?.scrollIntoView({ block: "start" });
+    tabs.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true });
+  }, [jumps]);
   const [team, setTeam] = useState(0);
   const [boxView, setBoxView] = useState<BoxView>("Traditional");
   const [shooting, setShooting] = useState<ShootingTabView>("Zones");
@@ -72,7 +71,7 @@ export function App() {
 
   const view = tab;
   // On desktop the dashboard's grid is one full screen; the page header, controls, and tabs sit above it.
-  const dashboard = view === "Dashboard" && !detail && !!game;
+  const dashboard = view === "Dashboard" && !!game;
   const replay = playback.active ? playback.replay : null;
   const reference = replay?.position ?? now;
   const headerValidAt = game?.sources.header.validAt;
@@ -128,27 +127,16 @@ export function App() {
             {import.meta.env.DEV && replay && (
               <ReplayLab replay={replay} header={game.data.header} control={playback.control} />
             )}
-            <div className="flex min-w-0 flex-col gap-4">
+            <div ref={tabs} className="flex min-w-0 scroll-mt-20 flex-col gap-4 lg:scroll-mt-3">
               <Tabs current={view} onChange={chooseTab} sourceHealth={import.meta.env.DEV} problems={problems} />
               <TabPanel current={view}>
-                {view === "Dashboard" && detail && (
-                  <DetailPage
-                    view={detail}
-                    game={game}
-                    revealed={revealed}
-                    onBack={closeDetail}
-                    shooting={shooting}
-                    onShooting={setShooting}
-                  />
-                )}
-                {view === "Dashboard" && !detail && (
+                {view === "Dashboard" && (
                   <DashboardTab
                     game={game}
                     plays={game.data.playbyplay?.plays ?? []}
                     reference={reference}
                     stale={stale}
-                    onOpen={open}
-                    restoreFocus={openedFrom.current}
+                    onOpen={openTab}
                     onScoreboardOut={setScoreOut}
                   />
                 )}

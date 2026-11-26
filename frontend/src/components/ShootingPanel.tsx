@@ -31,11 +31,14 @@ export function ShootingPanel({
   side,
   view,
   onView,
+  turn = false,
 }: {
   game: GameState;
   side: "home" | "away";
   view: View;
   onView: (view: View) => void;
+  /** Turn the court 180 degrees: the away court beside the home one. */
+  turn?: boolean;
 }) {
   const set = onView;
 
@@ -81,9 +84,9 @@ export function ShootingPanel({
         data-testid="shooting-court"
       >
         {view === "zones" ? (
-          <ZoneCourt key={game.key} team={team} rows={summarizeZones(mine)} fill animate />
+          <ZoneCourt key={game.key} team={team} rows={summarizeZones(mine)} fill animate turn={turn} away={side === "away"} />
         ) : (
-          <ShotCourt key={game.key} team={team} shots={shots} fill animate gameKey={game.key} />
+          <ShotCourt key={game.key} team={team} shots={shots} fill animate gameKey={game.key} turn={turn} />
         )}
       </div>
     </div>

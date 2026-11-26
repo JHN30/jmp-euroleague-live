@@ -160,7 +160,7 @@ Not applicable; neither the demo nor the production project makes money at prese
 
 Visual first: charts and graphics wherever they read better than numbers. Dark, broadcast-style ("The game, as it happens") with orange/blue team accents; from 31 the main project's daisyUI theme so both apps look the same. Clock and scores shown exactly as reported, never simulated. Source conditions and service state (schedule loading or retrying, polling halted, no games) shown honestly. Users must never miss events when several arrive at once.
 
-Single page at `/` with the games strip, Scoreboard, and tabs: **Dashboard** (each panel's `Details` opens `#/dashboard/<view>`: Game summary, Score evolution, Players, Plays, Shooting), **Box score**, **Play-by-play**. Developer views - **Source health** and the **Replay lab** playback controls - exist only in the dev build from 38, so fans never see diagnostics or internal wording.
+Single page at `/` with the games strip, Scoreboard, and tabs: **Dashboard** (each panel's button opens its full tab: Overview, Box score, Play-by-play, Shooting, Game flow), **Box score**, **Play-by-play**. Developer views - **Source health** and the **Replay lab** playback controls - exist only in the dev build from 38, so fans never see diagnostics or internal wording.
 
 The dashboard fits one desktop screen on load (sketch: `blueprint/reference/main-dashboard-layout.png`):
 

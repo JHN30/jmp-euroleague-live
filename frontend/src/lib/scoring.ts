@@ -90,8 +90,8 @@ export function extendEvolution(e: Series | undefined, score: Score | undefined,
   return { minutes: e.minutes, home: [...e.home.slice(0, i), score[0]], away: [...e.away.slice(0, i), score[1]] };
 }
 
-/** Unanswered points that make a run worth showing. */
-export const RUN_POINTS = 8;
+/** Unanswered points that make a run worth showing: from 5–0. */
+export const RUN_POINTS = 5;
 /** One side's unanswered points: 0 is home, 1 is away. */
 export type Run = { side: 0 | 1; points: number };
 

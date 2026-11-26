@@ -1,4 +1,4 @@
-import type { TeamBox } from "../../../shared/model.ts";
+import type { Play, TeamBox } from "../../../shared/model.ts";
 
 const order = (s: string) => (s.startsWith("Extra") ? 4 + Number(s.replace("Extra", "")) : Number(s.replace("Quarter", "")));
 
@@ -30,3 +30,58 @@ export function runningScores(box: TeamBox[], keys: string[]): ([number, number]
   });
 }
 
+
+/**
+ * A play that adds to its team's foul count: a player's foul of any kind (`CM`, `OF`, the technicals `CMT1`/`CMT2`, the
+ * unsportsmanlike and disqualifying `CMU_*`/`CMD*`). Coach (`C`) and bench (`B`) technicals do not. Counted this way, the
+ * fouls add up to Header's whole-game FoultsA/B in every recording.
+ */
+const teamFoul = (p: Play) => p.type === "OF" || p.type.startsWith("CM");
+
+/** Team fouls reset each quarter; the overtimes count together with Q4 (FIBA). */
+const foulBlock = (n: number) => Math.min(n, 4);
+
+/** From this many team fouls in the block, every further foul gives free throws. */
+export const PENALTY_FOULS = 4;
+
+/** Each team's fouls (home first) in the current period's block, from play-by-play. `codes` are the club codes. */
+export function periodFouls(plays: Play[], codes: [string, string], period: string | undefined): [number, number] {
+  const block = foulBlock(periodNumber(period));
+  const fouls: [number, number] = [0, 0];
+  if (!block) return fouls;
+  for (const p of plays) {
+    const i = codes.indexOf(p.team);
+    if (i >= 0 && teamFoul(p) && foulBlock(periodNumber(p.period)) === block) fouls[i]++;
+  }
+  return fouls;
+}
+
+const clockSeconds = (clock: string | undefined) => {
+  const m = clock?.match(/^(\d+):(\d+)/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN;
+};
+/** A period's timeout limit (FIBA, which EuroLeague follows): 2 in the first half, 3 in the second, 1 per overtime. */
+export const timeoutLimit = (period: string | undefined) => {
+  const n = Math.max(1, periodNumber(period));
+  return n <= 2 ? 2 : n <= 4 ? 3 : 1;
+};
+
+/** The first half, the second half, then each overtime on its own. */
+const timeoutBlock = (n: number) => (n <= 2 ? 1 : n <= 4 ? 2 : n);
+
+/**
+ * Each team's timeouts left (home first) in the current period's block, from its own `TOUT` plays (not TV timeouts):
+ * 2 in the first half, 3 in the second half but at most 2 in Q4's last two minutes (`clock` at 2:00 or less), and 1 in
+ * each overtime. Unused timeouts do not carry over.
+ */
+export function timeoutsLeft(plays: Play[], codes: [string, string], period: string | undefined, clock: string | undefined): [number, number] {
+  const n = Math.max(1, periodNumber(period));
+  const allowance = timeoutLimit(period);
+  const late = n === 4 && clockSeconds(clock) <= 120;
+  const left = codes.map((code) => {
+    const taken = plays.filter((p) => p.type === "TOUT" && p.team === code && timeoutBlock(periodNumber(p.period)) === timeoutBlock(n));
+    const lateTaken = taken.filter((p) => periodNumber(p.period) === 4 && clockSeconds(p.clock) <= 120).length;
+    return Math.max(0, late ? Math.min(allowance - taken.length, 2 - lateTaken) : allowance - taken.length);
+  });
+  return [left[0], left[1]];
+}

@@ -11,6 +11,7 @@ import {
   DEEP_THREE_DISTANCE,
   WING_ANGLE,
   toScreen,
+  turned,
 } from "../lib/court.ts";
 import { CourtFloor } from "./CourtFloor.tsx";
 import { SHOT_ZONES, type ShotZone, type ZoneRow } from "../lib/zones.ts";
@@ -41,9 +42,10 @@ const anchors: Record<ShotZone, [number, number]> = {
   Backcourt: [0, (STRIP_FROM + STRIP_TO) / 2],
 };
 
-const fillFor = (row: ZoneRow) =>
+// The team's colour, stronger the better the zone's percentage: orange (primary) for home, cyan (secondary) for away.
+const fillFor = (row: ZoneRow, away: boolean) =>
   row.attempts
-    ? `color-mix(in oklab, var(--color-primary) ${Math.round(20 + 80 * (row.made / row.attempts))}%, var(--color-base-200))`
+    ? `color-mix(in oklab, var(--color-${away ? "secondary" : "primary"}) ${Math.round(20 + 80 * (row.made / row.attempts))}%, var(--color-base-200))`
     : "var(--color-base-200)";
 
 const percent = (row: ZoneRow) => `${Math.round((100 * row.made) / row.attempts)}%`;
@@ -61,19 +63,21 @@ const edge = {
 const rays = (deg: number) => ([-1, 1] as const).map((s) => `M 0,0 L ${points(ray(deg, s))}`).join(" ");
 
 /** One zone's made/attempted and percent. With `animate` the numbers count up, and a zone that first appears fades in. */
-function ZoneLabel({ row, animate, settled, large }: { row: ZoneRow; animate: boolean; settled: boolean; large: boolean }) {
+function ZoneLabel({ row, animate, settled, large, turn }: { row: ZoneRow; animate: boolean; settled: boolean; large: boolean; turn: boolean }) {
   const [fade] = useState(animate && settled);
   const made = useCountUp(row.made, animate);
   const attempts = useCountUp(row.attempts, animate);
   const share = useCountUp(Math.round((100 * row.made) / row.attempts), animate);
   const [fx, fy] = anchors[row.zone];
-  const { x, y } = toScreen(fx, fy);
   const backcourt = row.zone === "Backcourt";
+  // On a turned court the label moves with its zone but stays upright.
+  const at = toScreen(fx, fy);
+  const { x, y } = turn ? turned(at.x, backcourt ? 80 : at.y) : { x: at.x, y: backcourt ? 80 : at.y };
   // The backcourt strip is narrow: its label stays small.
   const big = large && !backcourt;
   return (
     <g
-      transform={`translate(${x} ${backcourt ? 80 : y})`}
+      transform={`translate(${x} ${y})`}
       textAnchor="middle"
       aria-hidden="true"
       className={fade ? "zone-fade" : undefined}
@@ -90,24 +94,30 @@ function ZoneLabel({ row, animate, settled, large }: { row: ZoneRow; animate: bo
 
 /**
  * One team's zone heat map. `fill` is the dashboard panel form (larger numbers); `animate` counts
- * zone numbers up and fades in new zones. Nothing animates on the first render.
+ * zone numbers up and fades in new zones. Nothing animates on the first render. `turn` turns the court 180 degrees (the
+ * away court beside the home one), with its labels upright.
  */
 export function ZoneCourt({
   team,
   rows,
   fill: fillSpace = false,
   animate = false,
+  turn = false,
+  away = false,
 }: {
   team: string;
   rows: ZoneRow[];
   fill?: boolean;
   animate?: boolean;
+  turn?: boolean;
+  /** The away team's court: its zones use the away colour. */
+  away?: boolean;
 }) {
   const [settled, setSettled] = useState(false);
   useEffect(() => setSettled(true), []);
   const id = useId().replace(/:/g, "");
   const byZone = new Map(rows.map((r) => [r.zone, r]));
-  const fill = (zone: ShotZone) => fillFor(byZone.get(zone) ?? { zone, attempts: 0, made: 0 });
+  const fill = (zone: ShotZone) => fillFor(byZone.get(zone) ?? { zone, attempts: 0, made: 0 }, away);
   const labelled = SHOT_ZONES.map((zone) => byZone.get(zone)).filter((r): r is ZoneRow => !!r && r.attempts > 0);
   const total = labelled.reduce((n, r) => ({ made: n.made + r.made, attempts: n.attempts + r.attempts }), {
     made: 0,
@@ -118,7 +128,7 @@ export function ZoneCourt({
   const deep = `${id}-deep`;
 
   return (
-    <figure className={`relative min-w-0${fillSpace ? " lg:h-full" : ""}`} data-testid="zone-court">
+    <figure className={`relative min-w-0${fillSpace ? " lg:h-full" : ""}`} data-testid="zone-court" data-turned={turn || undefined}>
       <svg
         viewBox={`${COURT_VIEW.x} ${COURT_VIEW.y} ${COURT_VIEW.w} ${COURT_VIEW.h}`}
         className={`block w-full rounded-field bg-base-100${fillSpace ? " lg:h-full" : ""}`}
@@ -140,7 +150,7 @@ export function ZoneCourt({
           </clipPath>
         </defs>
 
-        <CourtFloor backcourtFill={fill("Backcourt")}>
+        <CourtFloor backcourtFill={fill("Backcourt")} turn={turn}>
           {/* Three-point zones: deep, then top of the key, wings and corners painted over it. */}
           <g clipPath={`url(#${outside})`}>
             <rect x={-W} y={BASE} width={2 * W} height={HALF - BASE} style={{ fill: fill("Deep 3") }} />
@@ -202,7 +212,7 @@ export function ZoneCourt({
 
         </CourtFloor>
         {labelled.map((row) => (
-          <ZoneLabel key={row.zone} row={row} animate={animate} settled={settled} large={fillSpace} />
+          <ZoneLabel key={row.zone} row={row} animate={animate} settled={settled} large={fillSpace} turn={turn} />
         ))}
       </svg>
       <div className="sr-only">

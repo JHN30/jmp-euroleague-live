@@ -132,7 +132,7 @@ export function Shooting({
     <div className="mx-auto w-full min-w-0" style={{ maxWidth: FIT_SCREEN_WIDTH }}>
       <TeamShooting game={game} side={i} figures={period || players[i] ? shootingFigures(chosen[i]!) : undefined} />
       {view === "Zones" ? (
-        <ZoneCourt team={teams[i]} rows={summarizeZones(chosen[i]!)} />
+        <ZoneCourt team={teams[i]} rows={summarizeZones(chosen[i]!)} away={i === 1} />
       ) : (
         <ShotCourt team={teams[i]} shots={h ? chartShots(chosen[i]!, h) : []} />
       )}

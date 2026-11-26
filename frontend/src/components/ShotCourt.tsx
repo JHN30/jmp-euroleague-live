@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useFreshIds } from "../fresh.ts";
-import { COURT_VIEW } from "../lib/court.ts";
+import { COURT_TURN, COURT_VIEW } from "../lib/court.ts";
 import type { ChartShot } from "../lib/shots.ts";
 import { CourtFloor } from "./CourtFloor.tsx";
 
@@ -41,6 +41,7 @@ function Marker({ shot, drop, big }: { shot: ChartShot; drop: boolean; big: bool
 /**
  * One team's shot chart. `fill` is the dashboard panel form, sized to its panel. `animate` drops in
  * shots that arrive after the first render of this `gameKey`, using the same freshness rule as the other live lists.
+ * `turn` turns the court and its markers 180 degrees (the away court beside the home one); the markers are symmetric.
  */
 export function ShotCourt({
   team,
@@ -48,12 +49,14 @@ export function ShotCourt({
   fill = false,
   animate = false,
   gameKey = "",
+  turn = false,
 }: {
   team: string;
   shots: ChartShot[];
   fill?: boolean;
   animate?: boolean;
   gameKey?: string;
+  turn?: boolean;
 }) {
   const made = shots.filter((s) => s.made).length;
   const fresh = useFreshIds(
@@ -61,18 +64,20 @@ export function ShotCourt({
     gameKey,
   );
   return (
-    <figure className={`relative min-w-0${fill ? " lg:h-full" : ""}`} data-testid="shot-court">
+    <figure className={`relative min-w-0${fill ? " lg:h-full" : ""}`} data-testid="shot-court" data-turned={turn || undefined}>
       <svg
         viewBox={`${COURT_VIEW.x} ${COURT_VIEW.y} ${COURT_VIEW.w} ${COURT_VIEW.h}`}
         className={`block w-full rounded-field bg-base-100${fill ? " lg:h-full" : ""}`}
         role="img"
         aria-label={`${team} shot chart: ${made} of ${shots.length} made`}
       >
-        <CourtFloor />
-        <g data-testid="shot-markers">
-          {shots.map((s) => (
-            <Marker key={s.id} shot={s} drop={animate && fresh.has(s.id)} big={fill} />
-          ))}
+        <CourtFloor turn={turn} />
+        <g transform={turn ? COURT_TURN : undefined}>
+          <g data-testid="shot-markers">
+            {shots.map((s) => (
+              <Marker key={s.id} shot={s} drop={animate && fresh.has(s.id)} big={fill} />
+            ))}
+          </g>
         </g>
       </svg>
     </figure>

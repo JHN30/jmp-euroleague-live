@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { TeamBox } from "../../../shared/model.ts";
-import { teamLine } from "../lib/boxstats.ts";
+import { teamAhead, teamLine } from "../lib/boxstats.ts";
 import { playerName } from "../lib/events.ts";
 import { topPerformers, type Leader } from "../lib/performers.ts";
 
@@ -9,6 +9,12 @@ const shown = [
   { key: "rebounds", label: "REB" },
   { key: "assists", label: "AST" },
 ];
+
+/** The team colour for a totals value when its team (0 home, 1 away) is ahead on that stat. */
+const ahead = (label: string, side: number, mine: string, theirs: string) => {
+  const leader = teamAhead(label, side === 0 ? mine : theirs, side === 0 ? theirs : mine);
+  return leader === side ? (side === 0 ? "text-primary" : "text-secondary") : "";
+};
 
 /** The value flashes when it changes after the first render, not when the panel first shows it. */
 function StatValue({ value }: { value: number | null }) {
@@ -51,6 +57,8 @@ export function KeyPlayers({ boxscore, side }: { boxscore: TeamBox[] | undefined
   const performers = topPerformers(boxscore);
   const i = side === "home" ? 0 : 1;
   const leaders = shown.map(({ key }) => performers.find((p) => p.key === key)?.teams[i] ?? null);
+  const line = teamLine(boxscore?.[i]?.totals);
+  const other = teamLine(boxscore?.[1 - i]?.totals);
   return (
     <div className="pt-2" data-testid="key-players">
       <div className="grid grid-cols-3 gap-1">
@@ -58,18 +66,28 @@ export function KeyPlayers({ boxscore, side }: { boxscore: TeamBox[] | undefined
           <Cell key={key} label={label} leader={leaders[i]} />
         ))}
       </div>
-      <dl
-        className="mt-1 flex justify-center gap-x-1.5 whitespace-nowrap text-[0.6rem] xl:gap-x-3 xl:text-[0.65rem]"
-        aria-label="Team totals"
-        data-testid="team-line"
-      >
-        {teamLine(boxscore?.[i]?.totals).map(({ label, value }) => (
-          <div key={label} className="flex gap-0.5 xl:gap-1">
-            <dt className="font-bold text-base-content/60">{label}</dt>
-            <dd className="font-bold tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {/* Labels over values, at a readable size: the team's seven totals in one small table. */}
+      <table className="mx-auto mt-1 text-xs" data-testid="team-line">
+        <caption className="sr-only">Team totals</caption>
+        <thead>
+          <tr className="micro-label text-[0.6rem]">
+            {line.map(({ label }) => (
+              <th key={label} scope="col" className="px-1 text-center xl:px-2">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            {line.map(({ label, value }, k) => (
+              <td key={label} className={`px-1 text-center font-bold tabular-nums xl:px-2 ${ahead(label, i, value, other[k].value)}`}>
+                {value}
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -136,8 +154,8 @@ export function Leaders({ boxscore, codes }: { boxscore: TeamBox[] | undefined; 
                 <th scope="row" className={`${cell} text-left font-extrabold tracking-wide ${i === 0 ? "text-primary" : "text-secondary"}`}>
                   {codes[i]}
                 </th>
-                {line.map(({ label, value }) => (
-                  <td key={label} className={`${cell} font-bold`}>
+                {line.map(({ label, value }, k) => (
+                  <td key={label} className={`${cell} font-bold ${ahead(label, i, value, lines[1 - i][k].value)}`}>
                     {value}
                   </td>
                 ))}

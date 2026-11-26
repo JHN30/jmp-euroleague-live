@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Header, Play } from "../../../shared/model.ts";
 import { useElementSize } from "../element-size.ts";
 import { useFreshIds } from "../fresh.ts";
@@ -21,10 +22,16 @@ export function KeyPlays({ plays, code, header, gameKey }: { plays: Play[]; code
   );
   const [area, size] = useElementSize<HTMLDivElement>();
   const rows = size ? Math.max(MIN_ROWS, Math.floor(size.height / ROW_PX)) : MIN_ROWS;
+  // The rows stretch evenly to fill the panel, so no strip is left under the last whole row.
+  const height = size ? Math.max(size.height, rows * ROW_PX) : rows * ROW_PX;
   return (
     <div ref={area} className="mt-1 min-h-24 flex-1 lg:min-h-0">
       {/* -mx-2 px-2: room for the rows' tint (.event-row reaches 0.5rem past the text) without clipping or moving the text. */}
-      <div className="-mx-2 overflow-x-hidden overflow-y-auto px-2" style={{ height: rows * ROW_PX }} data-testid="key-plays">
+      <div
+        className="-mx-2 overflow-x-hidden overflow-y-auto px-2"
+        style={{ height, "--row-h": `${height / rows}px` } as CSSProperties}
+        data-testid="key-plays"
+      >
         {moments.map((m) => (
           <EventRow key={m.id} row={momentRow(m)} header={header} fresh={fresh.has(m.id)} compact />
         ))}

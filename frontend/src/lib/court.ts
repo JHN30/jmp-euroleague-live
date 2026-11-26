@@ -55,6 +55,16 @@ export const COURT_VIEW = {
   h: 2 * COURT.halfWidth + 20,
 };
 
+const VIEW_CX = COURT_VIEW.x + COURT_VIEW.w / 2;
+const VIEW_CY = COURT_VIEW.y + COURT_VIEW.h / 2;
+/**
+ * The away court beside the home one is turned 180 degrees about the view's centre, so the two halves read as one full
+ * court (a turn, not a mirror, keeps each team's left and right corners where they are). Shapes are drawn inside
+ * `COURT_TURN`; labels stay upright and move to `turned(x, y)`.
+ */
+export const COURT_TURN = `rotate(180 ${VIEW_CX} ${VIEW_CY})`;
+export const turned = (x: number, y: number) => ({ x: 2 * VIEW_CX - x, y: 2 * VIEW_CY - y });
+
 /**
  * The widest a full-size court (with its team header) may be so it still fits the window height below the site header,
  * panel title, and one-line team header; never narrower than 16rem.

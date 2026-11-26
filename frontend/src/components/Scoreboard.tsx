@@ -3,15 +3,16 @@ import type { GameState, Play } from "../../../shared/model.ts";
 import { phaseLabels, startLabel } from "../lib/format.ts";
 import { displayPeriod, gameStatus } from "../lib/moments.ts";
 import { useScoreGains, type Gain } from "../score-gains.ts";
-import { periodColumns, periodNumber, periodPlayed } from "../lib/quarters.ts";
+import { PENALTY_FOULS, periodColumns, periodFouls, periodNumber, periodPlayed, timeoutLimit, timeoutsLeft } from "../lib/quarters.ts";
 import { currentPeriod, currentRun, currentScore, reconcileBox, RUN_POINTS } from "../lib/scoring.ts";
 import { crestUrl, shortName, sideCodes, teamName } from "../lib/teams.ts";
 import { focusRing, statusTone } from "../lib/styles.ts";
 import { Dot } from "./ui.tsx";
 
 /**
- * Points per period for both teams, as small as a table gets: team codes, one number per period, the total, then
- * Header's team fouls and timeouts taken (both for the whole game).
+ * Points per period for both teams, as small as a table gets: team codes, one number per period, the total, then each
+ * team's fouls this quarter (overtimes count with Q4; from the 4th the team is in the penalty) and timeouts left, both
+ * from play-by-play.
  */
 function PeriodScores({
   box,
@@ -19,13 +20,20 @@ function PeriodScores({
   away,
   period,
   header,
+  plays,
 }: {
   box: NonNullable<GameState["data"]["boxscore"]>;
   home: string;
   away: string;
   period: string | undefined;
   header: GameState["data"]["header"];
+  plays: Play[];
 }) {
+  const codes: [string, string] = [header?.homeCode ?? "", header?.awayCode ?? ""];
+  const known = !!header && plays.length > 0;
+  const fouls = known ? periodFouls(plays, codes, period) : null;
+  const timeouts = known ? timeoutsLeft(plays, codes, period, header.clock) : null;
+  const limit = timeoutLimit(period);
   // Every regulation period shows from the start; one not played yet reads "–" (the feed reports 0 for it). An overtime
   // shows only once it is played, so the table never carries an empty OT column and fits a phone without scrolling.
   const current = periodNumber(period);
@@ -47,10 +55,10 @@ function PeriodScores({
           <th scope="col" className={cell}>
             TOT
           </th>
-          <th scope="col" className={`${cell} border-l border-base-300`} title="Team fouls, whole game">
+          <th scope="col" className={`${cell} border-l border-base-300`} title="Team fouls this quarter">
             FLS
           </th>
-          <th scope="col" className={cell} title="Timeouts taken">
+          <th scope="col" className={cell} title="Timeouts left, of the half's or overtime's limit">
             TOUT
           </th>
         </tr>
@@ -59,7 +67,8 @@ function PeriodScores({
         {box.slice(0, 2).map((t, i) => (
           <tr key={i}>
             <th scope="row" className={`${cell} text-left font-extrabold tracking-wide ${i === 0 ? "text-primary" : "text-secondary"}`}>
-              {(i === 0 ? home : away) || t.name}
+              {/* Before Header or the schedule name the codes, a short label: a full name would not fit. */}
+              {(i === 0 ? home : away) || (i === 0 ? "Home" : "Away")}
             </th>
             {columns.map(({ key, n }) => (
               <td key={key} className={cell}>
@@ -70,10 +79,24 @@ function PeriodScores({
               {t.totals.points}
             </td>
             <td className={`${cell} border-l border-base-300`} data-testid="team-fouls">
-              {header?.fouls[i] ?? "–"}
+              {!fouls ? (
+                "–"
+              ) : fouls[i] >= PENALTY_FOULS ? (
+                // A pill, not only a colour, marks the penalty.
+                <span
+                  className="rounded-full bg-warning/20 px-1.5 font-bold text-warning"
+                  title="In the penalty: every further foul gives free throws"
+                  data-testid="penalty"
+                >
+                  {fouls[i]}
+                  <span className="sr-only"> (in the penalty: every further foul gives free throws)</span>
+                </span>
+              ) : (
+                fouls[i]
+              )}
             </td>
-            <td className={cell} data-testid="timeouts-taken">
-              {header?.timeouts[i] ?? "–"}
+            <td className={cell} data-testid="timeouts-left">
+              {timeouts ? `${timeouts[i]}/${limit}` : "–"}
             </td>
           </tr>
         ))}
@@ -229,7 +252,9 @@ export function Scoreboard({
   // Before Header has data, the season schedule names the teams, round, and venue.
   const planned = game.schedule;
   const codes = h ? sideCodes(h) : planned?.tvCodes;
-  const names = h ? [h.home, h.away] : planned?.names;
+  // Before Header, the schedule's names, else the box score's (playback has no schedule).
+  const box = game.data.boxscore;
+  const names = h ? [h.home, h.away] : (planned?.names ?? (box?.length ? [box[0]?.name, box[1]?.name] : undefined));
   // Until collection opens (5 minutes before the start) a game with a known start is simply scheduled.
   const scheduled = game.phase === "waiting" && !!planned && reference < Date.parse(planned.opensAt);
   const phaseLabel = scheduled ? "Scheduled" : phaseLabels[game.phase];
@@ -280,7 +305,16 @@ export function Scoreboard({
             className={`block whitespace-nowrap stat-value text-4xl leading-none tracking-tight sm:text-6xl ${fill ? "lg:text-5xl 2xl:text-6xl" : ""}`}
           >
             <TeamScore value={score?.[0]} gain={homeGain} side="home" />
-            <span className="px-1.5 text-2xl font-normal text-base-content/40 sm:px-3 sm:text-4xl">:</span>
+            {/* Two dots in a box as tall as the digits' cap height (0.7em in Barlow Condensed), standing on the baseline, so
+                they are centred on the digits at every size; the text keeps a ":" for screen readers and copying. The
+                clip makes the box's bottom edge its baseline (otherwise its first dot's would be). */}
+            <span className="mx-1.5 inline-block h-[0.7em] overflow-hidden align-baseline text-base-content/40 sm:mx-3" data-testid="score-colon">
+              <span className="flex h-full flex-col items-center justify-center gap-[0.17em]" aria-hidden="true">
+                <span className="block size-[0.11em] rounded-full bg-current" />
+                <span className="block size-[0.11em] rounded-full bg-current" />
+              </span>
+              <span className="sr-only">:</span>
+            </span>
             <TeamScore value={score?.[1]} gain={awayGain} side="away" />
           </strong>
           {/* On the dashboard the clock and status share one row, so the header fits short screens. */}
@@ -334,10 +368,11 @@ export function Scoreboard({
               played follows the clock line, so a break does not show the next period as played. */}
           <PeriodScores
             box={reconcileBox(game.data.boxscore, score, currentPeriod(game.data))!}
-            home={h ? sideCodes(h)[0] : ""}
-            away={h ? sideCodes(h)[1] : ""}
+            home={codes?.[0] ?? ""}
+            away={codes?.[1] ?? ""}
             period={displayPeriod(h, plays)}
             header={h}
+            plays={plays}
           />
         </div>
       )}

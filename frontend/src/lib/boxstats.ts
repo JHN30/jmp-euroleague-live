@@ -32,6 +32,17 @@ export function totals(p: Player) {
   };
 }
 
+/**
+ * Which team is ahead on one of `teamLine`'s stats, given both teams' shown values: 0 home, 1 away, null for a tie or a
+ * value that is not a number ("—"). Turnovers: fewer is better.
+ */
+export function teamAhead(label: string, home: string, away: string): 0 | 1 | null {
+  const a = Number.parseFloat(home),
+    b = Number.parseFloat(away);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) return null;
+  return (label === "TO" ? a < b : a > b) ? 0 : 1;
+}
+
 /** A player the feed lists as not having played: the minutes column reads "DNP". */
 export const didNotPlay = (p: Player) => p.minutes === "DNP";
 

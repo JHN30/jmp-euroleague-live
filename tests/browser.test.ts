@@ -14,17 +14,16 @@ import {hasLocation,isFieldGoal} from '../frontend/src/lib/zones.ts';
 import {advancedStats} from '../frontend/src/lib/boxstats.ts';
 import {selectShots,shooters,shootingFigures,shootingLine} from '../frontend/src/lib/shots.ts';
 import {playerName} from '../frontend/src/lib/events.ts';
+import {PENALTY_FOULS,periodFouls,timeoutLimit,timeoutsLeft} from '../frontend/src/lib/quarters.ts';
 const chrome=findChrome();
 const skip=chrome?false:'Chrome/Edge/Chromium not found (set CHROME_PATH)';
 type Row={checked:string;valid:string;changed:string;next:string};
 const tab=(b:Browser,name:string)=>b.evaluate(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].find(b=>b.textContent.startsWith(${JSON.stringify(name)})).click(),true`);
-const openDetail=async(b:Browser,view:string)=>{
- await b.evaluate(`document.querySelector('[data-testid=detail-open][data-detail=${view}]').click(),true`);
- await waitFor<boolean>(b,`!!document.querySelector('[data-testid=detail-page][data-detail=${view}]')`,v=>v,5000,`the ${view} view`);
-};
-const backToDashboard=async(b:Browser)=>{
- await b.evaluate(`document.querySelector('[data-testid=detail-back]').click(),true`);
- await waitFor<boolean>(b,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'the dashboard');
+// A dashboard panel's button (found by its panel, `from`) opens a tab, which is then chosen and focused.
+const openTab=async(b:Browser,from:string,name:string)=>{
+ await b.evaluate(`document.querySelector('[data-testid=detail-open][data-from=${from}]').click(),true`);
+ const chosen=`document.querySelector('[role=tab][aria-selected=true]')`;
+ await waitFor<boolean>(b,`${chosen}.textContent.startsWith(${JSON.stringify(name)})&&document.activeElement===${chosen}`,v=>v,5000,`the ${name} tab from ${from}`);
 };
 // Each time cell shows an age and holds the clock time in its title; a cell without a time shows "—", and Next shows
 // "stopped" when polling is halted.
@@ -45,9 +44,9 @@ test('dev React app updates every tab and Source health from live polling withou
   const loads=browser.state.navigations;
   // The dashboard is the default view: its header carries the scoreboard.
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=dashboard-header] [data-testid=score]')`),true);
-  await openDetail(browser,'plays');
-  // Plays view: scoreboard (Header) and latest possessions (PlaybyPlay).
-  await changes(browser,`document.querySelector('[data-testid=score]').textContent+'|'+[...document.querySelectorAll('[data-testid=panel-note]')].map(p=>p.textContent).join('|')`,2,20000,'Plays view');
+  await tab(browser,'Play-by-play');
+  // Play-by-play: scoreboard (Header) and the event list (PlaybyPlay).
+  await changes(browser,`document.querySelector('[data-testid=score]').textContent+'|'+(document.querySelector('[data-testid=pbp-count]')?.textContent??'')`,2,20000,'Play-by-play');
   await tab(browser,'Source health');
   assert.match(await browser.evaluate<string>(`document.querySelector('[role=tabpanel]').textContent`),/Clock as reported/);
   assert.doesNotMatch(await browser.evaluate<string>(`document.querySelector('[data-testid=score]').closest('section').textContent`),/Clock as reported/);
@@ -199,17 +198,12 @@ test('a finished game downloads once and plays in the browser without an event s
    assert.equal(await browser.evaluate<number>(`${panel(side+'-key-plays')}.querySelectorAll('[data-testid=team-chip]').length`),0,'the panel header already names the team');
    assert.doesNotMatch(await browser.evaluate<string>(`${panel(side+'-key-players')}.textContent+${panel(side+'-key-plays')}.textContent`),/Coming soon/);
   }
-  await openDetail(browser,'plays');
-  assert.equal(await browser.evaluate<string>(`location.hash`),'#/dashboard/plays');
-  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=detail-title]').textContent`),'Plays');
-  assert.equal(await browser.evaluate<boolean>(`document.activeElement===document.querySelector('[data-testid=detail-title]')`),true,'focus moves to the heading');
-  // New plays are revealed one at a time and highlighted, then the highlight clears once playback is paused.
+  // Key plays opens the Play-by-play tab (no detail view, no address): new plays are revealed one at a time and
+  // highlighted there, then the highlight clears once playback is paused.
+  await openTab(browser,'home-key-plays','Play-by-play');
+  assert.equal(await browser.evaluate<string>(`location.hash`),'');
   const fresh=`document.querySelectorAll('[data-fresh]').length`;
   await waitFor<number>(browser,fresh,n=>n>0,20000,'a highlighted new play');
-  // Key moments are highlighted as they appear: newest first, so no stale row sits above a fresh one.
-  const momentFlags='[...document.querySelectorAll("[data-testid=key-moments] [data-testid=event-row]")].map(r=>r.hasAttribute("data-fresh")?"1":"0").join("")';
-  const flags=await waitFor<string>(browser,momentFlags,v=>v.includes('1'),20000,'a highlighted key moment');
-  assert.match(flags,/^1+0*$/,'fresh key moments are the newest rows');
   await browser.evaluate(button('Pause'));
   await waitFor<number>(browser,fresh,n=>n===0,15000,'highlights to clear');
   await browser.evaluate(button('Final state'));
@@ -221,19 +215,12 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=pbp-pending]')`),false);
   // Game clock status and key moments: derived from the same plays as the lists.
   assert.equal(await browser.evaluate<string>(text('[data-testid=game-status]')),'Final');
-  const momentRows=await browser.evaluate<string[]>('[...document.querySelectorAll("[data-testid=key-moments] [data-testid=event-row] b")].map(b=>b.textContent)');
-  assert.ok(momentRows.length>0&&momentRows.length<=6,'the Plays view shows at most 6 key moments');
-  assert.ok(momentRows.every(t=>t!=='Substitution'&&t!=='Assist'&&t!=='Defensive rebound'),'only key moments listed');
-  // Each dashboard panel opens its own view: the Players view holds Top performers.
-  await backToDashboard(browser);
-  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'the dashboard after Back');
-  assert.equal(await browser.evaluate<string>(`location.hash`),'');
-  assert.equal(await browser.evaluate<boolean>(`document.activeElement===document.querySelector('[data-testid=detail-open][data-from=home-key-plays]')||document.activeElement===document.querySelector('[data-testid=detail-open][data-from=away-key-plays]')`),true,'focus returns to the button that opened the view');
-  await openDetail(browser,'players');
-  // Top performers: one row per statistic, both teams, from the final box score.
-  assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-testid=top-performers] tbody tr").length'),6);
-  await backToDashboard(browser);
-  await openDetail(browser,'shooting');
+  // Key players opens the Box score, Shooting the Shooting tab.
+  await tab(browser,'Dashboard');
+  await openTab(browser,'home-key-players','Box score');
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=box-table]')`),true);
+  await tab(browser,'Dashboard');
+  await openTab(browser,'home-shooting','Shooting');
   // Shot zones: one court per team; labelled attempts add up to the located field goals of the recording.
   const recorded=loadRecording(fileURLToPath(new URL('../backend/data/E2026-66.json.gz',import.meta.url)));
   const recordedStore=new GameStore(recorded.season,recorded.game,'playback');for(const e of recorded.events)recordedStore.apply(e);
@@ -261,16 +248,35 @@ test('a finished game downloads once and plays in the browser without an event s
   // Leaving a view this page opened goes Back in history, so the dashboard returns on the next hashchange.
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'the dashboard after the tab');
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=lead-chart]').length`),1);
-  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=lead-readout]').textContent`),/PAR 85, CZV 82.*PAR leads by 3/);
+  // The chart caption: at rest, what only the chart knows (game 66: PAR up by 18, CZV by 4, 2 lead changes, 3 ties);
+  // pointing at the chart or focusing it shows the minute readout, and leaving it goes back to the facts.
+  const caption=`(document.querySelector('[data-testid=lead-facts]')??document.querySelector('[data-testid=lead-readout]')).dataset.testid+'|'+(document.querySelector('[data-testid=lead-facts]')??document.querySelector('[data-testid=lead-readout]')).textContent`;
+  assert.match(await browser.evaluate<string>(caption),/^lead-facts\|Biggest lead PAR \+18 \(Q\d\) · CZV \+4 \((Q4|OT1)\) · Lead changes 2 · Ties 3$/);
+  // A headless page is not focused, so focus events would not fire without focus emulation.
+  await browser.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+  await browser.evaluate(`document.querySelector('[data-testid=lead-chart]').focus(),true`);
+  assert.match(await waitFor<string>(browser,caption,v=>v.startsWith('lead-readout'),5000,'the readout on focus'),/PAR 85, CZV 82.*PAR leads by 3/);
+  await browser.evaluate(`document.activeElement.blur(),true`);
+  await waitFor<string>(browser,caption,v=>v.startsWith('lead-facts'),5000,'the facts after blur');
+  const chartBox=await browser.evaluate<{x:number;y:number;w:number}>(`(()=>{const c=document.querySelector('[data-testid=lead-chart]');c.scrollIntoView({block:'center'});const r=c.getBoundingClientRect();return {x:r.left,y:r.top+r.height/2,w:r.width}})()`);
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:Math.round(chartBox.x+chartBox.w/2),y:Math.round(chartBox.y)});
+  await waitFor<string>(browser,caption,v=>/^lead-readout\|\d+ min/.test(v),5000,'the readout while pointing');
+  await browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
+  await waitFor<string>(browser,caption,v=>v.startsWith('lead-facts'),5000,'the facts after the pointer leaves');
   // Playback has no crests: both header badges are the framed team-code placeholders.
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-badge]')].map(b=>b.querySelector('img')?'crest':getComputedStyle(b).borderTopWidth+' '+b.textContent)`),['1px PAR','1px CZV']);
   // The header carries compact period scores under the TV codes; the total matches the final score.
   assert.equal(await browser.evaluate<string>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody th')].map(t=>t.textContent).join(',')`),recordedStore.state.data.header!.tvCodes.join(','));
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] [data-testid=period-total]')].map(c=>c.textContent)`),['85','82']);
-  // After the total: Header's team fouls and timeouts taken, for the whole game.
-  const fromHeader=(id:string)=>browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=${id}]')].map(c=>c.textContent)`);
-  assert.deepEqual(await fromHeader('team-fouls'),recordedStore.state.data.header!.fouls.map(f=>String(f??'–')));
-  assert.deepEqual(await fromHeader('timeouts-taken'),recordedStore.state.data.header!.timeouts.map(String));
+  // After the total: each team's fouls this quarter (OT1 counts with Q4) and timeouts left, from play-by-play; a team
+  // with 4 or more is in the penalty, marked by a pill and its text.
+  const fromHeader=(id:string)=>browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=${id}]')].map(c=>(c.querySelector('[data-testid=penalty]')??c).firstChild?.textContent??'')`);
+  const finalPlays=recordedStore.state.data.playbyplay!.plays,finalHeader=recordedStore.state.data.header!,clubs:[string,string]=[finalHeader.homeCode,finalHeader.awayCode];
+  const fouls=periodFouls(finalPlays,clubs,'OT1');
+  assert.ok(fouls.some(f=>f>=PENALTY_FOULS),`game 66 ends with a team in the penalty: ${fouls}`);
+  assert.deepEqual(await fromHeader('team-fouls'),fouls.map(String));
+  assert.deepEqual(await browser.evaluate<boolean[]>(`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-fouls]')].map(c=>!!c.querySelector('[data-testid=penalty]'))`),fouls.map(f=>f>=PENALTY_FOULS));
+  assert.deepEqual(await fromHeader('timeouts-left'),timeoutsLeft(finalPlays,clubs,'OT1',finalHeader.clock).map(n=>`${n}/${timeoutLimit('OT1')}`),'timeouts left over the limit: 1 in an overtime');
   assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=run-line]').textContent`),'','no run line once the game is final');
   const rec=recordedStore.state.data;
   const shooting=(side:string)=>`document.querySelector('[data-panel=${side}-shooting] [data-testid=shooting-panel]')`;
@@ -289,27 +295,19 @@ test('a finished game downloads once and plays in the browser without an event s
   }
   assert.equal(zoneAttempts,located);
   assert.doesNotMatch(await browser.evaluate<string>(`document.querySelector('[data-testid=dashboard]').textContent`),/Coming soon/);
-  // Eight panels, eight Details buttons, each naming its view.
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=detail-open]')].map(b=>b.dataset.detail).sort()`),['game-summary','score-evolution','players','players','plays','plays','shooting','shooting'].sort());
-  await openDetail(browser,'game-summary');
-  await waitFor<string>(browser,`document.querySelector('[data-testid=detail-page][data-detail=game-summary]')?.textContent??''`,v=>v.includes('Quarter by quarter')&&v.includes('Team comparison'),5000,'the Game summary panels');
-  // The dashboard's comparison stays the feed rows; the grouped view is the tab's.
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=detail-page] .text-center > span:first-child')].map(s=>s.textContent).filter(t=>/points|lead|rebounds|assists/i.test(t))`),['Largest lead','Bench points','Offensive rebounds','Assists','Fast-break points','Points off turnovers','Second-chance points']);
-  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=detail-page] [data-testid=better]').length`),0);
-  await backToDashboard(browser);
-  await openDetail(browser,'score-evolution');
-  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=detail-page][data-detail=score-evolution] [data-testid=lead-chart]').length`,n=>n===1,5000,'lead chart in the Score evolution view');
-  // Period dividers, the score beside each line end, and each team's biggest lead (game 66 has both leading at some point).
-  const evo=`document.querySelector('[data-testid=detail-page][data-detail=score-evolution]')`;
+  // Eight panels, eight buttons, each naming the tab it opens.
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=detail-open]')].map(b=>b.dataset.tab+'|'+b.textContent).sort()`),
+   ['Box score','Box score','Game flow','Overview','Play-by-play','Play-by-play','Shooting','Shooting'].map(t=>`${t}|${t} ›`).sort());
+  // The dashboard's Score evolution chart: period dividers, and each team's biggest lead (game 66 has both leading).
+  const evo=`document.querySelector('[data-testid=dashboard]')`;
   assert.deepEqual(await browser.evaluate<string[]>(`[...${evo}.querySelectorAll('[data-testid=evolution-period] text')].map(t=>t.textContent)`),['Q1','Q2','Q3','Q4','OT1']);
   // A faint line at every minute of the 45, except where a period divider already stands (10, 20, 30, 40).
   assert.equal(await browser.evaluate<number>(`${evo}.querySelectorAll('.minute-line').length`),41);
-  assert.match(await browser.evaluate<string>(`${evo}.querySelector('[data-testid=lead-readout]').textContent`),/PAR 85, CZV 82.*PAR leads by 3/);
-  await backToDashboard(browser);
-  await openDetail(browser,'plays');
-  // Readable events: team chips in Latest possessions, grouped substitutions, no raw In/Out rows.
-  const rowTitles=`[...document.querySelectorAll('[data-testid=event-row] b')].map(b=>b.textContent)`;
-  assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=event-row] [data-testid=team-chip]').length`)>0,'team chips in Latest possessions');
+  assert.match(await browser.evaluate<string>(`${evo}.querySelector('[data-testid=lead-facts]').textContent`),/^Biggest lead PAR \+18 .* · Lead changes 2 · Ties 3$/);
+  // The scoreboard's button opens the Overview, Score evolution's the Game flow tab.
+  await openTab(browser,'header','Overview');
+  await tab(browser,'Dashboard');
+  await openTab(browser,'score-evolution','Game flow');
   await tab(browser,'Play-by-play');
   // Readable rows: one sentence per action, scoring rows with the points added, tagged key moments, and period headings.
   const rowTexts=`[...document.querySelectorAll('[data-testid=pbp-text]')].map(p=>p.textContent)`;
@@ -473,31 +471,13 @@ test('playback offers every recorded game, and choosing one opens it paused at i
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('detail views have addresses: a link opens the view, Back leaves it, an unknown hash shows the dashboard, and a tab leaves it',{skip,timeout:90000},async()=>{
+test('an old detail-view address opens the page on the dashboard',{skip,timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
- const title=`document.querySelector('[data-testid=detail-title]')?.textContent??''`;
  try{
-  await browser.send('Page.navigate',{url:`${await server.page()}/#/dashboard/shooting`});
-  await waitFor<string>(browser,title,v=>v==='Shooting',30000,'the Shooting view from the address');
-  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=zone-courts]')&&!document.querySelector('[data-testid=shot-chart]')`),true,'Zones by default');
+  await browser.send('Page.navigate',{url:`${await server.page()}/#/dashboard/players`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'the dashboard');
   assert.equal(await browser.evaluate<string>(`document.querySelector('[role=tab][aria-selected=true]').textContent`),'Dashboard');
-  // Back from a view opened by the address leaves the page's own history; the button clears the hash instead.
-  await browser.evaluate(`document.querySelector('[data-testid=detail-back]').click(),true`);
-  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')&&location.hash===''`,v=>v,5000,'the dashboard after the button');
-  // Open a view from the dashboard, then use the browser's Back and Forward.
-  await openDetail(browser,'players');
-  await waitFor<string>(browser,title,v=>v==='Players',5000,'the Players view');
-  await browser.evaluate(`history.back(),true`);
-  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'the dashboard after Back');
-  await browser.evaluate(`history.forward(),true`);
-  await waitFor<string>(browser,title,v=>v==='Players',5000,'the Players view after Forward');
-  // Choosing a tab leaves the view, and an unknown address is just the dashboard.
-  await tab(browser,'Box score');
-  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=box-table]')&&!document.querySelector('[data-testid=detail-page]')`,v=>v,5000,'Box score without a view');
-  await browser.evaluate(`location.hash='#/dashboard/nonsense',true`);
-  await tab(browser,'Dashboard');
-  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')&&!document.querySelector('[data-testid=detail-page]')`,v=>v,5000,'the dashboard for an unknown address');
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
@@ -897,11 +877,13 @@ test('on the narrowest and a wide desktop the longest team names stay whole insi
    assert.deepEqual(names.map(n=>n.text),['Partizan Mozzart Bet Belgrade','Crvena Zvezda Meridianbet Belgrade']);
    assert.deepEqual(names.map(n=>n.title),['PARTIZAN MOZZART BET BELGRADE','CRVENA ZVEZDA MERIDIANBET BELGRADE']);
    for(const n of names)assert.ok(n.inside&&n.clear&&n.whole&&n.split.length===0,`${width}px: ${JSON.stringify(n)}`);
+   // Each Key players panel's totals: a small table, labels over values, inside its panel.
+   assert.deepEqual(await browser.evaluate<string[][]>(`[...document.querySelectorAll('[data-testid=team-line]')].map(t=>[...t.querySelectorAll('thead th')].map(h=>h.textContent))`),
+    [0,1].map(()=>['FG','3P','REB','AST','STL','BLK','TO']));
+   assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=team-line]')].every(t=>{const r=t.getBoundingClientRect(),p=t.closest('[data-testid=dashboard-panel]').getBoundingClientRect();return t.querySelectorAll('tbody td').length===7&&r.left>=p.left&&r.right<=p.right})`),`${width}px: the totals fit their panels`);
   }
-  // The column headings are for screen readers only, the team line holds seven totals on one line, and timeouts are not headed TO.
+  // The column headings are for screen readers only, and timeouts are not headed TO.
   assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=team-column-heading]')].every(h=>h.textContent.length>0&&h.getBoundingClientRect().height<=1)`));
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelector('[data-testid=team-line]').querySelectorAll('dt')].map(d=>d.textContent)`),['FG','3P','REB','AST','STL','BLK','TO']);
-  assert.ok(await browser.evaluate<boolean>(`[...document.querySelectorAll('[data-testid=team-line]')].every(l=>l.scrollWidth<=l.parentElement.clientWidth)`),'the team line fits its panel');
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=period-scores] thead th')].slice(-2).map(t=>t.textContent)`),['FLS','TOUT']);
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
@@ -955,12 +937,10 @@ test('team column headings keep all detail actions and recording metadata follow
   await waitFor<boolean>(browser,`!!document.querySelector('#tab-source-health')`,v=>v,30000,'the Source health tab');
   assert.equal((await browser.evaluate<string[]>(tabNames)).at(-1),'Source health');
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
-  for(const side of ['home','away'])for(const name of ['key-players','key-plays','shooting']){
-   const from=side+'-'+name;
-   await browser.evaluate(`document.querySelector('[data-from=${from}]').click(),true`);
-   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=detail-page]')`,v=>v,5000,'detail');
-   await backToDashboard(browser);
-   assert.equal(await browser.evaluate<string>(`document.activeElement.dataset.from`),from);
+  for(const side of ['home','away'])for(const [name,opens] of [['key-players','Box score'],['key-plays','Play-by-play'],['shooting','Shooting']]){
+   await openTab(browser,side+'-'+name,opens);
+   await tab(browser,'Dashboard');
+   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'dashboard');
   }
   for(const width of [1440,390]){
    await browser.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
@@ -1032,6 +1012,7 @@ test('below a desktop the dashboard is one card per topic with both teams: leade
   assert.deepEqual(await browser.evaluate<string[]>(courts),['home']);
   await pick('shooting-team','CZV');
   await waitFor<string[]>(browser,courts,v=>v.join()==='away',5000,'the CZV court');
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=zone-court][data-turned],[data-testid=shot-court][data-turned]').length`),0,'a single court is not turned');
   assert.equal(await browser.evaluate<number>(`${inCard('shooting','[data-testid=dashboard-shooting-switch]')}.length`),1);
   await pick('dashboard-shooting-switch','Shots');
   await waitFor<string[]>(browser,`[...document.querySelectorAll('[data-testid=shooting-panel]')].map(p=>p.dataset.view)`,v=>v.join()==='shots,shots',5000,'both courts on shots');
@@ -1049,16 +1030,17 @@ test('below a desktop the dashboard is one card per topic with both teams: leade
   await waitFor<boolean>(browser,`document.querySelector('[data-testid=mini-score-bar]').checkVisibility({visibilityProperty:true})`,v=>!v,5000,'the hidden mini score, which cannot take focus');
   assert.equal(await browser.evaluate<boolean>(`(()=>{const b=document.querySelector('[data-testid=dashboard-header]').getBoundingClientRect(),h=document.querySelector('header').getBoundingClientRect();return b.top>=h.bottom&&b.top<innerHeight})()`),true,'the scoreboard is back in view below the header');
   assert.equal(await browser.evaluate<string>(`document.activeElement.dataset.from`),'header');
-  // Each card's Details button opens its view, and focus comes back to it.
-  for(const from of ['leaders','key-plays','shooting','score-evolution']){
-   await browser.evaluate(`document.querySelector('[data-testid=detail-open][data-from=${from}]').click(),true`);
-   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=detail-page]')`,v=>v,5000,`the ${from} view`);
-   await backToDashboard(browser);
-   assert.equal(await browser.evaluate<string>(`document.activeElement.dataset.from`),from);
+  // Each card's button opens its tab, scrolled into view below the sticky header.
+  for(const [from,opens] of [['leaders','Box score'],['key-plays','Play-by-play'],['shooting','Shooting'],['score-evolution','Game flow']]){
+   await openTab(browser,from,opens);
+   assert.equal(await browser.evaluate<boolean>(`(()=>{const t=document.querySelector('[data-testid=tabs]').getBoundingClientRect(),h=document.querySelector('header').getBoundingClientRect();return t.top>=h.bottom-1&&t.top<innerHeight})()`),true,`the tab strip in view after ${from}`);
+   await tab(browser,'Dashboard');
+   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'dashboard');
   }
   // A tablet shows both courts side by side, without the team switch; a desktop keeps the team columns.
   await size(768);
   await waitFor<string[]>(browser,courts,v=>v.join()==='home,away',5000,'both courts at 768 px');
+  assert.deepEqual(await browser.evaluate<boolean[]>(`[...document.querySelectorAll('[data-testid=shooting-side]')].map(s=>!!s.querySelector('[data-turned]'))`),[false,true],'side by side, the away court is turned');
   assert.equal(await browser.evaluate<boolean>(`document.querySelector('[data-testid=shooting-team]').checkVisibility()`),false);
   await size(1440);
   await waitFor<string>(browser,`document.querySelector('[data-testid=dashboard]').dataset.layout??'columns'`,v=>v==='columns',5000,'the desktop layout');
@@ -1067,6 +1049,59 @@ test('below a desktop the dashboard is one card per topic with both teams: leade
   await browser.evaluate(`scrollTo(0,document.documentElement.scrollHeight),true`);
   await settleFrames(browser);
   assert.equal(await browser.evaluate<string>(mini),'');
+  assert.deepEqual(browser.state.exceptions,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('on a desktop the away court is turned with upright labels, and Key plays rows fill their panel',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ // Each text's on-screen direction: [a, b] of its transform to the screen, rounded (1,0 is upright; 0,1 reads downward).
+ const directions=(side:string)=>`[...document.querySelectorAll('[data-panel=${side}-shooting] svg text')].map(t=>{const m=t.getScreenCTM();return [Math.round(m.a/Math.hypot(m.a,m.b)),Math.round(m.b/Math.hypot(m.a,m.b))].join()})`;
+ try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-panel=away-shooting] [data-testid=zone-court]')`,v=>v,30000,'the dashboard courts');
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Final state').click(),true`);
+  await waitFor<number>(browser,`document.querySelectorAll('[data-panel=away-shooting] svg text').length`,n=>n>2,10000,'zone labels');
+  // Only the away court is turned: its floor turns 180 degrees, and its labels read like the home court's.
+  assert.deepEqual(await browser.evaluate<boolean[]>(`['home','away'].map(s=>!!document.querySelector('[data-panel='+s+'-shooting] [data-turned]'))`),[false,true]);
+  const home=await browser.evaluate<string[]>(directions('home')),away=await browser.evaluate<string[]>(directions('away'));
+  assert.ok(away.length>2,'labels on the away court');
+  assert.deepEqual([...new Set(away)].sort(),[...new Set(home)].sort(),'upright zone numbers and a downward Backcourt label on both courts');
+  // The turned court's basket is on the right, the home court's on the left: the rim (the smallest drawn circle).
+  assert.deepEqual(await browser.evaluate<boolean[]>(`['home','away'].map(s=>{const f=document.querySelector('[data-panel='+s+'-shooting] figure').getBoundingClientRect(),rim=[...document.querySelectorAll('[data-panel='+s+'-shooting] svg circle')].filter(c=>!c.closest('defs')&&c.getBoundingClientRect().width>0).map(c=>c.getBoundingClientRect()).sort((a,b)=>a.width-b.width)[0];return rim.left+rim.width/2>f.left+f.width/2})`),[false,true]);
+  // The shot chart turns too.
+  await browser.evaluate(`[...document.querySelectorAll('[data-testid=dashboard-shooting-switch] button')].find(b=>b.textContent==='Shots').click(),true`);
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-panel=away-shooting] [data-testid=shot-court][data-turned]')`,v=>v,5000,'the turned shot chart');
+  // At 1920 x 1080 the Key plays rows stretch to the list's bottom: no empty strip under the last whole row.
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
+  await waitFor<boolean>(browser,`innerWidth===1920`,v=>v,5000,'1920 px');
+  await new Promise(r=>setTimeout(r,300));
+  const gaps=await browser.evaluate<number[]>(`[...document.querySelectorAll('[data-testid=key-plays]')].map(l=>{const rows=[...l.querySelectorAll('[data-testid=event-row]')],h=l.getBoundingClientRect().height,per=rows[0].getBoundingClientRect().height,whole=Math.round(h/per);return Math.abs(h-whole*per)})`);
+  assert.equal(gaps.length,2);
+  for(const g of gaps)assert.ok(g<=2,`${g} px left under the last whole row`);
+  // Score evolution keeps its size after it is replaced by "Not available yet" and comes back (it used to stay at a
+  // 200 x 150 frame, measured from the removed box).
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
+  const chartWidth=`(()=>{const c=document.querySelector('[data-testid=lead-chart]');return c?Number(c.getAttribute('viewBox').split(' ')[2]):0})()`;
+  const seek=(at:number)=>browser.evaluate(`(()=>{const s=document.querySelector('input[type=range]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(s,String(Math.round(Number(s.min)+(Number(s.max)-Number(s.min))*${at})));s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await seek(0.5);
+  const full=await waitFor<number>(browser,chartWidth,w=>w>400,5000,'the chart at full width');
+  await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Pregame').click(),true`);
+  await waitFor<number>(browser,chartWidth,w=>w===0,5000,'no chart before tip-off');
+  await seek(0.5);
+  await waitFor<number>(browser,chartWidth,w=>w===full,5000,`the chart back at ${full} wide`);
+  // The score's colon: two dots centred on the digits (their ink, measured from the font), and the text keeps ":".
+  const colonOffset=`(()=>{const digit=document.querySelector('[data-testid=score] strong > span'),cs=getComputedStyle(digit),c=document.createElement('canvas').getContext('2d');c.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;const m=c.measureText('0123456789');const probe=document.createElement('span');probe.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';digit.appendChild(probe);const base=probe.getBoundingClientRect().top;probe.remove();const dots=[...document.querySelectorAll('[data-testid=score-colon] [aria-hidden] > span')].map(d=>d.getBoundingClientRect());return (dots[0].top+dots[1].bottom)/2-(base-(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2)})()`;
+  const offset=await browser.evaluate<number>(colonOffset);
+  assert.ok(Math.abs(offset)<=2,`the colon is ${offset.toFixed(1)} px off the digits' centre`);
+  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=score] strong').textContent`),/^\d+:\d+$/);
+  // Before Header arrives (playback's pregame, once the box score is in): the box score's team names, and short labels
+  // rather than full names in the quarters table.
+  const early=await browser.evaluate<{th:string[];names:string[]}|null>(`(async()=>{const s=document.querySelector('input[type=range]'),min=Number(s.min),max=Number(s.max);for(let f=0.002;f<0.25;f+=0.004){Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(s,String(Math.round(min+(max-min)*f)));s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,150));const th=[...document.querySelectorAll('[data-testid=period-scores] tbody th')].map(t=>t.textContent);if(th.length&&/Upcoming/.test(document.querySelector('[data-testid=dashboard-header]').textContent))return {th,names:[...document.querySelectorAll('[data-testid=team-name]')].map(n=>n.innerText.trim())}}return null})()`);
+  assert.ok(early,'a moment with the box score but no Header');
+  assert.deepEqual(early.th,['Home','Away']);
+  assert.deepEqual(early.names,['Partizan Mozzart Bet Belgrade','Crvena Zvezda Meridianbet Belgrade']);
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });
@@ -1260,7 +1295,6 @@ const layoutViolations=`(()=>{
  return out;
 })()`;
 const FAN_TABS=['Overview','Box score','Game flow','Rotations','Team comparison','Shooting','Play-by-play'];
-const DETAILS=['game-summary','score-evolution','players','plays','shooting'];
 const WIDTHS=[320,375,425,768,1024];
 const setWidth=(b:Browser,width:number)=>b.send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<768});
 const settle=()=>new Promise(r=>setTimeout(r,350));
@@ -1281,7 +1315,6 @@ test('small screens: every fan view at 320, 375, 425, 768, and 1024 px has no si
    const views:[string,()=>Promise<unknown>][]=[
     ['Dashboard',async()=>{await browser.evaluate(`location.hash='',true`);await tab(browser,'Dashboard');}],
     ...FAN_TABS.map(t=>[t,()=>tab(browser,t)] as [string,()=>Promise<unknown>]),
-    ...DETAILS.map(d=>[`detail ${d}`,async()=>{await tab(browser,'Dashboard');await browser.evaluate(`location.hash='#/dashboard/${d}',true`);}] as [string,()=>Promise<unknown>]),
    ];
    for(const [view,open] of views){
     await open();

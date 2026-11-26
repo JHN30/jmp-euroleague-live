@@ -10,7 +10,7 @@ export function TeamName({ full, short }: { full: string; short: string | null }
     </>
   );
 }
-import { detailViews, type DetailView } from "../lib/detail.ts";
+import type { TabName } from "./Tabs.tsx";
 import { focusRing } from "../lib/styles.ts";
 
 export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -70,40 +70,34 @@ export function Dot({ tone }: { tone: "live" | "idle" | "warn" }) {
   return <i className={`inline-block size-1.5 shrink-0 rounded-full ${color}`} aria-hidden="true" />;
 }
 
-/** What each detail view shows, as its button says it on the dashboard. */
-const buttonLabels: Record<DetailView, string> = {
-  "game-summary": "Summary",
-  "score-evolution": "Full chart",
-  players: "All leaders",
-  plays: "Moments",
-  shooting: "Charts",
-};
-
-/** The small button on a dashboard panel that opens its detail view. `from` names the panel, so focus can return to it. */
+/**
+ * The small button on a dashboard panel that opens the tab with the panel's full view, named on the button. `from`
+ * names the panel (tests find each button by it).
+ */
 export function DetailsButton({
-  view,
+  tab,
   from,
   onOpen,
   team,
 }: {
-  view: DetailView;
+  tab: TabName;
   from: string;
-  onOpen: (view: DetailView, from: string) => void;
+  onOpen: (tab: TabName) => void;
   team?: string;
 }) {
   return (
     <button
       type="button"
-      onClick={() => onOpen(view, from)}
-      aria-label={`Open ${detailViews[view]} details${team ? ` (${team})` : ""}`}
+      onClick={() => onOpen(tab)}
+      aria-label={`Open ${tab}${team ? ` (${team})` : ""}`}
       className={`group/open -my-[9px] min-w-10 shrink-0 py-[9px] ${focusRing}`}
       data-testid="detail-open"
-      data-detail={view}
+      data-tab={tab}
       data-from={from}
     >
       {/* The visible chip; the button's transparent padding makes a 40 px tap target without moving the panel header. */}
       <span className="block rounded-field border border-base-300 px-2 py-0.5 text-[0.65rem] font-bold text-base-content/70 group-hover/open:border-primary/60 group-hover/open:text-primary">
-        {buttonLabels[view]} ›
+        {tab} ›
       </span>
     </button>
   );

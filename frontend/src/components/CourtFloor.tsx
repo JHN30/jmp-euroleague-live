@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { COURT, FLOOR_TRANSFORM, STRIP_FROM, STRIP_TO, THREE_POINT_LINE } from "../lib/court.ts";
+import { COURT, COURT_TURN, FLOOR_TRANSFORM, STRIP_FROM, STRIP_TO, THREE_POINT_LINE, turned } from "../lib/court.ts";
 
 const { halfWidth: W, baselineY: BASE, halfCourtY: HALF } = COURT;
 const FT_R = COURT.freeThrowRadius;
@@ -15,10 +15,14 @@ const line = {
 
 // The half-court floor in the landscape picture frame: `children` are drawn first, in the feed's frame (see
 // `FLOOR_TRANSFORM`), so zone fills sit under the lines; then the backcourt strip (filled with `backcourtFill`) and
-// the floor lines. Place it inside an `svg` whose viewBox is `COURT_VIEW`.
-export function CourtFloor({ children, backcourtFill }: { children?: ReactNode; backcourtFill?: string }) {
+// the floor lines. Place it inside an `svg` whose viewBox is `COURT_VIEW`. `turn` turns the floor 180 degrees (basket on
+// the right); the Backcourt label stays upright on the turned strip.
+export function CourtFloor({ children, backcourtFill, turn = false }: { children?: ReactNode; backcourtFill?: string; turn?: boolean }) {
+  const strip = (STRIP_FROM + STRIP_TO) / 2;
+  const labelX = turn ? turned(strip, 0).x : strip;
   return (
     <>
+      <g transform={turn ? COURT_TURN : undefined}>
       <g transform={FLOOR_TRANSFORM}>
         {children}
 
@@ -54,10 +58,11 @@ export function CourtFloor({ children, backcourtFill }: { children?: ReactNode; 
         <path d={`M ${-CC_R},${HALF} A ${CC_R} ${CC_R} 0 0 1 ${CC_R},${HALF}`} {...line} />
         <rect x={-W} y={STRIP_FROM} width={2 * W} height={STRIP_TO - STRIP_FROM} {...line} strokeDasharray="8 6" />
       </g>
+      </g>
 
       {/* Text stays upright in the picture frame. */}
       <text
-        transform={`translate(${(STRIP_FROM + STRIP_TO) / 2 + 12} ${-W + 40}) rotate(90)`}
+        transform={`translate(${labelX + 12} ${-W + 40}) rotate(90)`}
         className="fill-base-content/60 text-[34px] font-bold tracking-[0.25em]"
         aria-hidden="true"
       >
