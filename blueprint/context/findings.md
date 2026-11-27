@@ -63,7 +63,7 @@ hold it 50 ms, decrement on `commit`); move `wrappedClients` above its first use
 `breakComparisons`. Nothing current is lost.
 **Resolution:**
 
-### F-19 [P3] open - Reading the play context flags breaks the inventory test, and the data inventory still lists them as unread
+### F-19 [P3] fixed - Reading the play context flags breaks the inventory test, and the data inventory still lists them as unread
 
 **File:** tests/inventory.test.ts:43
 **Found:** 2026-11-27 by /audit independent (scope: current; lens: tests)
@@ -86,3 +86,6 @@ write `|  | yes |`. In a GFM table the extra cell is dropped, so the "Read by ap
 three flags, the defect this entry names, and the rows no longer match generator output. Severity corrected to P3
 (documentation only; no test or code reads this file). Fix: replace `|  || yes |` with `|  | yes |` on those three lines.
 Not closed, because the repair introduced the malformed rows.
+Repaired 2026-11-27 in fix "Data inventory read-by-app cells": `docs/data-inventory.md:282,291,292` now end `|  | yes |`,
+as the generator writes; no line in the file contains `||`, every row of that table has the header's 8 pipes, the diff
+is those three lines only, and `node --import tsx --test tests/inventory.test.ts` passes (4/4). Awaiting `/audit`.
