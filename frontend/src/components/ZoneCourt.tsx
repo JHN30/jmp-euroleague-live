@@ -15,6 +15,7 @@ import {
 } from "../lib/court.ts";
 import { CourtFloor } from "./CourtFloor.tsx";
 import { SHOT_ZONES, type ShotZone, type ZoneRow } from "../lib/zones.ts";
+import { zoneFill } from "../lib/zoneFill.ts";
 
 const BIG = 3000;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -42,11 +43,8 @@ const anchors: Record<ShotZone, [number, number]> = {
   Backcourt: [0, (STRIP_FROM + STRIP_TO) / 2],
 };
 
-// The team's colour, stronger the better the zone's percentage: orange (primary) for home, cyan (secondary) for away.
-const fillFor = (row: ZoneRow, away: boolean) =>
-  row.attempts
-    ? `color-mix(in oklab, var(--color-${away ? "secondary" : "primary"}) ${Math.round(20 + 80 * (row.made / row.attempts))}%, var(--color-base-200))`
-    : "var(--color-base-200)";
+// The team's colour, stronger the better the zone's percentage; an empty zone is the floor.
+const fillFor = (row: ZoneRow, away: boolean) => (row.attempts ? zoneFill((100 * row.made) / row.attempts, away) : "var(--color-base-200)");
 
 const percent = (row: ZoneRow) => `${Math.round((100 * row.made) / row.attempts)}%`;
 
@@ -82,12 +80,15 @@ function ZoneLabel({ row, animate, settled, large, turn }: { row: ZoneRow; anima
       aria-hidden="true"
       className={fade ? "zone-fade" : undefined}
     >
-      <text y={backcourt ? 0 : big ? -14 : -10} className={`fill-base-content ${big ? "text-[58px] font-semibold" : "text-[38px]"}`} style={outline}>
-        {made}/{attempts}
-      </text>
-      <text y={backcourt ? 40 : big ? 52 : 34} className={`fill-base-content stat-value ${big ? "text-[68px]" : "text-[44px]"}`} style={outline}>
-        {share}%
-      </text>
+      {/* The Shooting tab's labels are drawn half as large again (the dashboard's panel courts already use the large size). */}
+      <g className={big || backcourt ? undefined : "scale-150"}>
+        <text y={backcourt ? 0 : big ? -14 : -10} className={`fill-base-content ${big ? "text-[58px] font-semibold" : "text-[38px]"}`} style={outline}>
+          {made}/{attempts}
+        </text>
+        <text y={backcourt ? 40 : big ? 52 : 34} className={`fill-base-content stat-value ${big ? "text-[68px]" : "text-[44px]"}`} style={outline}>
+          {share}%
+        </text>
+      </g>
     </g>
   );
 }

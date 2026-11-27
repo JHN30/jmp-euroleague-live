@@ -180,6 +180,9 @@ export function dataFromRows(rows: StoredRows): Partial<EndpointData> {
           minute: s.minute as number,
           clock: s.clock as string,
           points: s.points as number,
+          fastBreak: s.fast_break as boolean,
+          secondChance: s.second_chance as boolean,
+          offTurnover: s.off_turnover as boolean,
         }));
         break;
       case "evolution": {

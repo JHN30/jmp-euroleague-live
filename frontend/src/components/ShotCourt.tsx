@@ -10,13 +10,59 @@ const R = 11;
 const PANEL_SCALE = 1.4;
 const COLOR = { home: "var(--color-primary)", away: "var(--color-secondary)" } as const;
 
-/** A made shot is a dot, a missed one a cross. A marker that mounts fresh drops onto the court once. */
-function Marker({ shot, drop, big }: { shot: ChartShot; drop: boolean; big: boolean }) {
+/**
+ * A made shot is a dot, a missed one a cross. A marker that mounts fresh drops onto the court once. With `onPick` it is a
+ * button (a wider, invisible hit circle around it) and a `picked` one gets a ring.
+ */
+function Marker({
+  shot,
+  drop,
+  big,
+  picked,
+  onPick,
+}: {
+  shot: ChartShot;
+  drop: boolean;
+  big: boolean;
+  picked: boolean;
+  onPick?: (id: string) => void;
+}) {
   const size = big ? R * PANEL_SCALE : R;
   const [enter] = useState(drop);
   const color = COLOR[shot.side];
+  const button = onPick
+    ? {
+        role: "button",
+        tabIndex: 0,
+        "aria-label": shot.label,
+        "aria-pressed": picked,
+        // The ring below stands in for the outline: shown on keyboard focus, and kept while the shot is picked.
+        className: `group cursor-pointer focus-visible:outline-none ${enter ? "shot-drop" : ""}`,
+        onClick: () => onPick(shot.id),
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          onPick(shot.id);
+        },
+        "data-testid": "pick-shot",
+      }
+    : { className: enter ? "shot-drop" : undefined };
   return (
-    <g className={enter ? "shot-drop" : undefined}>
+    <g {...button}>
+      {onPick && <circle cx={shot.x} cy={shot.y} r={size * 2.6} fill="transparent" />}
+      {onPick && (
+        <circle
+          cx={shot.x}
+          cy={shot.y}
+          r={size * 2.2}
+          fill="none"
+          stroke="var(--color-base-content)"
+          strokeWidth={2}
+          vectorEffect="non-scaling-stroke"
+          className={picked ? undefined : "opacity-0 group-focus-visible:opacity-100"}
+          data-testid="shot-ring"
+        />
+      )}
       {shot.made ? (
         <circle cx={shot.x} cy={shot.y} r={size * 1.3} fill={color} fillOpacity={0.85}>
           <title>{shot.label}</title>
@@ -50,6 +96,8 @@ export function ShotCourt({
   animate = false,
   gameKey = "",
   turn = false,
+  picked = null,
+  onPick,
 }: {
   team: string;
   shots: ChartShot[];
@@ -57,6 +105,10 @@ export function ShotCourt({
   animate?: boolean;
   gameKey?: string;
   turn?: boolean;
+  /** The picked shot's id (Shooting tab), ringed. */
+  picked?: string | null;
+  /** Makes each marker a button that picks its shot. */
+  onPick?: (id: string) => void;
 }) {
   const made = shots.filter((s) => s.made).length;
   const fresh = useFreshIds(
@@ -75,7 +127,7 @@ export function ShotCourt({
         <g transform={turn ? COURT_TURN : undefined}>
           <g data-testid="shot-markers">
             {shots.map((s) => (
-              <Marker key={s.id} shot={s} drop={animate && fresh.has(s.id)} big={fill} />
+              <Marker key={s.id} shot={s} drop={animate && fresh.has(s.id)} big={fill} picked={picked === s.id} onPick={onPick} />
             ))}
           </g>
         </g>

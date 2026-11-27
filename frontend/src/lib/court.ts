@@ -67,6 +67,6 @@ export const turned = (x: number, y: number) => ({ x: 2 * VIEW_CX - x, y: 2 * VI
 
 /**
  * The widest a full-size court (with its team header) may be so it still fits the window height below the site header,
- * panel title, and one-line team header; never narrower than 16rem.
+ * panel title, two-line team header, and the line under the court; never narrower than 16rem.
  */
-export const FIT_SCREEN_WIDTH = `max(16rem, calc((100dvh - 23rem) * ${COURT_VIEW.w / COURT_VIEW.h}))`;
+export const FIT_SCREEN_WIDTH = `max(16rem, calc((100dvh - 26rem) * ${COURT_VIEW.w / COURT_VIEW.h}))`;

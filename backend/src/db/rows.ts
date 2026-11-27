@@ -161,6 +161,9 @@ export function rowsOf(state: GameState, lifecycle: Lifecycle = NO_LIFECYCLE): G
       minute: s.minute,
       clock: s.clock,
       points: s.points,
+      fast_break: !!s.fastBreak,
+      second_chance: !!s.secondChance,
+      off_turnover: !!s.offTurnover,
     }),
   );
 

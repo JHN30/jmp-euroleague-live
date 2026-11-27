@@ -39,9 +39,11 @@ test('fields report types, presence, sentinels, and whether the app reads them',
  assert.ok(x.length>0,'free throws carry -1/-1');
  const md=render([bundled],[],adapters,'npm run inventory');
  assert.match(md,new RegExp(`\\| ${shots(bundled).length} \\| -?\\d+ to -?\\d+ \\| -?\\d+ to -?\\d+ \\| ${x.length} \\|`));
- for(const used of ['ScoreA','FirstQuarter[].PLAYTYPE','Rows[].COORD_X','Stats[].PlayersStats[].Valuation'])assert.ok(readByApp(used,adapters),used);
- for(const unused of ['Rows[].FASTBREAK','Rows[].SECOND_CHANCE','FirstQuarter[].DORSAL'])assert.equal(readByApp(unused,adapters),false,unused);
- assert.match(md,/\| `Rows\[\]\.FASTBREAK` \|[^\n]*\|  \|$/m);
+ // The shots' play context flags are read (fast breaks, second chances, off turnovers); UTC and ID_PLAYER are not.
+ for(const used of ['ScoreA','FirstQuarter[].PLAYTYPE','Rows[].COORD_X','Stats[].PlayersStats[].Valuation','Rows[].FASTBREAK','Rows[].SECOND_CHANCE','Rows[].POINTS_OFF_TURNOVER'])assert.ok(readByApp(used,adapters),used);
+ for(const unused of ['Rows[].UTC','Rows[].ID_PLAYER','FirstQuarter[].DORSAL'])assert.equal(readByApp(unused,adapters),false,unused);
+ assert.match(md,/\| `Rows\[\]\.FASTBREAK` \|[^\n]*\| yes \|$/m);
+ assert.match(md,/\| `Rows\[\]\.UTC` \|[^\n]*\|  \|$/m);
  assert.match(md,/\| `ScoreA` \| string \|[^\n]*\| yes \|$/m);
 });
 test('folders: other feeds skipped, unreadable files counted, duplicates skipped, bad names refused',()=>{

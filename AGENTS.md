@@ -382,7 +382,7 @@ checks do not make the Blueprint unusable.
   of the collector lease (`live.collector_lease`, migration `0003`; renewed every 10 s, expires 30 s after the last
   renewal) restores, polls, and writes; another run waits on standby (`/healthz` up, `/api/status` `standby`, no games)
   and takes over when the holder releases it on shutdown or it expires; a holder that loses it exits 1. Run
-  `npm run db:migrate` locally again after pulling `0002` or `0003`
+  `npm run db:migrate` locally again after pulling `0002`, `0003`, or `0004` (`live.shots` play context flags)
 - Typecheck: `npm run typecheck` (TypeScript 7)
 - Convert live recordings into playback games (writes `backend/data/<season>-<game>.json.gz`; offline; folder paths
   are relative to `backend/`): `npm run record -- recordings/monitor-E2026-86-live-only [more folders]`

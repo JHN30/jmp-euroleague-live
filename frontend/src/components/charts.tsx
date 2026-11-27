@@ -29,11 +29,22 @@ const Better = ({ className }: { className: string }) => (
  * longer one ("Q3 08:55") gets a grey line under the row. A row with `leaders` opens on a tap or click to show each
  * team's top players for it; one row is open at a time.
  */
-export function Compare({ rows, compact = false, codes }: { rows: StatRow[]; compact?: boolean; codes?: [string, string] }) {
+export function Compare({
+  rows,
+  compact = false,
+  codes,
+  wide = false,
+}: {
+  rows: StatRow[];
+  compact?: boolean;
+  codes?: [string, string];
+  /** Wider phone value columns, for rows whose values all carry a detail ("7/25 28.0%"). */
+  wide?: boolean;
+}) {
   const [open, setOpen] = useState<string | null>(null);
   if (!rows.length) return <Empty text="Comparison data will appear when available." />;
   const detail = "text-[0.7rem] font-semibold text-base-content/60";
-  const columns = "max-sm:grid-cols-[minmax(0,1fr)_4.75rem_4.75rem]";
+  const columns = wide ? "max-sm:grid-cols-[minmax(0,1fr)_5.75rem_5.75rem]" : "max-sm:grid-cols-[minmax(0,1fr)_4.75rem_4.75rem]";
   return (
     <div className={`grid gap-1 ${compact ? "max-sm:gap-0" : ""}`}>
       {compact && codes && (

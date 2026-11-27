@@ -5,7 +5,7 @@ export type Player = {id:string;name:string;number:string;minutes:string;starter
 export type TeamBox = {name:string;players:Player[];totals:Player;quarters:Record<string,number>};
 export type Play = {id:string;order:number;period:string;clock:string;team:string;player:string;playerId:string;description:string;type:string;score:[number,number]|null};
 export type Header = {home:string;away:string;homeCode:string;awayCode:string;tvCodes:[string,string];score:[number,number];period:string;clock:string;elapsed:string;live:boolean;venue:string;round:string;date:string;competition:string;phase:string;hour:string;coaches:[string,string];referees:string[];attendance:number|null;fouls:[number|null,number|null];timeouts:[number,number]};
-export type Shot = {id:string;team:string;player:string;action:string;x:number|null;y:number|null;minute:number;clock:string;points:number};
+export type Shot = {id:string;team:string;player:string;action:string;x:number|null;y:number|null;minute:number;clock:string;points:number;fastBreak?:boolean;secondChance?:boolean;offTurnover?:boolean};
 export type Comparison = {label:string;home:number;away:number}[];
 export type EndpointData = {header:Header;boxscore:TeamBox[];playbyplay:{plays:Play[];actualPeriod:number;ended:boolean};points:Shot[];evolution:{minutes:number[];home:number[];away:number[]};comparison:Comparison;shootinggraphic:Comparison};
 /** One check of an endpoint, for the Source health history: what it found and when (ISO). */

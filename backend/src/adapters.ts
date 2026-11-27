@@ -182,6 +182,10 @@ export function normalize<E extends Endpoint>(endpoint: E, value: unknown): Endp
           minute: num(p.MINUTE),
           clock: text(p.CONSOLE),
           points: num(p.POINTS),
+          // Play context flags, "1" when set.
+          fastBreak: text(p.FASTBREAK) === "1",
+          secondChance: text(p.SECOND_CHANCE) === "1",
+          offTurnover: text(p.POINTS_OFF_TURNOVER) === "1",
         };
       });
       break;
