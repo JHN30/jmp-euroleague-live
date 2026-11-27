@@ -328,4 +328,5 @@ export function filterPbpRows(rows: PbpRow[], { show = "All", team = "", search 
 
 /** The Play-by-play tab's choices: a period (null for all), Show, team (club code, empty for both), search, and order. */
 export type PbpFilter = { period: string | null; show: PbpShow; team: string; search: string; oldest: boolean };
-export const NO_PBP_FILTER: PbpFilter = { period: null, show: "All", team: "", search: "", oldest: false };
+/** The tab's starting choices: key moments of the whole game, both teams, newest first (most readers want the key moments). */
+export const NO_PBP_FILTER: PbpFilter = { period: null, show: "Key moments", team: "", search: "", oldest: false };

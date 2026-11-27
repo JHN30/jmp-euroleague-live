@@ -310,6 +310,10 @@ test('a finished game downloads once and plays in the browser without an event s
   await tab(browser,'Dashboard');
   await openTab(browser,'score-evolution','Game flow');
   await tab(browser,'Play-by-play');
+  // The tab opens on Key moments; "All" lists every play.
+  const show=(label:string)=>browser.evaluate(`[...document.querySelectorAll('[data-testid=pbp-shows] button')].find(b=>b.textContent===${JSON.stringify(label)}).click(),true`);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-shows] [aria-pressed=true]')].map(b=>b.textContent)`),['Key moments']);
+  await show('All');
   // Readable rows: one sentence per action, scoring rows with the points added, tagged key moments, and period headings.
   const rowTexts=`[...document.querySelectorAll('[data-testid=pbp-text]')].map(p=>p.textContent)`;
   const texts=await waitFor<string[]>(browser,rowTexts,v=>v.length>100,10000,'play-by-play rows');
@@ -321,7 +325,6 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=pbp-tag]').length`)>0);
   assert.equal(await browser.evaluate<string>(text('[data-testid=pbp-count]')),String(texts.length));
   // The Show chips: "Key moments" lists moments, "Scoring" only scoring rows, one choice at a time.
-  const show=(label:string)=>browser.evaluate(`[...document.querySelectorAll('[data-testid=pbp-shows] button')].find(b=>b.textContent===${JSON.stringify(label)}).click(),true`);
   await show('Key moments');
   const momentTexts=await waitFor<string[]>(browser,rowTexts,v=>v.length>0&&!v.some(t=>/ in for /.test(t)),5000,'only key moments');
   assert.ok(momentTexts.length<texts.length&&momentTexts.includes('End of game'));
@@ -709,7 +712,7 @@ test('the Game flow tab shows one summary strip, time leading, and a lead tracke
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('the Play-by-play tab: one-line rows, team sides, a toolbar that stays in view, filters that combine, and the order switch',{skip,timeout:120000},async()=>{
+test('the Play-by-play tab: one-line rows, team sides, a toolbar that stays in view, filters that combine, the order button, phone rows with the chip under the time, a Filters button, Key moments first, and Latest',{skip,timeout:120000},async()=>{
  const server=await startServer(['--no-log','--no-record','--games','66,86']);
  const browser=await launchBrowser(chrome!);
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
@@ -718,6 +721,8 @@ test('the Play-by-play tab: one-line rows, team sides, a toolbar that stays in v
  const texts=`${rows}.map(r=>r.querySelector('[data-testid=pbp-text]').textContent)`;
  const count=`document.querySelector('[data-testid=pbp-count]').textContent+(document.querySelector('[data-testid=pbp-total]')?' '+document.querySelector('[data-testid=pbp-total]').textContent:'')`;
  const chip=(group:string,label:string)=>browser.evaluate(`[...document.querySelectorAll('[data-testid=pbp-${group}] button')].find(b=>b.textContent===${JSON.stringify(label)}).click(),true`);
+ const pick=(id:string,value:string)=>browser.evaluate(`(()=>{const s=document.querySelector('[data-testid=pbp-${id}-select]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,${JSON.stringify(value)});s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+ const order=`document.querySelector('[data-testid=pbp-order]')`;
  const search=(value:string)=>browser.evaluate(`(()=>{const i=document.querySelector('[data-testid=pbp-search]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,${JSON.stringify(value)});i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
  // Visible team chips (shown below lg only).
  const chips=`[...document.querySelectorAll('#game-view [data-testid=pbp-chip]')].filter(e=>e.getBoundingClientRect().width>0).length`;
@@ -730,6 +735,9 @@ test('the Play-by-play tab: one-line rows, team sides, a toolbar that stays in v
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Play-by-play');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
+  // It opens on Key moments, out of every play; "All" lists all 403 rows of game 66.
+  await waitFor<string>(browser,count,v=>/^\d+ of 403$/.test(v),10000,'key moments of game 66');
+  await chip('shows','All');
   await waitFor<string>(browser,count,v=>v==='403',10000,'all 403 rows of game 66');
   // One line per row at 1600 x 900 (28 px), and at 1366 x 768 for rows that fit; the whole tab within its budget.
   const wide=await waitFor<Fit>(browser,fit,v=>v.rows===403,5000,'rows at 1600 px');
@@ -746,13 +754,16 @@ test('the Play-by-play tab: one-line rows, team sides, a toolbar that stays in v
    return ok})()`);
   assert.deepEqual(sides,{home:true,away:true,game:true});
   assert.equal(await browser.evaluate<number>(chips),0,'no team chips beside the sides');
-  // A scoring row's centre: clock, score, and the points added.
-  assert.match(await browser.evaluate<string>(`${rows}.find(r=>r.dataset.level==='score').querySelector('[data-testid=pbp-centre]').textContent`),/^\S+ \d+:\d\d\d+–\d+\+[123]$/);
+  // A scoring row's centre: clock, score, and the points added (with the team chip, shown below lg only).
+  assert.match(await browser.evaluate<string>(`${rows}.find(r=>r.dataset.level==='score').querySelector('[data-testid=pbp-centre]').textContent`),/^\S+ \d+:\d\d[A-Z]{3}\d+–\d+\+[123]$/);
   // The toolbar sticks under the site header, and the heading of the period being read under the toolbar.
   await browser.evaluate(`window.scrollTo(0,6000),true`);
-  const stuck=await waitFor<{bar:number;barBottom:number;period:string}>(browser,`(()=>{const b=document.querySelector('[data-testid=pbp-toolbar]').getBoundingClientRect(),d=[...document.querySelectorAll('[data-testid=pbp-period]')].find(d=>Math.abs(d.getBoundingClientRect().top-b.bottom)<2);return {bar:Math.round(b.top),barBottom:b.bottom,period:d?.textContent.slice(0,2)??''}})()`,v=>v.bar===57&&v.period!=='',5000,'sticky toolbar and period heading');
+  const stuck=await waitFor<{bar:number;header:number;barBottom:number;period:string}>(browser,`(()=>{const b=document.querySelector('[data-testid=pbp-toolbar]').getBoundingClientRect(),d=[...document.querySelectorAll('[data-testid=pbp-period]')].find(d=>Math.abs(d.getBoundingClientRect().top-b.bottom)<2);return {bar:Math.round(b.top),header:Math.round(document.querySelector('header').getBoundingClientRect().bottom),barBottom:b.bottom,period:d?.textContent.slice(0,2)??''}})()`,v=>v.bar===v.header&&v.period!=='',5000,'sticky toolbar and period heading');
   const reading=await browser.evaluate<string>(`${rows}.find(r=>r.getBoundingClientRect().top>${stuck.barBottom}+28)?.querySelector('time').textContent??''`);
   assert.ok(reading.startsWith(stuck.period),`the stuck heading ${stuck.period} names the period being read (${reading})`);
+  // The heading names the teams at its edges, home over the home column and away over the away column.
+  const edges=await browser.evaluate<{home:string;away:string;homeLeft:number;awayRight:number}>(`(()=>{const d=document.querySelector('[data-testid=pbp-period]'),c=d.getBoundingClientRect(),h=d.querySelector('[data-testid=pbp-period-home]'),a=d.querySelector('[data-testid=pbp-period-away]');return {home:h.textContent,away:a.textContent,homeLeft:h.getBoundingClientRect().left-c.left,awayRight:c.right-a.getBoundingClientRect().right}})()`);
+  assert.ok(edges.home==='PAR'&&edges.away==='CZV'&&edges.homeLeft<20&&edges.awayRight<20,JSON.stringify(edges));
   await browser.evaluate(`window.scrollTo(0,0),true`);
   // Period, Show, and team combine; the count reads "N of 403".
   await chip('periods','Q4');await chip('shows','Scoring');await chip('teams','PAR');
@@ -779,23 +790,63 @@ test('the Play-by-play tab: one-line rows, team sides, a toolbar that stays in v
   await search('timeout');
   assert.ok((await waitFor<string[]>(browser,texts,v=>v.length>0&&v.every(t=>/timeout/i.test(t)),5000,'timeouts')).length>=5);
   await search('');
-  // Oldest first starts at the tip-off, its period headings in order; order is not a filter.
-  await chip('order','Oldest first');
+  // Oldest first starts at the tip-off, its period headings in order; order is not a filter. One button flips it.
+  assert.equal(await browser.evaluate<string>(`${order}.textContent+'|'+${order}.getAttribute('aria-label')`),'↓ Newest|Newest first: show oldest first');
+  await browser.evaluate(`${order}.click(),true`);
   await waitFor<string>(browser,`${texts}[0]`,v=>v==='Start of Q1',5000,'the list from the tip-off');
   assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-period]')].map(d=>d.textContent.slice(0,2))`),['Q1','Q2','Q3','Q4','OT']);
   assert.equal(await browser.evaluate<string>(count),'403');
   // Choices are labelled groups of pressed buttons, and the search box is labelled.
-  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-toolbar] [role=group]')].map(g=>g.getAttribute('aria-label'))`),['Period','Show','Team','Order']);
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=pbp-toolbar] [role=group]')].map(g=>g.getAttribute('aria-label'))`),['Period','Show','Team']);
+  // From lg the toolbar is one line.
+  assert.ok(await browser.evaluate<number>(`document.querySelector('[data-testid=pbp-toolbar]').offsetHeight`)<=60,'one-line toolbar');
   assert.ok(await browser.evaluate<string>(`document.querySelector('[data-testid=pbp-search]').getAttribute('aria-label')`));
   // Below lg one column with team chips, and no sideways scroll at 390 px.
+  await browser.evaluate(`${order}.click(),true`);
+  await waitFor<string>(browser,`${texts}[0]`,v=>v==='End of game',5000,'newest first again');
   await size(390,844,true);
-await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
+  await waitFor<number>(browser,scroll,v=>v===0,5000,'no page-wide horizontal scroll at 390 px');
   assert.ok(await browser.evaluate<number>(chips)>100,'team chips');
+  // Phone rows: the team chip under the time, so every sentence starts at one left edge.
+  const edge=await browser.evaluate<{lefts:number[];under:boolean}>(`(()=>{const team=${rows}.filter(r=>r.dataset.side!=='game');
+   return {lefts:[...new Set(team.map(r=>Math.round(r.querySelector('[data-testid=pbp-text]').getBoundingClientRect().left)))],
+    under:team.every(r=>{const c=r.querySelector('[data-testid=pbp-chip]').getBoundingClientRect(),t=r.querySelector('time').getBoundingClientRect();return c.top>=t.bottom-1&&c.right<=r.querySelector('[data-testid=pbp-text]').getBoundingClientRect().left})}})()`);
+  assert.ok(edge.lefts.length===1&&edge.under,JSON.stringify(edge));
+  // Phone rows: the detail on its own line under the sentence, so rows stay short (a basket, its assist, and two tags
+  // at most 84 px; the old side-by-side detail made them up to 171 px).
+  const phone=await browser.evaluate<{max:number;tall:string;under:boolean}>(`(()=>{const h=${rows}.map(r=>r.getBoundingClientRect().height),m=Math.max(...h);
+   const under=${rows}.every(r=>{const d=r.querySelector('[data-testid=pbp-detail]');if(!d||!d.textContent)return true;const t=r.querySelector('[data-testid=pbp-text]').getBoundingClientRect(),b=d.getBoundingClientRect();return b.top>=t.bottom-1});
+   return {max:m,tall:${rows}[h.indexOf(m)].textContent,under}})()`);
+  assert.ok(phone.max<=84&&phone.under,JSON.stringify(phone));
+  // Phone toolbar: one line with a Filters button (counting the choices away from the defaults: "All" is one); it opens
+  // three dropdowns in place of the chips, and the search and order button under them.
+  const filters=`document.querySelector('[data-testid=pbp-filters-button]')`;
+  const closed=await browser.evaluate<{height:number;expanded:string;active:string;panel:boolean}>(`({height:document.querySelector('[data-testid=pbp-toolbar]').offsetHeight,expanded:${filters}.getAttribute('aria-expanded'),active:document.querySelector('[data-testid=pbp-active]')?.textContent??'',panel:document.getElementById(${filters}.getAttribute('aria-controls')).offsetHeight>0})`);
+  assert.deepEqual(closed,{height:closed.height,expanded:'false',active:'1',panel:false});
+  assert.ok(closed.height<=60,`closed toolbar ${closed.height} px`);
+  await browser.evaluate(`${filters}.click(),true`);
+  await waitFor<string>(browser,`${filters}.getAttribute('aria-expanded')`,v=>v==='true',5000,'Filters open');
+  const bar=await browser.evaluate<{height:number;selects:string;groups:number}>(`({height:document.querySelector('[data-testid=pbp-toolbar]').offsetHeight,selects:[...document.querySelectorAll('[data-testid=pbp-selects] select')].filter(e=>e.offsetWidth>0).map(e=>e.getAttribute('aria-label')).join(),groups:[...document.querySelectorAll('[data-testid=pbp-toolbar] [role=group]')].filter(e=>e.offsetWidth>0).length})`);
+  assert.deepEqual(bar,{height:bar.height,selects:'Quarter,Show,Team',groups:0});
+  // Open: the title line with the Filters button, the dropdowns, then the search and order button.
+  assert.ok(bar.height<=160,`open toolbar ${bar.height} px`);
+  await pick('period','Q4');await pick('show','Scoring');await pick('team','PAR');
+  await waitFor<boolean>(browser,`${rows}.length>0&&${rows}.every(r=>r.dataset.level==='score'&&r.dataset.side==='home'&&r.querySelector('time').textContent.startsWith('Q4'))`,v=>v,5000,'dropdowns filter like the chips');
+  await pick('period','');await pick('show','All');await pick('team','');
+  await waitFor<string>(browser,count,v=>v==='403',5000,'every row again on the phone');
+  await browser.evaluate(`${filters}.click(),true`);
+  // The period heading sticks under the site header, and Latest appears far down and returns to the newest play.
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=pbp-latest]')`),false,'no Latest at the top');
+  await browser.evaluate(`window.scrollTo(0,8000),true`);
+  await waitFor<boolean>(browser,`(()=>{const h=document.querySelector('header').getBoundingClientRect().bottom;return [...document.querySelectorAll('[data-testid=pbp-period]')].some(d=>Math.abs(d.getBoundingClientRect().top-h)<2)})()`,v=>v,5000,'a period heading stuck under the header at 390 px');
+  await waitFor<string>(browser,`document.querySelector('[data-testid=pbp-latest]')?.getAttribute('aria-label')??''`,v=>v==='Back to the latest play',5000,'Latest after scrolling');
+  await browser.evaluate(`document.querySelector('[data-testid=pbp-latest]').click(),true`);
+  await waitFor<boolean>(browser,`(()=>{const t=document.querySelector('[data-testid=pbp-toolbar]').getBoundingClientRect().top;return t>=0&&t<200&&!document.querySelector('[data-testid=pbp-latest]')})()`,v=>v,8000,'back at the newest play');
   await size(1600,900);
   // Another game resets every choice.
   await chip('shows','Fouls');await search('foul');
   await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:86"]').click(),true`);
-  await waitFor<boolean>(browser,`!document.querySelector('[data-testid=pbp-total]')&&document.querySelector('[data-testid=pbp-search]')?.value===''&&document.querySelector('[data-testid=pbp-order] [aria-pressed=true]')?.textContent==='Newest first'`,v=>v,10000,'choices reset on another game');
+  await waitFor<boolean>(browser,`document.querySelector('[data-testid=pbp-search]')?.value===''&&document.querySelector('[data-testid=pbp-order]')?.textContent==='↓ Newest'&&[...document.querySelectorAll('[data-testid=pbp-shows] [aria-pressed=true]')].map(b=>b.textContent).join()==='Key moments'`,v=>v,10000,'choices reset to Key moments on another game');
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
