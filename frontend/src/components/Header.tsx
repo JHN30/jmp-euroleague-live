@@ -1,14 +1,22 @@
 import { useState, type ReactNode } from "react";
 import { IconMoon, IconSun } from "@tabler/icons-react";
-import type { GameState, StreamEnd } from "../../../shared/model.ts";
-import { seasonLabel } from "../lib/format.ts";
+import type { StreamEnd } from "../../../shared/model.ts";
+import type { Link } from "../feed.ts";
+import type { PageHeadingText } from "../lib/heading.ts";
 import { hourMinute } from "../lib/status.ts";
 import { focusRing } from "../lib/styles.ts";
 import { THEME_KEY, otherTheme, parseTheme } from "../lib/theme.ts";
 import { Dot } from "./ui.tsx";
 
+const linkLabel: Record<Link, { tone: "live" | "idle" | "warn"; text: string }> = {
+  live: { tone: "live", text: "Live" },
+  connecting: { tone: "idle", text: "Connecting…" },
+  reconnecting: { tone: "warn", text: "Reconnecting…" },
+  idle: { tone: "idle", text: "No live games" },
+};
+
 export function Header({
-  connected,
+  link,
   ended,
   start,
   playback,
@@ -16,7 +24,7 @@ export function Header({
   score = null,
   scoreShown = false,
 }: {
-  connected: boolean;
+  link: Link;
   /** The server ended the stream: the game is final, or collection has not opened yet. */
   ended: StreamEnd | null;
   /** The selected game's scheduled start (ISO), shown while its stream has not opened. */
@@ -64,8 +72,8 @@ export function Header({
               </>
             ) : (
               <>
-                <Dot tone={connected ? "live" : "warn"} />
-                {connected ? "Live" : "Reconnecting…"}
+                <Dot tone={linkLabel[link].tone} />
+                {linkLabel[link].text}
               </>
             )}
           </div>
@@ -87,19 +95,22 @@ export function Header({
   );
 }
 
-export function PageHeading({ game }: { game: GameState | null }) {
+/** The season and round, the day, and that day's games (see `pageHeading`). */
+export function PageHeading({ text }: { text: PageHeadingText }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <p className="eyebrow">The game, as it happens</p>
-        <h1 className="page-title mt-2 text-3xl/[1.05] sm:text-4xl/[1.05]">
-          Live game centre<span className="text-primary">.</span>
-        </h1>
-        <p className="mt-2 text-sm text-base-content/65">Every possession. Every number. One place.</p>
-      </div>
-      <div className="flex shrink-0 items-center gap-2 rounded-field border border-primary/30 bg-primary/5 px-3 py-2 text-[0.65rem] font-extrabold uppercase tracking-widest text-primary">
-        {seasonLabel(game?.season ?? "E2026")}
-      </div>
+    <div className="min-w-0" data-testid="page-heading">
+      <p className="eyebrow" data-testid="page-eyebrow">
+        {text.eyebrow}
+      </p>
+      <h1 className="page-title mt-2 text-3xl/[1.05] sm:text-4xl/[1.05]" data-testid="page-title">
+        {text.title}
+        <span className="text-primary">.</span>
+      </h1>
+      {text.subline && (
+        <p className="mt-2 text-sm text-base-content/65" data-testid="page-subline">
+          {text.subline}
+        </p>
+      )}
     </div>
   );
 }

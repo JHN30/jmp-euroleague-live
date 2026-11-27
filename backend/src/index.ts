@@ -148,6 +148,7 @@ const serviceStatus = (): ServiceStatus => ({
     ? (({ from, to }) => ({ from: new Date(from).toISOString(), to: new Date(to).toISOString() }))(listingWindow(Date.now()))
     : null,
   maxTrackingHours: options.maxTrackingHours,
+  next: standby ? null : (poller?.nextGames() ?? null),
 });
 // Restored finished and expired games whose rows have not been read yet: they hold only their games row (header, phase,
 // schedule), so they are never handed to the writer, whose first write of a game replaces its rows. The first stream

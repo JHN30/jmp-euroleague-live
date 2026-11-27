@@ -200,6 +200,7 @@ const status = (state: "running" | "halted"): ServiceStatus => ({
   },
   window: null,
   maxTrackingHours: null,
+  next: null,
 });
 
 test("a stream gets the service status after the game list, whether it stays open or ends", async () => {

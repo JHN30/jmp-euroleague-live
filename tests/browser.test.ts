@@ -168,6 +168,10 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.doesNotMatch(await browser.evaluate<string>(`document.querySelector('[data-testid=score]').closest('section').textContent`),/Recorded clock|Recorded at/);
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=team-column-heading]').length`),2);
   await tab(browser,'Source health');
+  // Off the dashboard the page heading names the season and round, the game's day, and the day's games by phase.
+  assert.deepEqual(await browser.evaluate<string[]>(`['eyebrow','title','subline'].map(t=>document.querySelector('[data-testid=page-'+t+']')?.textContent??'')`),
+   ['EuroLeague 2026-27 · Round 7','Thursday 22 October.',await browser.evaluate<string>(text('[data-testid=page-subline]'))]);
+  assert.match(await browser.evaluate<string>(text('[data-testid=page-subline]')),/^1 game · (live|final|upcoming)$/);
   assert.match(await browser.evaluate<string>(`document.querySelector('[role=tabpanel]').textContent`),/Recorded clock.*Recorded at/s);
   assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=sources-table]')`),false);
   // Playback shows the data checks and the service panel.
@@ -1129,13 +1133,36 @@ test('a 429 on the schedule shows the halt in plain words, with no game data',{s
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('--auto with no game in the window shows the no-games panel and no strip',{skip,timeout:90000},async()=>{
- const server=await startServer(['--live','--auto','--no-log','--no-record','--interval','3'],{env:{MOCK_SCHEDULE:'{"60":200000}'}});
+test('--auto with no game in the window shows the next round, "No live games", and no strip',{skip,timeout:90000},async()=>{
+ // Games 60 and 61 (round 9, as every mock game) start about 2.3 and 3.5 days on, so on two days; the clubs list gives
+ // them TV codes (CZV, BAY) and crests. The mock's 2027 game has no round in this round.
+ const server=await startServer(['--live','--auto','--no-log','--no-record','--interval','3'],{env:{MOCK_SCHEDULE:'{"60":200000,"61":300000}',MOCK_CLUBS:'list'}});
  const browser=await launchBrowser(chrome!);
  try{
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:900,deviceScaleFactor:1,mobile:false});
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
-  const text=await waitFor<string>(browser,`document.querySelector('main section.panel')?.textContent??''`,v=>v.startsWith('No games'),30000,'the no-games panel');
-  assert.equal(text,'No games today.');
+  const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
+  await waitFor<string>(browser,text('[data-testid=next-countdown]'),v=>v.length>0,30000,'the next game day panel');
+  // The page is connected and simply has no game to stream.
+  await waitFor<string>(browser,text('[data-testid=connection]'),v=>v==='No live games',10000,'the header label');
+  const label=(d:Date)=>d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+  const time=(d:Date)=>d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const start=new Date(Date.now()+200000*1000),second=new Date(Date.now()+300000*1000);
+  const day=label(start);
+  assert.equal(await browser.evaluate<string>(text('[data-testid=next-title]')),'Round 9');
+  assert.match(await browser.evaluate<string>(text('[data-testid=next-countdown]')),/^First tip-off in 2 d \d\d h \d\d m$/);
+  // The round's games under each of its days.
+  const rows=`[...document.querySelectorAll('[data-testid=next-day]')].map(d=>[d.querySelector('[data-testid=next-day-label]').textContent,...[...d.querySelectorAll('[data-testid=next-game]')].map(r=>[r.querySelector('time').textContent,...[...r.querySelectorAll('[data-testid=next-name]')].map(n=>n.textContent)].join(' '))])`;
+  const teams='Crvena Zvezda Meridianbet Belgrade FC Bayern Munich';
+  assert.deepEqual(await browser.evaluate<string[][]>(rows),[[day,`${time(start)} ${teams}`],[label(second),`${time(second)} ${teams}`]]);
+  // The heading: the season and next round, today, and the next game day.
+  assert.deepEqual(await browser.evaluate<string[]>(`['eyebrow','title','subline'].map(t=>document.querySelector('[data-testid=page-'+t+']')?.textContent??'')`),
+   ['EuroLeague 2026-27 · Round 9',`${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}.`,`No games today · next on ${day}`]);
+  // Phones show the TV codes; nothing scrolls sideways at 320 px.
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+  await waitFor<string>(browser,`[...document.querySelectorAll('[data-testid=next-code]')].filter(n=>n.offsetWidth).map(n=>n.textContent).join()`,v=>v==='CZV,BAY,CZV,BAY',5000,'TV codes on a phone');
+  await browser.send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:2,mobile:true});
+  await waitFor<number>(browser,`document.documentElement.scrollWidth-document.documentElement.clientWidth`,v=>v<=0,5000,'no sideways scroll at 320 px');
   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=game-strip],[data-testid=service-alert]').length`),0);
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hourMinute, serviceMessage } from "../frontend/src/lib/status.ts";
+import { hourMinute, NO_GAMES, serviceMessage } from "../frontend/src/lib/status.ts";
 import type { ScheduleStatus, ServiceStatus } from "../shared/model.ts";
 
 const schedule = (state: ScheduleStatus["state"], next: string | null = "2026-11-10T19:05:00.000Z"): ScheduleStatus => ({
@@ -23,6 +23,7 @@ const service = (s: ScheduleStatus | null, halted = false, mode: ServiceStatus["
   },
   window: null,
   maxTrackingHours: null,
+  next: null,
 });
 const haltText = "Live data is unavailable right now. Scores shown are the last ones received.";
 
@@ -71,7 +72,8 @@ test("hourMinute gives local HH:MM", () => {
 });
 
 test("--auto with a read schedule and no games shows the no-games panel; manual and playback do not", () => {
-  const empty = "No games today.";
+  const empty = NO_GAMES;
+  assert.equal(empty, "No games today.", "the panel's text when the schedule has no later game");
   assert.deepEqual(serviceMessage(service(schedule("ok"), false, "auto"), 0), { alert: null, panel: empty });
   assert.deepEqual(serviceMessage(service(schedule("ok"), false, "auto"), 2), { alert: null, panel: null });
   assert.deepEqual(serviceMessage(service(schedule("ok")), 0), { alert: null, panel: null });

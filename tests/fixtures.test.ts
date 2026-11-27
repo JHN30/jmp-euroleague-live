@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { listingWindow, planCollection, planDiscovery, type PlannedGame } from "../backend/src/fixtures.ts";
+import { listingWindow, nextRound, planCollection, planDiscovery, type PlannedGame } from "../backend/src/fixtures.ts";
 import { OPEN_BEFORE_MS } from "../backend/src/schedule.ts";
 
 const HOUR = 3_600_000,
@@ -94,6 +94,30 @@ const listed = (code: number, state: PlannedGame["state"] = "scheduled", busy = 
 });
 const discover = (starts: Record<number, number>, games: ReturnType<typeof listed>[] = [], now = NOW) =>
   planDiscovery({ starts: new Map(Object.entries(starts).map(([c, s]) => [Number(c), s])), listed: games, now });
+
+test("the next round is every later game of the first upcoming game's round, over its days, by start then code", () => {
+  const day = (iso: string) => Date.parse(iso);
+  // Round 12 is today; round 13 is played on the 17th and 18th; round 14 from the 19th.
+  const games: [number, string | number, number | undefined][] = [
+    [10, NOW + HOUR, 12], // later today: in the current window, not next
+    [21, "2026-11-17T19:45:00.000Z", 13],
+    [20, "2026-11-17T17:00:00.000Z", 13],
+    [22, "2026-11-17T17:00:00.000Z", 13],
+    [31, "2026-11-18T18:00:00.000Z", 13], // the round's second day
+    [40, "2026-11-19T18:00:00.000Z", 14], // the round after
+    [41, "2026-11-25T18:00:00.000Z", undefined],
+    [42, "2026-11-25T20:00:00.000Z", 15],
+    [43, "2026-11-26T18:00:00.000Z", 15],
+    [5, "2026-11-01T18:00:00.000Z", 13], // past, though of the same round
+  ];
+  const starts = new Map(games.map(([g, s]) => [g, typeof s === "number" ? s : day(s)]));
+  const rounds = new Map(games.map(([g, , r]) => [g, r]));
+  assert.deepEqual(nextRound(starts, rounds, NOW), [20, 22, 21, 31], "round 13 over two days, ties by code, no other round");
+  assert.deepEqual(nextRound(starts, rounds, day("2026-11-18T10:00:00.000Z")), [40], "from round 13's last day, round 14");
+  assert.deepEqual(nextRound(starts, rounds, day("2026-11-24T10:00:00.000Z")), [41, 42], "no round: the first game's UTC day");
+  assert.deepEqual(nextRound(starts, rounds, day("2026-11-27T10:00:00.000Z")), [], "none after the last game");
+  assert.deepEqual(nextRound(new Map(), new Map(), NOW), []);
+});
 
 test("the listing window is the UTC day containing now: its 00:00 inclusive, the next 00:00 exclusive", () => {
   const today = Date.parse("2026-11-12T00:00:00.000Z"),

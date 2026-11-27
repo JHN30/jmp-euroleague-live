@@ -23,12 +23,22 @@ const loadStatus = () =>
     return r.json() as Promise<ServiceStatus>;
   });
 
+/**
+ * What the header says about the connection: a stream is open (`live`); nothing has answered yet, or the selected game's
+ * stream has not opened since it was chosen (`connecting`); the list read failed or an open stream dropped
+ * (`reconnecting`); or the server answered with no game to stream (`idle`).
+ */
+export type Link = "live" | "connecting" | "reconnecting" | "idle";
+
 /** The server's game list, plus the event stream, connection state, and game state for a selected live game. */
 export function useGameFeed() {
   const [game, setGame] = useState<GameState | null>(null);
   const [games, setGames] = useState<GameListing[]>([]);
   const [key, setKey] = useState("");
   const [connected, setConnected] = useState(false);
+  // Whether the last list read answered (null before the first), and whether the selected game's stream has opened.
+  const [listed, setListed] = useState<boolean | null>(null);
+  const [opened, setOpened] = useState(false);
   const [error, setError] = useState("");
   const [received, setReceived] = useState<number | null>(null);
   const [status, setStatus] = useState<ServiceStatus | null>(null);
@@ -43,10 +53,13 @@ export function useGameFeed() {
         if (!active()) return;
         // The list answers again: a failed first read no longer applies.
         setError("");
+        setListed(true);
         setGames(list);
         setKey(pick(list));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active()) setListed(false);
+      });
     loadStatus()
       .then((s) => {
         if (active()) setStatus(s);
@@ -59,6 +72,7 @@ export function useGameFeed() {
     loadGames()
       .then((list) => {
         if (active) {
+          setListed(true);
           setGames(list);
           setKey(pick(list));
         }
@@ -66,7 +80,10 @@ export function useGameFeed() {
       .catch((e) => {
         // Fans get a plain message; the underlying error is for developers only.
         if (import.meta.env.DEV) console.error(e);
-        if (active) setError("Can't reach the live service. Retrying…");
+        if (active) {
+          setListed(false);
+          setError("Can't reach the live service. Retrying…");
+        }
       });
     // A status event that arrived while this read was under way is newer, so it is kept.
     loadStatus()
@@ -166,6 +183,7 @@ export function useGameFeed() {
       source = new EventSource(`/api/games/${season}/${number}/events`);
       source.addEventListener("open", () => {
         setConnected(true);
+        setOpened(true);
         setEnded(null);
       });
       source.addEventListener("error", onError);
@@ -198,6 +216,7 @@ export function useGameFeed() {
       clearTimeout(retry);
       clearInterval(listTimer);
       setConnected(false);
+      setOpened(false);
       setEnded(null);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("pageshow", resume);
@@ -206,5 +225,16 @@ export function useGameFeed() {
     };
   }, [key, pushed]);
 
-  return { game: pushed ? game : null, games, key, setKey, listing, connected, ended, error, received, status };
+  const link: Link = connected
+    ? "live"
+    : key && pushed
+      ? opened
+        ? "reconnecting"
+        : "connecting"
+      : listed === null
+        ? "connecting"
+        : listed
+          ? "idle"
+          : "reconnecting";
+  return { game: pushed ? game : null, games, key, setKey, listing, connected, link, ended, error, received, status };
 }

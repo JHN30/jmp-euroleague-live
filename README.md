@@ -95,7 +95,7 @@ With `--auto` the server finds its own games in the season schedule instead of `
 - **Polled:** each game from 5 minutes before its start, at most 10 at once. A due game without a free slot shows "Not collected · limit 10" and gets the next free slot, earliest start first.
 - **Stopped:** a final game after its 10-minute correction window, and a game with no final 6 hours after its start (`--max-tracking` changes this), shown as "Stopped · no final". Finished and stopped games leave the list at the next 00:00 UTC.
 - **Schedule:** read at startup, then every `--schedule-refresh` minutes for the whole run. A failed read keeps the last good schedule and retries after 10 s, doubling up to 5 min.
-- **Page states:** "Loading today's games…" until the first read finishes; "No games today." when none are listed (the page checks again every 30 s); a warning "Today's games can't be loaded right now. Trying again at …" after a failed read; and an error "Live data is unavailable right now. Scores shown are the last ones received." after a 403/429. The HTTP status, source, and error text stay in `/api/status`, the log, and Source health (dev build).
+- **Page states:** "Loading today's games…" until the first read finishes; with none listed (the page checks again every 30 s), the next round: its number, a countdown to the first tip-off, and its games under each day with their local times and clubs ("No games today." when the season has no later game); a warning "Today's games can't be loaded right now. Trying again at …" after a failed read; and an error "Live data is unavailable right now. Scores shown are the last ones received." after a 403/429. The HTTP status, source, and error text stay in `/api/status`, the log, and Source health (dev build).
 - **Log file:** `backend/logs/<season>_auto_<UTC start time>.log` unless `--no-log`; recording folders appear only for games that are actually polled.
 
 ## Running on a host
@@ -108,7 +108,7 @@ npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-
 - `--host 0.0.0.0` listens on every interface; the port comes from `--port`, then the `PORT` env var (which hosts such as Render set), then 3001.
 - Event streams accept requests with no `Origin` header (same-origin pages and non-browser clients), pages on `http://localhost:<port>` and `http://127.0.0.1:<port>`, and the `--public-origin`. Any other origin gets 403, and the log names only its normalized origin. No CORS headers are sent.
 - `GET /healthz` answers `{"ok":true}` while the process serves HTTP, without contacting EuroLeague, even after a 403/429, so a platform health check never restarts the service to get around a restriction.
-- `GET /api/status` reports the schedule read, which games are collected or waiting, any 403/429 halt, the listing window, and the maximum tracking time, from memory. The page receives the same status over its event stream.
+- `GET /api/status` reports the schedule read, which games are collected or waiting, any 403/429 halt, the listing window, the maximum tracking time, and in `--auto` the next round's games (`next`, from the cached schedule), from memory. The page receives the same status over its event stream.
 - A 403 or 429 stops all polling until the process is restarted; nothing resumes on its own.
 - To debug one game on a host, use `--games <code>` instead of `--auto`.
 - With a database, only the instance holding the collector lease polls and writes (see Database). A deploy that

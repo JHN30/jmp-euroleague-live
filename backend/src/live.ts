@@ -6,11 +6,12 @@ import {
   type Endpoint,
   type GameSchedule,
   type Halt,
+  type NextGame,
   type ScheduleStatus,
   type SourceState,
 } from "../../shared/model.ts";
 import { GameStore, type Outcome } from "./state.ts";
-import { planCollection, planDiscovery } from "./fixtures.ts";
+import { nextRound, planCollection, planDiscovery } from "./fixtures.ts";
 import { MAX_GAMES } from "./options.ts";
 import { OPEN_BEFORE_MS, SCHEDULE_REFRESH_MS, fetchClubs, fetchSchedule, scheduleRetryDelay, type ClubsResult, type ScheduleResult } from "./schedule.ts";
 import type { Lifecycle } from "./db/rows.ts";
@@ -409,17 +410,16 @@ export class Poller {
     this.changed(store);
   }
 
-  /** Gives an unopened game its start and facts from a schedule read, logging and pushing only a real change. */
-  private applySchedule(store: GameStore, cache: Extract<ScheduleResult, { ok: true }>) {
-    const game = Number(store.state.game);
+  /** A game's schedule from a schedule read and the clubs list, built in the same field order every time. */
+  private scheduleFor(game: number, cache: Extract<ScheduleResult, { ok: true }>): GameSchedule | null {
     const start = cache.starts.get(game);
-    if (start === undefined) return;
+    if (start === undefined) return null;
     const [home, away] = cache.teams.get(game) ?? [];
     const capacity = cache.capacities.get(game);
     const tvCodes = cache.tvCodes.get(game);
     const facts = cache.facts.get(game);
     const clubs = this.clubFacts(home, away, facts?.names, tvCodes);
-    const schedule: GameSchedule = {
+    return {
       start: new Date(start).toISOString(),
       opensAt: new Date(start - OPEN_BEFORE_MS).toISOString(),
       ...(home && away ? { home, away } : {}),
@@ -429,6 +429,24 @@ export class Poller {
       ...(clubs.crests ? { crests: clubs.crests } : {}),
       ...(clubs.shortNames ? { shortNames: clubs.shortNames } : {}),
     };
+  }
+
+  /**
+   * `--auto` only: the games of the next round after the listing window, from the cached schedule (no upstream call);
+   * null before a successful read, in other modes, or after the season's last game.
+   */
+  nextGames(): NextGame[] | null {
+    const cache = this.scheduleCache;
+    if (!this.auto || !cache) return null;
+    const rounds = new Map([...cache.starts.keys()].map((game) => [game, cache.facts.get(game)?.round]));
+    const games = nextRound(cache.starts, rounds, this.now()).map((game) => ({ game: String(game), schedule: this.scheduleFor(game, cache)! }));
+    return games.length ? games : null;
+  }
+
+  /** Gives an unopened game its start and facts from a schedule read, logging and pushing only a real change. */
+  private applySchedule(store: GameStore, cache: Extract<ScheduleResult, { ok: true }>) {
+    const schedule = this.scheduleFor(Number(store.state.game), cache);
+    if (!schedule) return;
     // Built in the same field order every time, so equal schedules serialize equally.
     if (JSON.stringify(store.state.schedule) === JSON.stringify(schedule)) return;
     store.setSchedule(schedule);

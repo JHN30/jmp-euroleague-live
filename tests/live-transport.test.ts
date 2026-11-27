@@ -308,6 +308,7 @@ test('/api/status reports the schedule and collection in manual live mode, from 
   assert.equal(status!.schedule!.error,null);
   assert.deepEqual(status!.collection,{state:'running',halt:null,limit:10,collecting:['E2026:48'],excluded:[]});
   assert.equal(status!.maxTrackingHours,null);
+  assert.equal(status!.next,null,'the next game day is --auto only');
   // The game has opened, so manual mode plans no further read.
   assert.equal(status!.schedule!.nextAttemptAt,null);
  }finally{await server.stop();}
@@ -346,7 +347,7 @@ test('/api/status in playback reports no schedule and no collection',{timeout:30
  const server=await startServer([]);
  try{
   const status=await (await fetch(server.base+'/api/status')).json() as ServiceStatus;
-  assert.deepEqual(status,{mode:'playback',schedule:null,collection:{state:'running',halt:null,limit:10,collecting:[],excluded:[]},window:null,maxTrackingHours:null});
+  assert.deepEqual(status,{mode:'playback',schedule:null,collection:{state:'running',halt:null,limit:10,collecting:[],excluded:[]},window:null,maxTrackingHours:null,next:null});
  }finally{await server.stop();}
 });
 test('/api/games gives each live game its collection state, and --max-tracking shows in /api/status',{timeout:30000},async()=>{

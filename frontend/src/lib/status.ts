@@ -7,6 +7,9 @@ export type ServiceMessage = {
   panel: string | null;
 };
 
+/** The no-games panel's text; with a next game day the page shows that day instead. */
+export const NO_GAMES = "No games today.";
+
 /** Local hours and minutes of an ISO time. */
 export const hourMinute = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -45,6 +48,6 @@ export function serviceMessage(status: ServiceStatus | null, gamesCount: number)
   if (schedule?.state === "loading" && !gamesCount) return { alert: null, panel: "Loading today's games…" };
   // Only --auto can have no games: manual runs always name at least one.
   if (status.mode === "auto" && schedule?.state === "ok" && !gamesCount)
-    return { alert: null, panel: "No games today." };
+    return { alert: null, panel: NO_GAMES };
   return none;
 }

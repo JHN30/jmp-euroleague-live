@@ -72,6 +72,24 @@ export function listingWindow(now: number): { from: number; to: number } {
   return { from, to: from + DAY_MS };
 }
 
+/**
+ * The games of the next round after the window containing `now`: every game of the first upcoming game's round (the
+ * earliest start at or after the window's end) that starts at or after the window's end, over all its days. Without a
+ * round for that game, the games of its UTC day (the listing window's rule). Ordered by start, then game code; empty
+ * after the season's last game.
+ */
+export function nextRound(starts: Map<number, number>, rounds: Map<number, number | undefined>, now: number): number[] {
+  const { to } = listingWindow(now);
+  const upcoming = [...starts].filter(([, start]) => start >= to).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  if (!upcoming.length) return [];
+  const [first, start] = upcoming[0];
+  const round = rounds.get(first);
+  const day = listingWindow(start);
+  return upcoming
+    .filter(([game, s]) => (round === undefined ? s >= day.from && s < day.to : rounds.get(game) === round))
+    .map(([game]) => game);
+}
+
 /** One listed game as discovery sees it; `busy` while a burst for it is in flight. */
 export type ListedGame = { key: string; game: number; state: CollectionState; busy: boolean };
 

@@ -75,18 +75,32 @@ test("--auto lists only the games inside the window, streams a discovered game, 
   }
 });
 
-test("--auto with --no-record writes nothing, and with no game in the window lists none", { timeout: 30000 }, async () => {
+test("--auto with --no-record writes nothing, and with no game in the window lists none and the next game day", { timeout: 30000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "jmp-auto-"));
   const server = await startServer([...args, "--no-record", "--record-dir", dir], {
-    env: { MOCK_SCHEDULE: '{"60":200000}' },
+    env: { MOCK_SCHEDULE: '{"60":200000}', MOCK_CLUBS: "list" },
   });
   try {
     const status = await until(
       () => fetch(`${server.base}/api/status`).then((r) => r.json() as Promise<ServiceStatus>),
-      (s) => s.schedule?.state === "ok",
-      "schedule read",
+      (s) => s.schedule?.state === "ok" && !!s.next?.[0]?.schedule.crests,
+      "schedule and clubs read",
     );
     assert.deepEqual(status.collection.collecting, []);
+    // The next game day comes from the cached schedule, with the facts an opened game gets (game 60, about 2.3 days on).
+    assert.deepEqual(status.next?.map((g) => g.game), ["60"]);
+    const next = status.next![0].schedule;
+    assert.ok(Date.parse(next.start) >= Date.parse(status.window!.to));
+    assert.deepEqual(
+      { round: next.round, names: next.names, tvCodes: next.tvCodes, venue: next.venue, crests: next.crests },
+      {
+        round: 9,
+        names: ["Crvena Zvezda Meridianbet Belgrade", "FC Bayern Munich"],
+        tvCodes: ["CZV", "BAY"],
+        venue: "BELGRADE ARENA",
+        crests: ["https://img.example/czv.png", "https://img.example/mun.png"],
+      },
+    );
     assert.deepEqual(await fetch(`${server.base}/api/games`).then((r) => r.json()), []);
   } finally {
     await server.stop();

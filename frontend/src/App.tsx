@@ -17,18 +17,20 @@ import { ReplayLab } from "./components/ReplayLab.tsx";
 import { MiniScore, Scoreboard } from "./components/Scoreboard.tsx";
 import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
 import { GameStrip } from "./components/GameStrip.tsx";
+import { NextGameDay } from "./components/NextGameDay.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
 import { dataChecks, problemCount } from "./lib/health.ts";
 import { NO_PBP_FILTER, type PbpFilter } from "./lib/pbp.ts";
 import { alertClass, focusRing } from "./lib/styles.ts";
-import { serviceMessage } from "./lib/status.ts";
+import { pageHeading } from "./lib/heading.ts";
+import { NO_GAMES, serviceMessage } from "./lib/status.ts";
 
 const STALE_MS = 90_000;
 // Source health and the Replay lab are developer views: they exist only in the dev build (`import.meta.env.DEV` is the
 // literal false in a production build, so the bundler drops them), never behind a runtime switch.
 export function App() {
   const feed = useGameFeed();
-  const { games, key, setKey, connected } = feed;
+  const { games, key, setKey, connected, link } = feed;
   const playback = usePlayback(feed.listing);
   const game = playback.active ? playback.game : feed.game;
   const error = playback.active ? playback.error || feed.error : feed.error;
@@ -82,7 +84,7 @@ export function App() {
   return (
     <div className="app-shell">
       <Header
-        connected={connected}
+        link={link}
         ended={feed.ended}
         start={game?.schedule?.start ?? null}
         playback={playback.active}
@@ -93,7 +95,18 @@ export function App() {
       <main
         className="mx-auto flex w-full min-w-0 flex-col gap-6 p-3 sm:p-5 lg:px-6 lg:py-8"
       >
-        {!dashboard && <PageHeading game={game} />}
+        {!dashboard && (
+          <PageHeading
+            text={pageHeading({
+              game,
+              listing: feed.listing,
+              games,
+              next: feed.status?.next ?? null,
+              noGames: service.panel === NO_GAMES,
+              now,
+            })}
+          />
+        )}
         {error && (
           <div role="alert" className={`${alertClass.warning} flex flex-wrap items-center gap-x-4 gap-y-2`}>
             {error}
@@ -114,11 +127,14 @@ export function App() {
         )}
         {games.length > 1 && <GameStrip games={games} selected={key} onSelect={setKey} />}
         {!game ? (
-          !(playback.active && playback.error) && (
+          !(playback.active && playback.error) &&
+          (service.panel === NO_GAMES && feed.status?.next?.length ? (
+            <NextGameDay games={feed.status.next} now={now} />
+          ) : (
             <section className="panel p-8 text-center text-sm text-base-content/60">
               {service.panel ?? (import.meta.env.DEV && playback.loading ? "Downloading game timeline…" : "Loading game state…")}
             </section>
-          )
+          ))
         ) : (
           <>
             {!dashboard && (
