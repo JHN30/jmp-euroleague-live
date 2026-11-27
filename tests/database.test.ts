@@ -251,24 +251,32 @@ const replayed = (n = recording.events.length) => {
   for (const e of recording.events.slice(0, n)) store.apply(e);
   return store;
 };
-/** A pool whose clients count their statements (BEGIN and COMMIT included). */
-function countingPool() {
-  const pool = new pg.Pool({ connectionString: local(), max: 2 });
-  const counted = { statements: 0 };
-  const wrapped: WriterPool = {
+/** Pooled clients come back on a later connect; each is wrapped once. */
+const wrappedClients = new WeakSet<object>();
+/**
+ * A pool whose clients pass each statement through `hook` first (each pooled client wrapped once). The hook may wait,
+ * throw to fail the statement, or act on the client.
+ */
+function hookedPool(pool: pg.Pool, hook: (text: string, client: pg.PoolClient) => Promise<void> | void): WriterPool {
+  return {
     connect: (async () => {
       const client = await pool.connect();
       if (wrappedClients.has(client)) return client;
       wrappedClients.add(client);
       const query = client.query.bind(client);
-      client.query = ((...args: Parameters<typeof query>) => {
-        counted.statements++;
+      client.query = (async (...args: Parameters<typeof query>) => {
+        await hook(typeof args[0] === "string" ? args[0] : "", client);
         return query(...args);
       }) as typeof client.query;
       return client;
     }) as WriterPool["connect"],
   };
-  return { pool, wrapped, counted };
+}
+/** A pool whose clients count their statements (BEGIN and COMMIT included). */
+function countingPool() {
+  const pool = new pg.Pool({ connectionString: local(), max: 2 });
+  const counted = { statements: 0 };
+  return { pool, wrapped: hookedPool(pool, () => void counted.statements++), counted };
 }
 const tableCounts = () =>
   withClient(async (c) => {
@@ -359,8 +367,6 @@ test("the games row carries the lifecycle the writer is given, the schedule in i
 });
 
 /** Makes every insert or update of a comparisons row fail: comparisons is the last table written, so earlier tables' statements have run when it fails. */
-/** Pooled clients come back on a later connect; each is wrapped once. */
-const wrappedClients = new WeakSet<object>();
 const breakComparisons = () => withClient((c) => c.query(`alter table "live"."comparisons" add constraint "test_fail" check (label = '') not valid`));
 const fixComparisons = () => withClient((c) => c.query(`alter table "live"."comparisons" drop constraint if exists "test_fail"`));
 const gameRows = () => withClient(async (c) => Number((await c.query(`select count(*) as n from "live"."games" where season = 'E2026' and game = 66`)).rows[0].n));
@@ -460,29 +466,15 @@ test("updates that arrive during a write fold into exactly one more transaction,
   const pool = new pg.Pool({ connectionString: local(), max: 4 });
   // Count transactions and how many are open at once through the clients the writer gets.
   const seen = { begins: 0, open: 0, most: 0 };
-  const wrapped: WriterPool = {
-    connect: (async () => {
-      const client = await pool.connect();
-      if (wrappedClients.has(client)) return client;
-      wrappedClients.add(client);
-      const query = client.query.bind(client);
-      client.query = (async (...args: Parameters<typeof query>) => {
-        const text = typeof args[0] === "string" ? args[0] : "";
-        if (text === "begin") {
-          seen.begins++;
-          seen.most = Math.max(seen.most, ++seen.open);
-          // Hold the transaction open briefly, so overlapping writes would be seen.
-          await new Promise((r) => setTimeout(r, 50));
-        }
-        try {
-          return await query(...args);
-        } finally {
-          if (text === "commit" || text === "rollback") seen.open--;
-        }
-      }) as typeof client.query;
-      return client;
-    }) as WriterPool["connect"],
-  };
+  // A transaction counts as open from its begin to the start of its commit or rollback.
+  const wrapped = hookedPool(pool, async (text) => {
+    if (text === "begin") {
+      seen.begins++;
+      seen.most = Math.max(seen.most, ++seen.open);
+      // Hold the transaction open briefly, so overlapping writes would be seen.
+      await new Promise((r) => setTimeout(r, 50));
+    } else if (text === "commit" || text === "rollback") seen.open--;
+  });
   try {
     const half = Math.floor(recording.events.length / 2);
     const store = replayed(half);
@@ -500,26 +492,6 @@ test("updates that arrive during a write fold into exactly one more transaction,
     await dropLive();
   }
 });
-
-/**
- * A pool whose clients pass each statement through `hook` first (each pooled client wrapped once). The hook may wait,
- * throw to fail the statement, or act on the client.
- */
-function hookedPool(pool: pg.Pool, hook: (text: string, client: pg.PoolClient) => Promise<void> | void): WriterPool {
-  return {
-    connect: (async () => {
-      const client = await pool.connect();
-      if (wrappedClients.has(client)) return client;
-      wrappedClients.add(client);
-      const query = client.query.bind(client);
-      client.query = (async (...args: Parameters<typeof query>) => {
-        await hook(typeof args[0] === "string" ? args[0] : "", client);
-        return query(...args);
-      }) as typeof client.query;
-      return client;
-    }) as WriterPool["connect"],
-  };
-}
 
 test("a connection dropped in the middle of a write is a logged failure, not a crash, and the next update writes everything", { skip: needsDatabase, timeout: 60000 }, async () => {
   await dropLive();

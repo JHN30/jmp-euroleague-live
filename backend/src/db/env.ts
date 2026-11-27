@@ -52,8 +52,8 @@ export function redact(message: string, url: string): string {
 }
 
 /**
- * A driver error as text: its message, else its code, else its first inner error (a host with several addresses, such as
- * localhost, fails with an AggregateError whose own message is empty). Pass the result through `redact`.
+ * A driver error as text: its message, else its first inner error (a host with several addresses, such as localhost,
+ * fails with an AggregateError whose own message is empty), else its code. Pass the result through `redact`.
  */
 export function errorText(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
