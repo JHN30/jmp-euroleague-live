@@ -269,7 +269,7 @@ test('playback makes no upstream request: no schedule, no clubs list, no game en
   assert.deepEqual(server.output().match(/^mock-upstream .*$/gm)??[],[],'no upstream request in playback');
  }finally{await server.stop();}
 });
-test('/healthz answers from the process alone: no upstream request, and still 200 after a 429 halted polling',{timeout:30000},async()=>{
+test('/healthz and /api/health answer from the process alone: no upstream request, and still 200 after a 429 halted polling',{timeout:30000},async()=>{
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_SCHEDULE:'429',MOCK_UPSTREAM_TRACE:'1'}});
  try{
   for(let i=0;i<50&&!/ACCESS RESTRICTED/.test(server.output());i++)await delay(100);
@@ -282,17 +282,25 @@ test('/healthz answers from the process alone: no upstream request, and still 20
    assert.equal(res.status,200);
    assert.equal(res.headers.get('cache-control'),'no-store');
    assert.deepEqual(await res.json(),{ok:true});
+   const health=await fetch(server.base+'/api/health');
+   assert.equal(health.status,200);
+   assert.match(health.headers.get('content-type')??'',/^application\/json/);
+   assert.equal(health.headers.get('cache-control'),'no-store');
+   assert.equal(await health.text(),'{"status":"ok"}');
   }
   await delay(300);
-  assert.equal(upstream(),before,'/healthz made no upstream request');
+  assert.equal(upstream(),before,'/healthz and /api/health made no upstream request');
  }finally{await server.stop();}
 });
-test('/healthz answers in playback mode too',{timeout:30000},async()=>{
+test('/healthz and /api/health answer in playback mode too',{timeout:30000},async()=>{
  const server=await startServer([]);
  try{
   const res=await fetch(server.base+'/healthz');
   assert.equal(res.status,200);
   assert.deepEqual(await res.json(),{ok:true});
+  const health=await fetch(server.base+'/api/health');
+  assert.equal(health.status,200);
+  assert.equal(await health.text(),'{"status":"ok"}');
  }finally{await server.stop();}
 });
 test('/api/status reports the schedule and collection in manual live mode, from memory',{timeout:30000},async()=>{

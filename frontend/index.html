@@ -10,11 +10,26 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>JMP Live · EuroLeague</title>
     <script>
-      // Applies a stored theme choice before the page draws (see src/lib/theme.ts); otherwise the dark default.
-      try {
-        var theme = localStorage.getItem("jmp-live-theme");
+      // Applies the theme before the page draws (see src/lib/theme.ts). ?theme=light or ?theme=dark, added by the main
+      // site's Live link, counts as a choice made with the toggle: it is stored, then removed from the address (other
+      // parameters and the hash kept). Otherwise a stored choice; otherwise the dark default.
+      (function () {
+        var theme = null;
+        try {
+          var url = new URL(location.href);
+          var asked = url.searchParams.get("theme");
+          if (asked === "light" || asked === "dark") {
+            theme = asked + "-euroleague";
+            url.searchParams.delete("theme");
+            history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+          }
+        } catch (error) {}
+        try {
+          if (theme) localStorage.setItem("jmp-live-theme", theme);
+          else theme = localStorage.getItem("jmp-live-theme");
+        } catch (error) {}
         if (theme === "dark-euroleague" || theme === "light-euroleague") document.documentElement.dataset.theme = theme;
-      } catch (error) {}
+      })();
     </script>
   </head>
   <body>

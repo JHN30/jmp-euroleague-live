@@ -186,6 +186,11 @@ app.get("/api/status", (_req, res) => {
 app.get("/healthz", (_req, res) => {
   res.set("Cache-Control", "no-store").json({ ok: true });
 });
+// The main site's wake-up check: its server polls this address while Render wakes the free instance, and sends the
+// visitor here once the app itself answers exactly {"status":"ok"} (Render's waking page does not). Same rules as /healthz.
+app.get("/api/health", (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ status: "ok" });
+});
 app.use("/api", gamesRouter(listings, finished));
 app.use("/api", events.router);
 // Production serves the built page from frontend/dist with the API on one port. In dev the backend serves only the API;

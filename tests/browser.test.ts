@@ -1530,6 +1530,49 @@ test('the header toggle switches between the dark and light themes, and the choi
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
+test('?theme=light or ?theme=dark from the main site applies and stores the theme before the body, then leaves the address; other values change nothing',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ const theme=`document.documentElement.dataset.theme??''`;
+ const label=`document.querySelector('[data-testid=theme-toggle]').getAttribute('aria-label')`;
+ const stored=`localStorage.getItem('jmp-live-theme')`;
+ const ready=async()=>waitFor<boolean>(browser,`!window.reloading&&!!document.querySelector('[data-testid=theme-toggle]')&&!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'the page and its theme toggle');
+ const open=async(path:string)=>{await browser.evaluate(`window.reloading=true`);await browser.send('Page.navigate',{url:`${page}${path}`});await ready();};
+ const reload=async()=>{await browser.evaluate(`window.reloading=true`);await browser.send('Page.reload');await ready();};
+ const page=await server.page();
+ try{
+  // Records the theme the moment <body> is parsed, before anything in it can draw.
+  await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`new MutationObserver((_,o)=>{if(document.body){window.themeAtBody=document.documentElement.dataset.theme??'';o.disconnect();}}).observe(document,{childList:true,subtree:true});`});
+  await open('/?theme=light&keep=1#here');
+  assert.equal(await browser.evaluate<string>(`window.themeAtBody`),'light-euroleague','applied before the body');
+  assert.equal(await browser.evaluate<string>(theme),'light-euroleague');
+  assert.equal(await browser.evaluate<string>(label),'Switch to dark theme');
+  assert.equal(await browser.evaluate<string>(stored),'light-euroleague');
+  assert.equal(await browser.evaluate<string>(`location.search+location.hash`),'?keep=1#here','theme removed, the rest kept');
+  await reload();
+  assert.equal(await browser.evaluate<string>(theme),'light-euroleague','the choice survives a reload without the parameter');
+  await open('/?theme=dark');
+  assert.equal(await browser.evaluate<string>(`window.themeAtBody`),'dark-euroleague');
+  assert.equal(await browser.evaluate<string>(label),'Switch to light theme');
+  assert.equal(await browser.evaluate<string>(stored),'dark-euroleague');
+  assert.equal(await browser.evaluate<string>(`location.href`),`${page}/`);
+  // An unknown value is ignored and left in the address: the stored choice, else the default, applies.
+  await browser.evaluate(`localStorage.setItem('jmp-live-theme','light-euroleague'),true`);
+  await open('/?theme=blue');
+  assert.equal(await browser.evaluate<string>(theme),'light-euroleague');
+  assert.equal(await browser.evaluate<string>(stored),'light-euroleague');
+  assert.equal(await browser.evaluate<string>(`location.search`),'?theme=blue');
+  await browser.evaluate(`localStorage.clear(),true`);
+  await open('/?theme=blue');
+  assert.equal(await browser.evaluate<string>(theme),'');
+  assert.equal(await browser.evaluate<string>(stored),null);
+  await open('/');
+  assert.equal(await browser.evaluate<string>(theme),'');
+  assert.equal(await browser.evaluate<string>(label),'Switch to light theme');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
 test('below 640 px the score header shows the TV codes; from 640 px the clubs list abbreviated names, else the full names',{skip,timeout:120000},async()=>{
  const names=`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=team-name]')].map(n=>n.innerText.trim())`;
  const codes=`[...document.querySelectorAll('[data-testid=dashboard-header] [data-testid=period-scores] tbody th')].map(t=>t.textContent)`;

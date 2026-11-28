@@ -342,7 +342,10 @@ checks do not make the Blueprint unusable.
 - Hosting settings (any mode; local defaults unchanged): `--host <ip>` (default `127.0.0.1`),
   `--port <n>` then the `PORT` env var then 3001, `--public-origin <https://…>` (event streams are
   also accepted from that origin besides localhost pages); `GET /healthz` answers `{"ok":true}`
-  for process health with no upstream calls, even after a 403/429
+  for process health with no upstream calls, even after a 403/429; `GET /api/health` answers `{"status":"ok"}` the
+  same way (the main site's server polls it before sending a visitor here, so keep that exact body)
+- Theme from the address: `?theme=light` / `?theme=dark` (added by the main site's Live link) is applied and stored by
+  the pre-paint script in `frontend/index.html` as if picked with the toggle, then removed from the address bar
 - Service status: `GET /api/status` (schedule read, collection, any 403/429 halt; from memory, no upstream
   calls; also pushed as a `status` stream event). `--schedule-refresh <minutes>` (5 to 1440, default 60)
   sets the time between successful schedule reads; a failed read retries after 10 s, doubling up to 5 min

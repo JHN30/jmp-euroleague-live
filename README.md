@@ -107,7 +107,8 @@ npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-
 
 - `--host 0.0.0.0` listens on every interface; the port comes from `--port`, then the `PORT` env var (which hosts such as Render set), then 3001.
 - Event streams accept requests with no `Origin` header (same-origin pages and non-browser clients), pages on `http://localhost:<port>` and `http://127.0.0.1:<port>`, and the `--public-origin`. Any other origin gets 403, and the log names only its normalized origin. No CORS headers are sent.
-- `GET /healthz` answers `{"ok":true}` while the process serves HTTP, without contacting EuroLeague, even after a 403/429, so a platform health check never restarts the service to get around a restriction.
+- `GET /healthz` answers `{"ok":true}` while the process serves HTTP, without contacting EuroLeague, even after a 403/429, so a platform health check never restarts the service to get around a restriction. `GET /api/health` answers `{"status":"ok"}` the same way; jmpeuroleague.com's server polls it while Render wakes the free instance and sends the visitor here once it answers.
+- A link with `?theme=light` or `?theme=dark` (the main site adds the theme it shows) applies and stores that theme before the page draws, as the header toggle would, then removes `theme` from the address. Any other value is ignored.
 - `GET /api/status` reports the schedule read, which games are collected or waiting, any 403/429 halt, the listing window, the maximum tracking time, and in `--auto` the next round's games (`next`, from the cached schedule), from memory. The page receives the same status over its event stream.
 - A 403 or 429 stops all polling until the process is restarted; nothing resumes on its own.
 - To debug one game on a host, use `--games <code>` instead of `--auto`.

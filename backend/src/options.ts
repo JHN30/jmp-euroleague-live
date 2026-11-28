@@ -87,7 +87,7 @@ Output (live modes)
 
   --help, -h                 Show this help and exit
 
-Endpoints: GET /healthz (process health), GET /api/status (schedule, collection, halt), GET /api/games.
+Endpoints: GET /healthz and GET /api/health (process health), GET /api/status (schedule, collection, halt), GET /api/games.
 Examples:
   npm run dev -- --live --season E2026 --games 54 --interval 10
   npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record`;
