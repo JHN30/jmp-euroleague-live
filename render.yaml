@@ -3,7 +3,7 @@
 # restart recovery resumes the games from the database. See README "Deploying to Render".
 services:
   - type: web
-    name: jmp-euroleague-live
+    name: live-jmp-euroleague
     runtime: node
     plan: free
     region: frankfurt # same region as the Neon database; Render cannot change it after creation

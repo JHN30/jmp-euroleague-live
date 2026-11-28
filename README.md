@@ -118,7 +118,7 @@ npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-
 
 ### Deploying to Render
 
-`render.yaml` is a Render Blueprint for one staging web service, `jmp-euroleague-live`, on the **free** instance type in
+`render.yaml` is a Render Blueprint for one staging web service, `live-jmp-euroleague`, on the **free** instance type in
 the `frankfurt` region (the Neon database's region; Render cannot change a service's region later).
 
 1. Push the repository to GitHub and have the Neon connection string ready (`...?sslmode=require`).
