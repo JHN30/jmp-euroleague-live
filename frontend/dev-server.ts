@@ -40,7 +40,7 @@ export type PageServer = { url: string; vite: ViteDevServer; close: () => Promis
 export async function startPage({
   backendPort,
   backendHost,
-  port = 5173,
+  port = 5174,
   watch = true,
 }: {
   backendPort: number;

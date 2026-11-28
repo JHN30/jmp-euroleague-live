@@ -7,6 +7,7 @@ import { apiProxy } from "./dev-server.ts";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: { outDir: "dist" },
-  // No CORS: the page reaches /api through this proxy on its own origin, as the backend serves it directly.
-  server: { host: "127.0.0.1", cors: false, proxy: apiProxy(3001) },
+  // No CORS: the page reaches /api through this proxy on its own origin, as the backend serves it directly. Port 5174, as
+  // dev-server.ts uses (the next free one if taken), instead of Vite's default 5173.
+  server: { host: "127.0.0.1", port: 5174, cors: false, proxy: apiProxy(3001) },
 });

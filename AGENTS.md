@@ -325,7 +325,7 @@ checks do not make the Blueprint unusable.
 - Layout: npm workspace, run every command from the root. `backend/` (Express API, `backend/src/`, scripts, and the
   git-ignored `data/`, `logs/`, `recordings/`), `frontend/` (React page, Vite), `shared/` (types both import), `tests/`
 - Dev server (finished game playback from `backend/data/`, no event stream): `npm run dev` starts the backend API on
-  3001 and the Vite page server (open its `Local:` address, normally http://127.0.0.1:5173; `/api` is proxied) and
+  3001 and the Vite page server (open its `Local:` address, normally http://127.0.0.1:5174; `/api` is proxied) and
   plays game 66 only; `npm run dev -- --games 86` (or `86,87,88`) picks recordings, `--games all` lists every one in
   game order; only the chosen files are read, and an unknown code stops startup listing the available games.
   Outside `--live`, nodemon restarts the backend when `backend/src/` or `shared/` changes; `--live` runs never restart
