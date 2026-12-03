@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GameListing, GameState, GameUpdate, ServiceStatus, StreamEnd } from "../../shared/model.ts";
 import { applyUpdate } from "./lib/changes.ts";
 import { pick } from "./lib/format.ts";
@@ -44,6 +44,16 @@ export function useGameFeed() {
   const [status, setStatus] = useState<ServiceStatus | null>(null);
   // Set while the server has ended the stream: the game is final, or polling has not opened yet.
   const [ended, setEnded] = useState<StreamEnd | null>(null);
+  // The game the visitor picked in the game strip; until then (or once it leaves the list) the selection follows `pick`.
+  const chosen = useRef("");
+  const follow = (list: GameListing[]) => {
+    if (!list.some((g) => g.key === chosen.current)) chosen.current = "";
+    setKey(pick(list, chosen.current));
+  };
+  const select = (next: string) => {
+    chosen.current = next;
+    setKey(next);
+  };
   const listing = games.find((g) => g.key === key);
   const pushed = !!listing && listing.mode !== "playback";
   // Reads the list and the status again while no stream brings them; `active` is false once the asking effect ended.
@@ -55,7 +65,7 @@ export function useGameFeed() {
         setError("");
         setListed(true);
         setGames(list);
-        setKey(pick(list));
+        follow(list);
       })
       .catch(() => {
         if (active()) setListed(false);
@@ -74,7 +84,7 @@ export function useGameFeed() {
         if (active) {
           setListed(true);
           setGames(list);
-          setKey(pick(list));
+          follow(list);
         }
       })
       .catch((e) => {
@@ -156,7 +166,7 @@ export function useGameFeed() {
     const onGames = (e: MessageEvent<string>) => {
       const list = JSON.parse(e.data) as GameListing[];
       setGames(list);
-      setKey(pick(list));
+      follow(list);
     };
     // EventSource retries a dropped connection itself, but closes for good on an HTTP error, such as a 404 when the
     // server no longer offers this game (a restart with other --games). Then follow the server's current list.
@@ -167,7 +177,7 @@ export function useGameFeed() {
         .then((list) => {
           if (!active) return;
           setGames(list);
-          setKey(pick(list));
+          follow(list);
           if (list.some((g) => g.key === key)) retry = setTimeout(connect, RETRY_MS);
         })
         .catch(() => {
@@ -236,5 +246,5 @@ export function useGameFeed() {
         : listed
           ? "idle"
           : "reconnecting";
-  return { game: pushed ? game : null, games, key, setKey, listing, connected, link, ended, error, received, status };
+  return { game: pushed ? game : null, games, key, select, listing, connected, link, ended, error, received, status };
 }

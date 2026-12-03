@@ -135,9 +135,13 @@ test('a page on a game that has not opened holds no stream, yet the strip keeps 
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  // The page opens the game in progress, not the first listed; the visitor then picks the game that has not opened.
+  const current=`document.querySelector('[data-testid=game-tile][aria-current=true]')?.dataset.key??null`;
+  await waitFor<string|null>(browser,current,v=>v==='E2026:49',30000,'the game in progress selected');
+  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:48"]').click(),true`);
   await waitFor<string>(browser,`document.querySelector('[data-testid=connection]')?.textContent??''`,v=>/^Starts \d\d:\d\d$/.test(v),30000,'game 48 waiting for its opening');
   const loads=browser.state.navigations;
-  assert.equal(await browser.evaluate<string|null>(`document.querySelector('[data-testid=game-tile][aria-current=true]')?.dataset.key??null`),'E2026:48');
+  assert.equal(await browser.evaluate<string|null>(current),'E2026:48');
   const tile=`document.querySelector('[data-testid=game-tile][data-key="E2026:49"]')?.textContent??''`;
   await waitFor<string>(browser,tile,v=>v.length>0,10000,'game 49 tile');
   // The list is read again every 30 s while the selected game has no stream.

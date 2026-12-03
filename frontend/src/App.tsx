@@ -30,7 +30,7 @@ const STALE_MS = 90_000;
 // literal false in a production build, so the bundler drops them), never behind a runtime switch.
 export function App() {
   const feed = useGameFeed();
-  const { games, key, setKey, connected, link } = feed;
+  const { games, key, select, connected, link } = feed;
   const playback = usePlayback(feed.listing);
   const game = playback.active ? playback.game : feed.game;
   const error = playback.active ? playback.error || feed.error : feed.error;
@@ -125,7 +125,7 @@ export function App() {
             {service.alert.text}
           </p>
         )}
-        {games.length > 1 && <GameStrip games={games} selected={key} onSelect={setKey} />}
+        {games.length > 1 && <GameStrip games={games} selected={key} onSelect={select} />}
         {!game ? (
           !(playback.active && playback.error) &&
           (service.panel === NO_GAMES && feed.status?.next?.length ? (
