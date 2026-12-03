@@ -13,7 +13,7 @@ services:
     # Pre-deploy commands are paid-only, so migrations run first in the start command; a failed migration stops the start.
     # RENDER_EXTERNAL_URL is the service's own https://<name>.onrender.com address, set by Render at runtime.
     startCommand: >-
-      npm run db:migrate && npm start -- --live --auto --season E2026 --interval 10
+      npm run db:migrate && npm start -- --live --auto --season E2026 --interval 15
       --host 0.0.0.0 --public-origin "$RENDER_EXTERNAL_URL" --no-log --no-record
     healthCheckPath: /healthz
     envVars:

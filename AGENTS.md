@@ -329,7 +329,7 @@ checks do not make the Blueprint unusable.
   plays game 66 only; `npm run dev -- --games 86` (or `86,87,88`) picks recordings, `--games all` lists every one in
   game order; only the chosen files are read, and an unknown code stops startup listing the available games.
   Outside `--live`, nodemon restarts the backend when `backend/src/` or `shared/` changes; `--live` runs never restart
-- Dev server, live games: `npm run dev -- --live --season E2026 --games 54 --interval 10`
+- Dev server, live games: `npm run dev -- --live --season E2026 --games 54 --interval 15`
   (server arguments go after `--`; writes `backend/logs/` and `backend/recordings/` unless `--no-log` /
   `--no-record`)
 - Every server option with its default and range: `npm run dev -- --help` (README "Command-line options" has the same
@@ -338,7 +338,7 @@ checks do not make the Blueprint unusable.
 - Build (typecheck, backend compiled with `tsc` to `backend/dist/`, Vite build to `frontend/dist/`): `npm run build`
 - Production server (requires a build; the compiled backend on plain Node, one port serves the page and the API;
   live only: `--production` without `--live` stops with an error, playback is `npm run dev` only):
-  `npm start -- --live --season E2026 --games 54 --interval 10`
+  `npm start -- --live --season E2026 --games 54 --interval 15`
 - Hosting settings (any mode; local defaults unchanged): `--host <ip>` (default `127.0.0.1`),
   `--port <n>` then the `PORT` env var then 3001, `--public-origin <https://…>` (event streams are
   also accepted from that origin besides localhost pages); `GET /healthz` answers `{"ok":true}`
@@ -359,14 +359,14 @@ checks do not make the Blueprint unusable.
 - Automatic discovery: `--auto` (needs `--live`; not with `--games`) lists the games whose start (`utcDate`) falls on the
   current UTC day, from the cached schedule (read for the whole run). A game being collected stays listed
   outside that window; others leave it once their in-flight requests settle. `--max-tracking` defaults to 6 h in
-  `--auto`. Try it locally: `npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record`
-- Unattended (hosted) command: `npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
+  `--auto`. Try it locally: `npm run dev -- --live --auto --season E2026 --interval 15 --no-log --no-record`
+- Unattended (hosted) command: `npm start -- --live --auto --season E2026 --interval 15 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - Render staging: `render.yaml` (free instance, `frankfurt`, `NODE_ENV=production`) builds with
   `npm ci --include=dev && npm run build` and starts with
   `npm run db:migrate && ` the unattended command above, with `--public-origin "$RENDER_EXTERNAL_URL"`; `DB_URL` is a
   dashboard secret. README "Deploying to Render" has the steps. Local `--live` smoke runs that must not touch a database
   set `DB_TARGET=neon DB_URL=` in the environment
-- One game on a host (debug): `npm start -- --live --season E2026 --games <code> --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
+- One game on a host (debug): `npm start -- --live --season E2026 --games <code> --interval 15 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`
 - Database (live runs only; optional): `backend/.env` (git-ignored) supplies `DB_TARGET` (`neon` default, or `local`),
   `DB_URL` (Neon), and `LOCAL_DB_URL` (local Postgres); the server reads nothing else from it (the database tests read
   `TEST_DB_URL` there too). Everything lives in the `live`

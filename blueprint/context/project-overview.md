@@ -65,7 +65,7 @@ Shipped, in build-plan order (1 to 9 adopted from existing code):
 35. **Collector lease** - one row so only one instance polls; safe takeover on an overlapping deploy, released on shutdown.
 36. **Team crests** - live runs read the clubs endpoint once per season alongside the schedule and attach each crest link (joined on club code); the browser loads it; a missing crest or failed image, and playback, keep the placeholder.
 28. **Hosted staging release** - one free-instance Render web service (`render.yaml`) serving the built frontend; `DB_URL` secret; migrations in the start command; `/healthz`; graceful shutdown closing the pool; SSE validated on the Render URL.
-19. **Polling rate tuning** - Supplementary endpoints every 1.5x the interval (default interval 10 s); failures back off 1.5x per consecutive failure up to 60 s core and 90 s supplementary, never below the endpoint's normal wait; at most 10 games at once; a failed schedule read retries from 10 s, doubling up to 5 min.
+19. **Polling rate tuning** - Supplementary endpoints every 1.5x the interval (default interval 15 s); failures back off 1.5x per consecutive failure up to 60 s core and 90 s supplementary, never below the endpoint's normal wait; at most 10 games at once; a failed schedule read retries from 10 s, doubling up to 5 min.
 
 Next, in build-plan order:
 
@@ -182,7 +182,7 @@ Local by default, started from a terminal before games:
 
 Hosted (28, built last): one Render web service on the **free** instance type for now (it sleeps after ~15 min without visits, pausing collection until restart recovery resumes it; always-on later) that also serves the built frontend, so SSE is same-origin.
 
-- Build the frontend and compile the backend; start with `npm run db:migrate && npm start --` and the unattended options (`--live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`)
+- Build the frontend and compile the backend; start with `npm run db:migrate && npm start --` and the unattended options (`--live --auto --season E2026 --interval 15 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record`)
 - `DB_URL` as a Render secret; migrations run in the start command (pre-deploy is paid only)
 - Health check `/healthz` (process health only, so a 403/429 never triggers a restart); graceful shutdown closes the database pool
 - SSE validated on the Render URL; Cloudflare waits for a domain (37)

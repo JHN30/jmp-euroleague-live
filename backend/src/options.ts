@@ -66,7 +66,7 @@ Games
   --season <code>            Season, E followed by 4 digits (default E2026)
   --games <a,b,...>          Game codes, 1 to 4 digits, at most ${MAX_GAMES}. Live: games to poll (default 48; not
                              with --auto). Playback: recordings to load (default ${PLAYBACK_DEFAULT_GAME}; all: every one in data/)
-  --interval <seconds>       Core endpoint poll interval, at least 3 (default 10); others every 1.5x
+  --interval <seconds>       Core endpoint poll interval, at least 3 (default 15); others every 1.5x
 
 Schedule and collection
   --schedule-refresh <min>   Minutes between successful schedule reads, 5 to 1440 (default 60); a failed
@@ -89,8 +89,8 @@ Output (live modes)
 
 Endpoints: GET /healthz and GET /api/health (process health), GET /api/status (schedule, collection, halt), GET /api/games.
 Examples:
-  npm run dev -- --live --season E2026 --games 54 --interval 10
-  npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record`;
+  npm run dev -- --live --season E2026 --games 54 --interval 15
+  npm run dev -- --live --auto --season E2026 --interval 15 --no-log --no-record`;
 
 const validPort = (value: string) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 65535;
 
@@ -121,7 +121,7 @@ function parseOrigin(value: string) {
  * to defaults. Port precedence: `--port`, then `PORT`, then 3001.
  */
 export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
-  // `npm run dev --interval 10` (no `--`) hands the flag to npm, not the server, which would then run on defaults.
+  // `npm run dev --interval 15` (no `--`) hands the flag to npm, not the server, which would then run on defaults.
   for (const name of [...flags, ...valued]) {
     // npm stores a negated flag under its positive name: a swallowed `--no-log` arrives as `npm_config_log=""`.
     const keys = name.startsWith("--no-") ? [name.slice(2), name.slice(5)] : [name.slice(2)];
@@ -129,7 +129,7 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
       .flatMap((key) => [env[`npm_config_${key}`], env[`npm_config_${key.replaceAll("-", "_")}`]])
       .find((v) => v !== undefined);
     if (value !== undefined && !argv.some((a) => a === name || a.startsWith(name + "=")))
-      throw Error(`npm consumed ${name}. Put server arguments after --, e.g. npm run dev -- --live --games 54 --interval 10`);
+      throw Error(`npm consumed ${name}. Put server arguments after --, e.g. npm run dev -- --live --games 54 --interval 15`);
   }
   // Help wins over everything else on the line, valid or not.
   if (argv.includes("--help") || argv.includes("-h")) return { ...parseOptions([], {}), help: true };
@@ -142,7 +142,7 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
       const value = inline ?? argv[++i];
       if (value === undefined || value === "" || value.startsWith("--")) throw Error(`${name} needs a value`);
       parsed.set(name, value);
-    } else throw Error(`Unknown argument ${argv[i]}. Use --live --season E2026 --games 49,50 --interval 10 --port 3000. Run with --help for every option.`);
+    } else throw Error(`Unknown argument ${argv[i]}. Use --live --season E2026 --games 49,50 --interval 15 --port 3000. Run with --help for every option.`);
   }
   const arg = (name: string, fallback: string) => parsed.get(name) ?? fallback;
   const auto = parsed.has("--auto");
@@ -156,7 +156,7 @@ export function parseOptions(argv: string[], env: NodeJS.ProcessEnv): Options {
   const allRecordings = !live && parsed.get("--games") === "all";
   const season = arg("--season", "E2026"),
     games = allRecordings ? [] : arg("--games", live ? "48" : PLAYBACK_DEFAULT_GAME).split(",");
-  const intervalSeconds = Number(arg("--interval", "10")),
+  const intervalSeconds = Number(arg("--interval", "15")),
     resourceSeconds = Number(arg("--resource-interval", "60"));
   if (!/^E\d{4}$/.test(season) || (!games.length && !allRecordings) || games.length > MAX_GAMES || games.some((g) => !/^\d{1,4}$/.test(g)))
     throw Error(`Use --season E2026 --games 49,50 (up to ${MAX_GAMES} games)`);

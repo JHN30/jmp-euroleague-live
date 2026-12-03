@@ -23,7 +23,7 @@ test("no flags keep the local defaults", () => {
   assert.equal(o.publicOrigin, null);
   assert.equal(o.live, false);
   assert.deepEqual(o.games, ["66"], "playback loads only the default game");
-  assert.equal(o.intervalSeconds, 10);
+  assert.equal(o.intervalSeconds, 15);
   assert.equal(o.log, true);
   assert.equal(o.record, true);
   assert.equal(o.recordDir, "recordings");

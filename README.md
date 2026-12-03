@@ -52,7 +52,7 @@ flowchart LR
 
 The main capabilities are:
 
-- **One scheduler for every visitor.** Visitors never add upstream requests. Core endpoints (Header, BoxScore, PlaybyPlay) are polled every `--interval` seconds (default 10), the other four every 1.5x that; failures back off per endpoint. Up to 10 games at once; 7 at once have run cleanly on real games.
+- **One scheduler for every visitor.** Visitors never add upstream requests. Core endpoints (Header, BoxScore, PlaybyPlay) are polled every `--interval` seconds (default 15), the other four every 1.5x that; failures back off per endpoint. Up to 10 games at once; 7 at once have run cleanly on real games.
 - **Honest source handling.** Empty, invalid, or failed responses keep the last valid data. A 403 or 429 from any source stops all polling until the operator restarts. The clock is shown exactly as reported, never counted down locally, and Final needs Header evidence, not just an end-of-game play.
 - **Change-only delivery.** A viewer gets the full state once, then only what changed, with new or corrected plays as list patches. Over a whole recorded game that is under 1% of what full snapshots would send.
 - **Restart recovery.** With a database, every collected game is stored in the `live` schema and a restart or deploy carries on where it stopped. A collector lease makes sure only one instance polls.
@@ -85,7 +85,7 @@ The page combines these itself (key players, zones, runs, rotations), but nothin
 
 ### What updates when
 
-- **Score, box score, and plays** are checked every 10 seconds; shots, score evolution, and the comparisons every 15 seconds. The endpoints update independently, so for a moment the score can be ahead of the box score.
+- **Score, box score, and plays** are checked every 15 seconds; shots, score evolution, and the comparisons every 22.5 seconds. The endpoints update independently, so for a moment the score can be ahead of the box score.
 - **The scoreboard, box score, and charts** change as soon as new data arrives. **Play-by-play rows** appear one at a time, 0.8 s apart, so a burst of events reads like the game; a `+N` badge shows how many are still coming.
 - **The clock** is shown exactly as EuroLeague reports it. The page never counts it down on its own, so it moves in steps.
 - **Final** comes only from the Header. The end-of-game event first shows the game as finishing; the score is final once the Header stops reporting it as live.
@@ -123,7 +123,7 @@ This starts the backend API on port 3001 and the Vite page server, which proxies
 ### 3. Follow a live game
 
 ```powershell
-npm run dev -- --live --season E2026 --games 54 --interval 10
+npm run dev -- --live --season E2026 --games 54 --interval 15
 ```
 
 Server arguments go after `--`. The page shows "Starts ..." until polling opens 5 minutes before the scheduled start. A live run writes a log to `backend/logs/` and a recording to `backend/recordings/` unless `--no-log` or `--no-record` is given.
@@ -156,10 +156,10 @@ Only the chosen files are read, and an unknown code stops startup with the list 
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev -- --live --season E2026 --games 54 --interval 10` | Follows one game with the dev page (Source health included). |
-| `npm run dev -- --live --season E2026 --games 55,56,57 --interval 10` | Follows several games; up to 10. |
-| `npm run dev -- --live --auto --season E2026 --interval 10 --no-log --no-record` | Discovers today's games from the schedule, as the hosted service does. |
-| `npm start -- --live --season E2026 --games 54 --interval 10` | Runs the built production page and API on one port (http://localhost:3001). Needs `npm run build`. |
+| `npm run dev -- --live --season E2026 --games 54 --interval 15` | Follows one game with the dev page (Source health included). |
+| `npm run dev -- --live --season E2026 --games 55,56,57 --interval 15` | Follows several games; up to 10. |
+| `npm run dev -- --live --auto --season E2026 --interval 15 --no-log --no-record` | Discovers today's games from the schedule, as the hosted service does. |
+| `npm start -- --live --season E2026 --games 54 --interval 15` | Runs the built production page and API on one port (http://localhost:3001). Needs `npm run build`. |
 
 A `--live` run is never restarted by nodemon, so editing code during a game does not poll EuroLeague again. `npm start` serves the fan-facing build and refuses to start without `--live`; play recordings with `npm run dev`.
 
@@ -217,7 +217,7 @@ Every option also works as `--name=value`. Server options go after `--` (`npm ru
 
 ```powershell
 npm run build
-npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record
+npm start -- --live --auto --season E2026 --interval 15 --host 0.0.0.0 --public-origin https://<service>.onrender.com --no-log --no-record
 ```
 
 - `--host 0.0.0.0` listens on every interface; the port comes from `--port`, then the `PORT` env var (which hosts such as Render set), then 3001.
@@ -239,7 +239,7 @@ npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-
 What runs:
 
 - **Build:** `npm ci --include=dev && npm run build` on Node 24 (`NODE_VERSION`) with `NODE_ENV=production`. That setting alone would make npm skip dev dependencies, which the build (`tsc`, Vite) and the migration script need, so `--include=dev` installs them anyway.
-- **Start:** `npm run db:migrate && npm start -- --live --auto --season E2026 --interval 10 --host 0.0.0.0 --public-origin "$RENDER_EXTERNAL_URL" --no-log --no-record`. Render offers a pre-deploy command only on paid instances, so migrations run first in the start command; a failed migration stops the start. `RENDER_EXTERNAL_URL` is the service's own `https://<name>.onrender.com` address, and `PORT` comes from Render.
+- **Start:** `npm run db:migrate && npm start -- --live --auto --season E2026 --interval 15 --host 0.0.0.0 --public-origin "$RENDER_EXTERNAL_URL" --no-log --no-record`. Render offers a pre-deploy command only on paid instances, so migrations run first in the start command; a failed migration stops the start. `RENDER_EXTERNAL_URL` is the service's own `https://<name>.onrender.com` address, and `PORT` comes from Render.
 - **Logs:** `--no-log` and `--no-record` write nothing to disk; read the output in the Render dashboard's Logs view.
 
 The free instance:
@@ -350,4 +350,4 @@ To submit a change:
 
 ### Current status
 
-Real runs so far: single games, and seven simultaneous games (84 to 90) at `--interval 10` on 2026-10-30. Deployed to Render on 2026-11-25, where migrations, the schedule and crests, and `--auto` discovery were confirmed before tip-off. Not yet tested on real games: a live game on the host, a deploy handing over the lease, sleep and wake on the free instance, and `--auto` through a whole game night. Overtime is covered by synthetic tests only. Verified court coordinates, real multiple-overtime captures, and integration into the main app remain later work.
+Real runs so far: single games, and seven simultaneous games (84 to 90) at `--interval 10` on 2026-10-30. Deployed to Render on 2026-11-25, where migrations, the schedule and crests, and `--auto` discovery were confirmed before tip-off. On 2026-12-03 the Render service at `--interval 10` got HTTP 429 when six games were open at once (about 3.4 requests/s), so the default is now 15 s. Not yet tested on real games: a live game on the host, a deploy handing over the lease, sleep and wake on the free instance, and `--auto` through a whole game night. Overtime is covered by synthetic tests only. Verified court coordinates, real multiple-overtime captures, and integration into the main app remain later work.
