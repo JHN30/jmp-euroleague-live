@@ -293,7 +293,7 @@ export function DashboardTab({
 }) {
   // Both Shooting panels show the same view; another game starts again from the heat map.
   const [shooting, setShooting] = useGameChoice<ShootingView>(game.key, "zones");
-  const lag = lagNotes(game.data);
+  const lag = lagNotes(game.data, game.phase);
   const desktop = useMediaQuery("(min-width: 64rem)");
   const board = useRef<HTMLDivElement>(null);
   // Below a desktop the page header is sticky: the scoreboard is out once it is wholly above the header's bottom edge

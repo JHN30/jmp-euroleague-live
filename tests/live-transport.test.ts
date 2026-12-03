@@ -1,13 +1,58 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
 import type {GameListing,GameState,ServiceStatus} from '../shared/model.ts';
 import {follow,openStream,type Stream} from './support/events.ts';
-import {startServer} from './support/server.ts';
+import {randomPort,root,startServer} from './support/server.ts';
 import {OPEN_BEFORE_MS} from '../backend/src/schedule.ts';
 // Fetch log line: timestamp, game, endpoint, HTTP status, duration, bytes, outcome, next delay.
 const fetchLine=/^\d{4}-\d\d-\d\dT[\d:.]+Z E2026:48\s+(\w+)\s+HTTP (\d{3}|---)\s+\d+ms\s+\d+B (baseline|changed|unchanged|empty|error|blocked)\s+next (\d+\.\d)s/gm;
 const scheduleLine=/^\d{4}-\d\d-\d\dT[\d:.]+Z schedule E2026 HTTP (\d{3}|---) \d+ms/gm;
+test('an unexpected recording failure stops the live server with a nonzero exit', {timeout:15000}, async()=>{
+ const child=spawn(process.execPath,[
+  '--import','tsx','--import','./tests/support/mock-upstream.ts','backend/src/index.ts',
+  '--live','--auto','--no-log','--record-dir','../package.json','--port',String(randomPort()),
+ ],{cwd:root,env:{...process.env,DB_TARGET:'neon',DB_URL:'',MOCK_SCHEDULE:'{"48":0}'},stdio:['ignore','pipe','pipe']});
+ let log='';
+ child.stdout.on('data',chunk=>log+=chunk);
+ child.stderr.on('data',chunk=>log+=chunk);
+ try{
+  const [code]=await once(child,'close',{signal:AbortSignal.timeout(10000)});
+  assert.equal(code,1,log);
+  assert.match(log,/POLLER STOPPED/);
+ }finally{
+  if(child.exitCode===null&&child.signalCode===null)child.kill();
+ }
+});
+
+test('a recording failure in the same burst as a 429 keeps serving the halt, then stops with a nonzero exit',{timeout:20000},async()=>{
+ const port=randomPort();
+ const child=spawn(process.execPath,[
+  '--import','tsx','--import','./tests/support/mock-upstream.ts','backend/src/index.ts',
+  '--live','--auto','--no-log','--record-dir','../package.json','--port',String(port),
+ ],{cwd:root,env:{...process.env,DB_TARGET:'neon',DB_URL:'',MOCK_SCHEDULE:'{"48":0}',MOCK_UPSTREAM_PATTERN:'429'},stdio:['ignore','pipe','pipe','ipc']});
+ let log='';
+ child.stdout!.on('data',chunk=>log+=chunk);
+ child.stderr!.on('data',chunk=>log+=chunk);
+ try{
+  for(let i=0;!/POLLER STOPPED/.test(log);i++){
+   assert.ok(i<100&&child.exitCode===null,`the poller did not stop while the server kept running:\n${log}`);
+   await delay(100);
+  }
+  assert.match(log,/ACCESS RESTRICTED: HTTP 429/);
+  const status=await (await fetch(`http://127.0.0.1:${port}/api/status`)).json() as ServiceStatus;
+  assert.equal(status.collection.state,'halted');
+  const closed=once(child,'close',{signal:AbortSignal.timeout(10000)});
+  child.send('shutdown');
+  const [code]=await closed;
+  assert.equal(code,1,log);
+ }finally{
+  if(child.exitCode===null&&child.signalCode===null)child.kill();
+ }
+});
+
 test('live polling sends one snapshot then only changes, including health-only updates, and logs every fetch',{timeout:60000},async()=>{
  // change, same, empty per endpoint: data changes, a valid unchanged response, then an empty body that must not erase data.
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3','--production'],{env:{MOCK_UPSTREAM_PATTERN:'change,same,empty'}});

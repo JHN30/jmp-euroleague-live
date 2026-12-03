@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, connect, type AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import pg from "pg";
 import { QUERY_TIMEOUT_MS, migrateDatabase, migrationCount, openDatabase, pendingMigrations } from "../backend/src/db/migrate.ts";
 import { createWriter, type WriterPool } from "../backend/src/db/writer.ts";
 import { createLease } from "../backend/src/db/lease.ts";
-import { TABLES, rowsOf, type Lifecycle } from "../backend/src/db/rows.ts";
+import { NO_LIFECYCLE, TABLES, rowsOf, type Lifecycle } from "../backend/src/db/rows.ts";
 import { PruneLeaseLost, pruneGames } from "../backend/src/db/prune.ts";
 import { redact } from "../backend/src/db/env.ts";
 import { loadRecording } from "../backend/src/recordings.ts";
@@ -30,29 +30,42 @@ const setting = (key: string) => process.env[key] ?? fileEnv[key] ?? "";
 const testUrl = setting("TEST_DB_URL");
 const needsDatabase = testUrl ? false : "TEST_DB_URL is not set (backend/.env)";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-/** Whether two Postgres URLs name the same database: host (every local name counts as one), port, and database name. */
-const sameDatabase = (a: string, b: string) => {
+const hostKey = (host: string) => {
+  const name = host.toLowerCase().replace(/\.$/, "");
+  return LOCAL_HOSTS.has(name) ? "localhost" : name;
+};
+const connectionTarget = (key: string, connectionString: string) => {
   try {
-    const [x, y] = [new URL(a), new URL(b)];
-    const host = (u: URL) => (LOCAL_HOSTS.has(u.hostname) ? "localhost" : u.hostname.toLowerCase());
-    const name = (u: URL) => decodeURIComponent(u.pathname.replace(/^\//, ""));
-    return host(x) === host(y) && (x.port || "5432") === (y.port || "5432") && name(x) === name(y);
+    const { host, port, database } = new pg.Client({ connectionString });
+    return { host: hostKey(host), port, database };
   } catch {
-    return false;
+    throw Error(`Could not resolve the database target for ${key}`);
   }
 };
+/** Compare the target node-postgres will use, including its environment defaults. Constructing clients does not connect. */
+const sameDatabase = (a: ReturnType<typeof connectionTarget>, b: ReturnType<typeof connectionTarget>) =>
+  a.host === b.host && a.port === b.port && a.database === b.database;
 /**
  * The test database's URL; throws, before anything is dropped, for any host but a local one, for a `host` (or
  * `hostaddr`) query parameter (pg lets it override the URL's host), and for the database the live runs use.
  */
 const liveUrls = () => ({ LOCAL_DB_URL: setting("LOCAL_DB_URL"), DB_URL: setting("DB_URL") });
 const checkTest = (value: string, live: Record<string, string> = liveUrls()) => {
-  const url = new URL(value);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw Error("TEST_DB_URL must be a PostgreSQL URL with an explicit database name");
+  }
+  if (!["postgres:", "postgresql:"].includes(url.protocol) || url.pathname.length < 2)
+    throw Error("TEST_DB_URL must be a PostgreSQL URL with an explicit database name");
   const override = [...url.searchParams.keys()].find((k) => /^host(addr)?$/i.test(k));
   if (override) throw Error(`TEST_DB_URL must not set the ${override} parameter: these tests drop the live schema`);
-  if (!LOCAL_HOSTS.has(url.hostname)) throw Error(`TEST_DB_URL must point at a local Postgres (localhost), not ${url.hostname}: these tests drop the live schema`);
+  const test = connectionTarget("TEST_DB_URL", value);
+  if (hostKey(url.hostname) !== "localhost" || test.host !== "localhost")
+    throw Error(`TEST_DB_URL must point at a local Postgres (localhost), not ${url.hostname}: these tests drop the live schema`);
   for (const [key, other] of Object.entries(live)) {
-    if (other && sameDatabase(value, other))
+    if (other && sameDatabase(test, connectionTarget(key, other)))
       throw Error(`TEST_DB_URL names the same database as ${key}: these tests drop the live schema, so they need a database of their own`);
   }
   return value;
@@ -114,6 +127,21 @@ test("the test guard refuses the database the live runs use, under any local hos
     assert.throws(() => checkTest(same, live), /TEST_DB_URL names the same database as LOCAL_DB_URL/);
   // Another database on the same server, or the same name on another port, is a database of its own.
   for (const own of ["postgresql://jmp:pw@localhost:5432/jmp_live_test", "postgresql://jmp:pw@localhost:5433/jmp"]) assert.equal(checkTest(own, live), own);
+});
+
+test("the test guard requires an explicit name and detects a live URL that defaults to the test database", () => {
+  const original = process.env.PGDATABASE;
+  try {
+    process.env.PGDATABASE = "guard_regression";
+    assert.throws(() => checkTest("postgres://audit@localhost/", {}), /explicit database name/);
+    assert.throws(
+      () => checkTest("postgres://audit@localhost/guard_regression", { LOCAL_DB_URL: "postgres://audit@localhost/" }),
+      /same database as LOCAL_DB_URL/,
+    );
+  } finally {
+    if (original === undefined) delete process.env.PGDATABASE;
+    else process.env.PGDATABASE = original;
+  }
 });
 
 test("a database on localhost that refuses the connection is named in the error, not as AggregateError", { timeout: 60000 }, async () => {
@@ -617,7 +645,42 @@ test("close gives a game whose in-flight write fails one more attempt", { skip: 
   }
 });
 
-test("forget drops a game: its next update replaces its rows again, and a failed write of it is not retried", { skip: needsDatabase, timeout: 60000 }, async () => {
+test("a removed game's in-flight write retries with its final lifecycle after a failure", { timeout: 5000 }, async () => {
+  let attempts = 0;
+  let rejectConnection!: (error: Error) => void;
+  const initialConnection = new Promise<pg.PoolClient>((_, reject) => (rejectConnection = reject));
+  let resolveCommit!: () => void;
+  const done = new Promise<void>((resolve) => (resolveCommit = resolve));
+  let persisted: unknown[] | undefined;
+  const connection = Object.assign(new EventEmitter(), {
+    async query(sql: string, values?: unknown[]) {
+      if (sql.startsWith('insert into "live"."games"')) persisted = values;
+      if (sql === "commit") resolveCommit();
+    },
+    release() {},
+  }) as unknown as pg.PoolClient;
+  const pool: WriterPool = { connect: (() => ++attempts === 1 ? initialConnection : Promise.resolve(connection)) as WriterPool["connect"] };
+  let lifecycle: Lifecycle = { collection: "finished", openedAt: 0, finalSince: 1 };
+  const writer = createWriter(pool, () => {}, undefined, { retryMs: 10, lifecycle: () => lifecycle });
+  try {
+    const game = new GameStore("E2026", "48", "live");
+    writer.update(game);
+    lifecycle = NO_LIFECYCLE;
+    writer.forget(game.state.key);
+    rejectConnection(Error("temporary database failure"));
+    await Promise.race([done, new Promise<never>((_, reject) => {
+      const timeout = setTimeout(() => reject(Error("the retry did not commit")), 2000);
+      void done.then(() => clearTimeout(timeout));
+    })]);
+    await writer.flush();
+    assert.equal(attempts, 2);
+    assert.ok(persisted?.includes("finished"));
+  } finally {
+    await writer.close();
+  }
+});
+
+test("forget drops a saved game and retains a failed write for retry", { skip: needsDatabase, timeout: 60000 }, async () => {
   await dropLive();
   await migrateDatabase(local());
   const pool = new pg.Pool({ connectionString: local(), max: 2 });
@@ -644,7 +707,7 @@ test("forget drops a game: its next update replaces its rows again, and a failed
     await writer.flush();
     assert.equal(replaces, 2 * TABLES.length, "a forgotten game starts over with a full replace");
 
-    // A failed write of a game that is then forgotten gets neither a timed retry nor a last attempt at close.
+    // A failed write remains eligible for retry after the game leaves the list.
     await dropLive();
     await migrateDatabase(local());
     await breakComparisons();
@@ -657,7 +720,7 @@ test("forget drops a game: its next update replaces its rows again, and a failed
     await new Promise((r) => setTimeout(r, 700));
     await writer.close();
     assert.equal(lines.length, 1);
-    assert.equal(await gameRows(), 0);
+    assert.equal(await gameRows(), 1);
   } finally {
     await pool.end();
     await dropLive();

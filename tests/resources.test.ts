@@ -85,7 +85,7 @@ test("the recorder counts exactly the bytes and snapshots it writes", async () =
     const seen: [number, boolean][] = [];
     const r = new Recorder(dir, (bytes, snapshot) => seen.push([bytes, snapshot]));
     const result = (body: string | null, error: string | null = null) => ({
-      outcome: "changed" as const, httpStatus: 200, durationMs: 5, bytes: body?.length ?? 0, startedAt: start,
+      outcome: "changed" as const, httpStatus: 200, durationMs: 5, bytes: body?.length ?? 0, completedAt: start,
       body, error, age: "", etag: "", cacheControl: "",
     });
     r.record("header", result('{"ScoreA":"1","Name":"Žalgiris"}'));

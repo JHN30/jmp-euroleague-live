@@ -62,7 +62,7 @@ function fillBasketScores(plays: Play[], codes: [string, string]) {
     }
   }
 }
-export function normalize<E extends Endpoint>(endpoint: E, value: unknown): EndpointData[E] {
+export function normalize<E extends Endpoint>(endpoint: E, value: unknown, previous?: EndpointData[E]): EndpointData[E] {
   const d = object(value);
   let result: unknown;
   switch (endpoint) {
@@ -131,7 +131,11 @@ export function normalize<E extends Endpoint>(endpoint: E, value: unknown): Endp
       break;
     }
     case "playbyplay": {
-      if (typeof d.Live !== "boolean" || nullable(d.ActualQuarter) === null) throw Error("Incomplete PlaybyPlay");
+      const actualPeriod = nullable(d.ActualQuarter);
+      if (typeof d.Live !== "boolean" || actualPeriod === null || !Number.isInteger(actualPeriod) || actualPeriod < 0)
+        throw Error("Incomplete PlaybyPlay");
+      const previousPlays = (previous as EndpointData["playbyplay"] | undefined)?.plays ?? [];
+      const previousPeriods = new Set(previousPlays.map((p) => p.period.startsWith("OT") ? "OT1" : p.period));
       const plays: Play[] = [];
       for (const [key, base] of [
         ["FirstQuarter", 1],
@@ -140,7 +144,7 @@ export function normalize<E extends Endpoint>(endpoint: E, value: unknown): Endp
         ["ForthQuarter", 4],
         ["ExtraTime", 5],
       ] as const) {
-        if (d[key] != null) requireArray(d[key], key);
+        if (d[key] != null || base === Math.min(actualPeriod, 5) || previousPeriods.has(periodLabel(base))) requireArray(d[key], key);
         for (const v of list(d[key])) {
           const p = object(v);
           const minute = num(p.MINUTE);
@@ -165,7 +169,7 @@ export function normalize<E extends Endpoint>(endpoint: E, value: unknown): Endp
       // Replace complete timelines, including upstream corrections/removals; never append blindly.
       const unique = [...new Map(plays.map((p) => [p.id, p])).values()].sort((a, b) => a.order - b.order);
       fillBasketScores(unique, [text(d.CodeTeamA), text(d.CodeTeamB)]);
-      result = { plays: unique, actualPeriod: num(d.ActualQuarter), ended: unique.some((p) => p.type === "EG") };
+      result = { plays: unique, actualPeriod, ended: unique.some((p) => p.type === "EG") };
       break;
     }
     case "points":

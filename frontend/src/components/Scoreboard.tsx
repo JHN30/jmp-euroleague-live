@@ -184,7 +184,7 @@ const SCOREBOARD_ID = "dashboard-scoreboard";
  */
 export function MiniScore({ game, plays }: { game: GameState; plays: Play[] }) {
   const h = game.data.header;
-  const score = currentScore(game.data);
+  const score = currentScore(game.data, game.phase);
   const codes = h ? sideCodes(h) : game.schedule?.tvCodes;
   const when = game.phase === "final" ? "Final" : [displayPeriod(h, plays), h?.clock].filter(Boolean).join(" · ");
   const back = () => {
@@ -242,7 +242,7 @@ export function Scoreboard({
   action?: ReactNode;
 }) {
   const h = game.data.header;
-  const score = currentScore(game.data);
+  const score = currentScore(game.data, game.phase);
   const [homeGain, awayGain] = useScoreGains(score, game.key);
   const live = game.phase === "in-progress";
   const status = gameStatus(game.phase, h, plays);

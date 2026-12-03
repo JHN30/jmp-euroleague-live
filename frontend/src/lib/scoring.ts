@@ -1,4 +1,4 @@
-import { periodLabel, type EndpointData, type Play, type TeamBox } from "../../../shared/model.ts";
+import { periodLabel, type EndpointData, type GameState, type Play, type TeamBox } from "../../../shared/model.ts";
 import { periodColumns, periodNumber } from "./quarters.ts";
 import type { Series } from "./tween.ts";
 
@@ -6,11 +6,13 @@ export type Score = [number, number];
 export type Gains = [number | null, number | null];
 
 /**
- * The most advanced score any feed reports. The feeds come through a CDN cache of varying age, and in the recorded games
+ * Header owns the final score. While the game is in progress, use the most advanced score any feed reports.
+ * The feeds come through a CDN cache of varying age, and in the recorded games
  * each of them is sometimes alone ahead (BoxScore most often), so the highest total wins; on equal totals BoxScore,
  * then Play-by-Play, then Header, then Evolution, so a corrected split from the freshest feed shows.
  */
-export function currentScore(data: Partial<EndpointData>): Score | undefined {
+export function currentScore(data: Partial<EndpointData>, phase?: GameState["phase"]): Score | undefined {
+  if (phase === "final" && data.header) return data.header.score;
   const box = data.boxscore,
     evolution = data.evolution;
   const candidates = [
@@ -78,13 +80,14 @@ export function playMinute(play: Play): number | undefined {
 }
 
 /**
- * The Evolution feed with `score` added when that score is ahead of the feed's last point: a new point at `minute`
- * when it is past the last one, otherwise the last point raised. The feed's own data replaces it once it catches up.
+ * Extend the live series when the score is ahead. Once final, reconcile the last point to the final score.
  */
-export function extendEvolution(e: Series | undefined, score: Score | undefined, minute: number | undefined) {
+export function extendEvolution(e: Series | undefined, score: Score | undefined, minute: number | undefined, final = false) {
   if (!e?.minutes.length || !score) return e;
   const i = e.minutes.length - 1;
-  if (score[0] + score[1] <= (e.home[i] ?? 0) + (e.away[i] ?? 0)) return e;
+  const [home, away] = [e.home[i], e.away[i]];
+  const update = final ? score[0] !== home || score[1] !== away : score[0] + score[1] > (home ?? 0) + (away ?? 0);
+  if (!update) return e;
   if (minute !== undefined && minute > e.minutes[i])
     return { minutes: [...e.minutes, minute], home: [...e.home, score[0]], away: [...e.away, score[1]] };
   return { minutes: e.minutes, home: [...e.home.slice(0, i), score[0]], away: [...e.away.slice(0, i), score[1]] };

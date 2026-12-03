@@ -13,7 +13,7 @@ export function Evolution({ game, fill = false, animate = false }: { game: GameS
   const id = useId();
   const [selection, setSelection] = useState<{ key: string; minute: number } | null>(null);
   const scoring = lastScoringPlay(game.data.playbyplay?.plays);
-  const series = extendEvolution(game.data.evolution, currentScore(game.data), scoring && playMinute(scoring));
+  const series = extendEvolution(game.data.evolution, currentScore(game.data, game.phase), scoring && playMinute(scoring), game.phase === "final");
   const tween = useSeriesTween(series, game.key, animate);
   if (!series?.minutes.length || !tween?.minutes.length) return <Empty text="Not available yet." />;
   const actual = leadPoints(series), drawn = leadPoints(tween);

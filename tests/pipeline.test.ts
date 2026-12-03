@@ -80,6 +80,25 @@ test('timeline corrections replace old entries without duplicate events',()=>{
  g.apply({at:at+2,endpoint:'playbyplay',httpStatus:200,data:{Live:true,ActualQuarter:1,FirstQuarter:[]}});assert.equal(g.state.data.playbyplay?.plays.length,0);
 });
 
+test('a play-by-play response missing the active quarter retains the accepted plays',async()=>{
+ const g=state();
+ const apply=(payload:unknown)=>fetchEndpoint(g,'playbyplay',async()=>Response.json(payload));
+ await apply({Live:false,ActualQuarter:0});
+ assert.deepEqual(g.state.data.playbyplay?.plays,[]);
+ await apply({Live:true,ActualQuarter:1,FirstQuarter:[{NUMBEROFPLAY:1,PLAYTYPE:'BP'}]});
+ const before=g.state.data.playbyplay;
+ assert.equal(before?.plays.length,1);
+ await apply({Live:true,ActualQuarter:1});
+ assert.equal(g.state.sources.playbyplay.status,'error');
+ assert.equal(g.state.data.playbyplay,before);
+ await apply({Live:true,ActualQuarter:2,SecondQuarter:[]});
+ assert.equal(g.state.sources.playbyplay.status,'error');
+ assert.equal(g.state.data.playbyplay,before);
+ await apply({Live:false,ActualQuarter:0});
+ assert.equal(g.state.sources.playbyplay.status,'error');
+ assert.equal(g.state.data.playbyplay,before);
+});
+
 test('scheduler backs off independently and slows supplementary/final feeds',()=>{
  const g=state();const source=g.state.sources.header;source.status='ok';
  assert.equal(nextPollDelay(source,'header',30000),30000);

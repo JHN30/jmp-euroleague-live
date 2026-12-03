@@ -79,6 +79,21 @@ test("a game whose requests hang does not hold back another game", async () => {
   }
 });
 
+test("observations follow response completion order while request logs stay in endpoint order", async () => {
+  const h = harness(["54"], (_game, _signal, path) => path.endsWith("/Header") ? after(50)() : after(0)());
+  const observations: { endpoint: string; at: number }[] = [];
+  h.poller.observe = (_store, endpoint, result) => observations.push({ endpoint, at: result.completedAt });
+  try {
+    await delay(500);
+    assert.equal(observations.length, endpoints.length);
+    assert.equal(observations[0].endpoint, "boxscore");
+    assert.deepEqual(observations.map(({ at }) => at), observations.map(({ at }) => at).sort((a, b) => a - b));
+    assert.deepEqual(h.lines.filter((line) => /E2026:54 .*HTTP/.test(line)).map((line) => line.split(/\s+/)[2]), endpoints);
+  } finally {
+    await h.finish();
+  }
+});
+
 test("the restriction is logged at once and names the first 403/429, even while that game's burst is still running", async () => {
   const blocked = () => new Response("", { status: 429 });
   // Game 54's Header is restricted first while its BoxScore is still slow; game 55's 429 lands later but its burst

@@ -24,14 +24,14 @@ export class Recorder {
    const hash=createHash('sha256').update(r.body).digest('hex');
    first=!this.previousHash.has(endpoint);changed=!first&&this.previousHash.get(endpoint)!==hash;
    if(first||changed){
-    this.lastChangedAt.set(endpoint,Date.now());
+    this.lastChangedAt.set(endpoint,r.completedAt);
     writeFileSync(join(this.snapshotsDir,`${name}-${new Date().toISOString().replace(/[:.]/g,'-')}.json`),r.body);this.wrote(r.body,true);
    }
    this.previousHash.set(endpoint,hash);
   }
   const last=this.lastChangedAt.get(endpoint);
-  const sinceChange=last===undefined?'':Math.round((Date.now()-last)/1000);
-  const row=[new Date(r.startedAt).toISOString(),name,r.httpStatus,r.durationMs,changed,first,sinceChange,r.bytes,r.age,r.etag,r.cacheControl,r.error].map(csv).join(',')+'\n';
+  const sinceChange=last===undefined?'':Math.round((r.completedAt-last)/1000);
+  const row=[new Date(r.completedAt).toISOString(),name,r.httpStatus,r.durationMs,changed,first,sinceChange,r.bytes,r.age,r.etag,r.cacheControl,r.error].map(csv).join(',')+'\n';
   appendFileSync(this.csvFile,row);this.wrote(row,false);
  }
 }

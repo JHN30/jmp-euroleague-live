@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {gzipSync} from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 import {gameMoments,loadRecording,loadRecordings} from '../backend/src/recordings.ts';
-import {finishedGame} from '../backend/src/timeline.ts';
+import {buildTimeline,finishedGame} from '../backend/src/timeline.ts';
 import {GameStore} from '../backend/src/state.ts';
 import type {Recording} from '../shared/model.ts';
 import {applyFrame,framesUntil,stateAt} from '../frontend/src/lib/playback.ts';
@@ -39,6 +39,18 @@ test('the gzipped timeline is under a quarter of the recording',(t)=>{
 const MIN=60_000;
 const ev=(at:number,endpoint:string,data?:unknown)=>({at,endpoint,httpStatus:200,...(data===undefined?{error:'Empty response body'}:{data})}) as Recording['events'][number];
 const header={Live:true,TeamA:'A',TeamB:'B',CodeTeamA:'AAA',CodeTeamB:'BBB',ScoreA:0,ScoreB:0,Quarter:1,Minutes:'10:00'};
+test('old recordings with reversed timestamps still play all observations in order',()=>{
+ const r:Recording={season:'E2026',game:'88',events:[
+  ev(2000,'header',{...header,ScoreA:2}),
+  ev(1000,'header',{...header,ScoreA:3}),
+  ev(1500,'header',{...header,ScoreA:4}),
+ ]};
+ const replay=buildTimeline(r);
+ assert.equal(replay.end,2000);
+ assert.equal(replay.open,2000);
+ assert.deepEqual(replay.frames.map(f=>f.at),[2000,2000,2000]);
+ assert.deepEqual(stateAt(replay,replay.end).data.header?.score,[4,0]);
+});
 test('tip-off is the first event after which the game has a play, and the page opens 20 minutes later',()=>{
  const m=gameMoments(recording);
  assert.ok(m.tipOff>timeline.start&&m.tipOff<timeline.end);

@@ -22,7 +22,7 @@ export type FetchResult = {
   httpStatus: number;
   durationMs: number;
   bytes: number;
-  startedAt: number;
+  completedAt: number;
   body: string | null;
   error: string | null;
   age: string;
@@ -60,8 +60,8 @@ export async function fetchEndpoint(
     age = "",
     etag = "",
     cacheControl = "";
-  const startedAt = Date.now(),
-    started = performance.now();
+  const started = performance.now();
+  let completedAt: number;
   try {
     // Same request headers as the research monitor, so recordings are comparable with earlier runs.
     const response = await fetcher(url, {
@@ -78,18 +78,20 @@ export async function fetchEndpoint(
     if (!body.trim()) throw Error("Empty response body");
     const data: unknown = JSON.parse(body);
     json = body;
-    outcome = store.apply({ at: Date.now(), endpoint, httpStatus, data }, Math.round(performance.now() - started));
+    completedAt = Date.now();
+    outcome = store.apply({ at: completedAt, endpoint, httpStatus, data }, Math.round(performance.now() - started));
     if (outcome === "error") error = store.state.sources[endpoint].error;
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
-    outcome = store.apply({ at: Date.now(), endpoint, httpStatus, error }, Math.round(performance.now() - started));
+    completedAt = Date.now();
+    outcome = store.apply({ at: completedAt, endpoint, httpStatus, error }, Math.round(performance.now() - started));
   }
   return {
     outcome,
     httpStatus,
     durationMs: Math.round(performance.now() - started),
     bytes,
-    startedAt,
+    completedAt,
     body: json,
     error,
     age,
@@ -611,6 +613,7 @@ export class Poller {
   private async burst(store: GameStore, due: Endpoint[]) {
     const queue = [...due];
     const results = new Map<Endpoint, FetchResult>();
+    let restricted: Endpoint | undefined;
     const worker = async () => {
       let endpoint: Endpoint | undefined;
       while ((endpoint = queue.shift()) && (await this.acquire())) {
@@ -620,21 +623,25 @@ export class Poller {
           const result = await fetchEndpoint(store, endpoint, fetch, this.stop.signal);
           // Aborted by the stop before any response: not an observation. A response that arrived is still recorded.
           if (this.stop.signal.aborted && !result.httpStatus) break;
+          results.set(endpoint, result);
           // Restrict at once, not when the burst settles: the log names the first 403/429 and viewers see the stop now.
           if (result.outcome === "blocked" && !this.blocked) {
+            restricted = endpoint;
             this.settle(store, endpoint, result);
             this.restrict(result.httpStatus, `${store.state.key} ${endpoint}`);
             for (const game of this.stores) this.changed(game);
-          } else results.set(endpoint, result);
+          }
         } finally {
           this.release();
         }
       }
     };
     await Promise.all(Array.from({ length: GAME_IN_FLIGHT }, worker));
+    // Record in completion order; terminal request lines still follow endpoint order.
+    for (const [endpoint, result] of results) this.observe?.(store, endpoint, result);
     for (const endpoint of due) {
       const result = results.get(endpoint);
-      if (result) this.settle(store, endpoint, result);
+      if (result && endpoint !== restricted) this.settle(store, endpoint, result);
     }
     if (this.stop.signal.aborted) return;
     if (this.blocked) for (const game of this.stores) this.changed(game);
@@ -642,7 +649,6 @@ export class Poller {
   }
 
   private settle(store: GameStore, endpoint: Endpoint, result: FetchResult) {
-    this.observe?.(store, endpoint, result);
     const s = store.state.sources[endpoint];
     const backoff = nextPollDelay(s, endpoint, this.interval, store.state.phase === "final");
     this.next.set(`${store.state.key}:${endpoint}`, this.now() + backoff);

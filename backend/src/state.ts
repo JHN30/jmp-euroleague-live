@@ -16,8 +16,8 @@ export class GameStore {
   else {
    try {
     if(event.data!==undefined){
-     const normalized=normalize(event.endpoint,event.data);
      const previous=this.state.data[event.endpoint];
+     const normalized=normalize(event.endpoint,event.data,previous);
      if(JSON.stringify(previous)!==JSON.stringify(normalized)){
       // The endpoint and normalized value are coupled by normalize().
       (this.state.data as Record<Endpoint,EndpointData[Endpoint]>)[event.endpoint]=normalized;s.changedAt=at;outcome=previous===undefined?'baseline':'changed';

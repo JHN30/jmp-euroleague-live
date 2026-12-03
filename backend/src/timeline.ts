@@ -1,6 +1,6 @@
 import {gzipSync} from 'node:zlib';
 import {GameStore} from './state.ts';
-import {gameMoments} from './recordings.ts';
+import {gameMoments,timedEvents} from './recordings.ts';
 import {diffData} from './changes.ts';
 import type {EndpointData,GameListing,GameState,Recording,Timeline} from '../../shared/model.ts';
 /** Game-data changes of a recording as frames the browser replays. Every endpoint is compared after each event because
@@ -8,14 +8,17 @@ import type {EndpointData,GameListing,GameState,Recording,Timeline} from '../../
 export function buildTimeline(recording:Recording):Timeline{
  const store=new GameStore(recording.season,recording.game,'playback');
  let emitted:Partial<EndpointData>={},phase:GameState['phase']|undefined;
+ const start=recording.events[0].at;
+ let end=start;
  const frames:Timeline['frames']=[];
- for(const event of recording.events){
+ for(const event of timedEvents(recording)){
+  end=event.at;
   store.apply(event);
   const changes=diffData(emitted,store.state.data);
   if(changes)emitted=structuredClone(store.state.data);
   if(changes||store.state.phase!==phase){phase=store.state.phase;frames.push({at:event.at,phase,changes:changes??{}});}
  }
- return {key:store.state.key,season:recording.season,game:recording.game,start:recording.events[0].at,end:recording.events.at(-1)!.at,...gameMoments(recording),frames};
+ return {key:store.state.key,season:recording.season,game:recording.game,start,end,...gameMoments(recording),frames};
 }
 /**
  * A finished game ready to serve: its listing now, and the timeline body, encoded once on first use. Building a timeline

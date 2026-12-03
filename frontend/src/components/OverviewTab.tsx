@@ -68,7 +68,7 @@ function Result({ game, h, reference }: { game: GameState; h: Header | undefined
       </p>
     );
   }
-  const score = currentScore(game.data);
+  const score = currentScore(game.data, game.phase);
   const on = game.phase === "in-progress" || game.phase === "finalizing";
   if (!h || !score || (game.phase !== "final" && !on) || (on && score[0] + score[1] === 0)) return null;
   const [a, b] = score;
@@ -371,7 +371,7 @@ export function OverviewTab({
 }) {
   const h = game.data.header;
   const period = currentPeriod(game.data);
-  const box = reconcileBox(game.data.boxscore, currentScore(game.data), period);
+  const box = reconcileBox(game.data.boxscore, currentScore(game.data, game.phase), period);
   const groups = teamStatGroups(game.data.boxscore, h);
   const codes: [string, string] = h ? sideCodes(h) : ["", ""];
   // Before tip-off the period table and team stats would only show empty rows and 0 against 0.

@@ -54,6 +54,16 @@ test('a play maps to the 0-based game minute the Evolution feed uses',()=>{
  assert.equal(playMinute(play('Q2','',null)),undefined);
 });
 
+test('the final Header can lower the score even when another source still shows a different winner',()=>{
+ const evolution={minutes:[38,39],home:[78,81],away:[79,80]};
+ const data={header:header(79,80),boxscore:box(81,80),evolution};
+ assert.deepEqual(currentScore(data,'in-progress'),[81,80]);
+ const final=currentScore(data,'final');
+ assert.deepEqual(final,[79,80]);
+ assert.deepEqual(extendEvolution(evolution,final,39,true),{minutes:[38,39],home:[78,79],away:[79,80]});
+ assert.deepEqual(currentScore({evolution},'final'),[81,80]);
+});
+
 test('the evolution line is carried to a score the feed has not reported yet',()=>{
  const e={minutes:[0,1,2],home:[2,4,6],away:[0,3,3]};
  assert.equal(extendEvolution(e,[6,3],2),e,'level: unchanged');

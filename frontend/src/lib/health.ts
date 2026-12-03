@@ -48,7 +48,7 @@ export function dataChecks(game: GameState): DataCheck[] {
     const late = sides.filter((s) => behind(s.i, s.code));
     return check(name, !late.length, late.length ? `${late.map((s) => s.label).join(" and ")} behind` : "both teams");
   };
-  checks.push(caughtUp("Plays caught up", !!pbp, (i, code) => playsBehind(game.data, code, i)));
+  checks.push(caughtUp("Plays caught up", !!pbp, (i, code) => playsBehind(game.data, code, i, game.phase)));
   checks.push(caughtUp("Shots caught up", !!box && !!points, (i, code) => shotsBehind(game.data, code, i)));
 
   const sums = (name: string, part: (t: TeamBox) => number) => {

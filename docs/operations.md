@@ -171,7 +171,7 @@ Outcomes: `baseline` (first valid data), `changed` (normalized data differs), `u
 
 Live mode also records each game in the research-monitor format, in `backend/recordings/monitor-<season>-<game>-live-only/`:
 
-- `observations.csv`: one row per request with `timestamp,endpoint,http_status,response_ms,changed,first_observation,seconds_since_change,bytes,age,etag,cache_control,error`. `timestamp` is the request start time; endpoints are named `live_header`, `live_boxscore`, and so on.
+- `observations.csv` has one row per request in completion order, with `timestamp,endpoint,http_status,response_ms,changed,first_observation,seconds_since_change,bytes,age,etag,cache_control,error`. New recordings use the observation completion time as `timestamp`. Older recordings may have request start times that go backward. The replay clock holds at the latest timestamp until it catches up, applying observations in file order.
 - `snapshots/`: the raw response body as `live_<endpoint>-<UTC time>.json` on the first valid JSON response and whenever the raw body changes (sha256), exactly like the monitor. Empty and failed responses get a CSV row only.
 
 Rows and snapshots are written as they happen. Restarting for the same game appends to the same folder; the first response after a restart is a new baseline. `--no-record` turns recording off and `--record-dir <path>` changes the parent folder (a relative path is relative to `backend/`). `backend/recordings/` is git-ignored. Requests send `Cache-Control: no-cache` and `Pragma: no-cache`, as the monitor did.

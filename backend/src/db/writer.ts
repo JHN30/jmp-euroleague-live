@@ -12,6 +12,7 @@ import { errorText } from "./env.ts";
 export type WriterPool = Pick<pg.Pool, "connect">;
 type GameEntry = {
   store: GameStore;
+  lifecycle: Lifecycle;
   /** The rows of the last commit; null until the game's first write in this process, which replaces all its rows. */
   committed: GameRows | null;
   writing: Promise<void> | null;
@@ -21,7 +22,7 @@ type GameEntry = {
   failed: boolean;
   /** The timed retry of a failed write, when no newer update has started one. */
   retry: NodeJS.Timeout | null;
-  /** Forgotten by the poller: no retry is scheduled for it any more. */
+  /** Removed from the game list. Keep it until its latest state is saved. */
   gone: boolean;
 };
 /** Time between retries of a failed write while the game gets no newer update (its polling may have ended). */
@@ -90,7 +91,7 @@ export function createWriter(
   async function writeOnce(entry: GameEntry): Promise<boolean> {
     if (fenced) return false;
     const { season, game, key } = entry.store.state;
-    const next = rowsOf(entry.store.state, lifecycle(key));
+    const next = rowsOf(entry.store.state, entry.lifecycle);
     const first = entry.committed === null;
     const diff = diffRows(entry.committed ?? (Object.fromEntries(TABLES.map((t) => [t, new Map()])) as GameRows), next);
     if (!first && isEmpty(diff)) return true;
@@ -158,7 +159,7 @@ export function createWriter(
     } while (entry.again && !fenced);
     entry.failed = !ok;
     // A failure is retried later even if no burst follows; a newer update would start a write sooner.
-    if (!ok && !closing && !fenced && !entry.retry && !entry.gone) {
+    if (!ok && !closing && !fenced && !entry.retry) {
       entry.retry = setTimeout(() => {
         entry.retry = null;
         if (!entry.writing && entry.failed) start(entry);
@@ -174,6 +175,7 @@ export function createWriter(
     }
     entry.writing = run(entry).finally(() => {
       entry.writing = null;
+      if (entry.gone && !entry.failed) games.delete(entry.store.state.key);
     });
   }
 
@@ -189,12 +191,16 @@ export function createWriter(
     /** Writes the store's game once its current write (if any) is done; called after each poll burst. */
     update(store: GameStore) {
       if (fenced) return;
-      let entry = games.get(store.state.key);
+      const { key } = store.state;
+      const currentLifecycle = lifecycle(key);
+      let entry = games.get(key);
       if (!entry) {
-        entry = { store, committed: null, writing: null, again: false, failed: false, retry: null, gone: false };
-        games.set(store.state.key, entry);
+        entry = { store, lifecycle: currentLifecycle, committed: null, writing: null, again: false, failed: false, retry: null, gone: false };
+        games.set(key, entry);
       }
       entry.store = store;
+      entry.lifecycle = currentLifecycle;
+      entry.gone = false;
       if (entry.writing) entry.again = true;
       else start(entry);
     },
@@ -217,20 +223,12 @@ export function createWriter(
       for (const entry of games.values()) if (entry.failed && !entry.writing) start(entry);
       await flush();
     },
-    /** Forgets a game the poller removed (its rows stay in the database), once any write in flight for it is done. */
+    /** Releases an unlisted game once its last update is durable. */
     forget(key: string) {
       const entry = games.get(key);
       if (!entry) return;
       entry.gone = true;
-      if (entry.retry) {
-        clearTimeout(entry.retry);
-        entry.retry = null;
-      }
-      if (!entry.writing) games.delete(key);
-      else
-        void entry.writing.finally(() => {
-          if (games.get(key) === entry && !entry.writing) games.delete(key);
-        });
+      if (!entry.writing && !entry.failed) games.delete(key);
     },
   };
 }

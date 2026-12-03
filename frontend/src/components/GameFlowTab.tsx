@@ -386,7 +386,7 @@ export function GameFlowTab({ game, plays }: { game: GameState; plays: Play[] })
   };
   const started = flow.points.length > 1;
   const period = currentPeriod(game.data);
-  const box = reconcileBox(game.data.boxscore, currentScore(game.data), period);
+  const box = reconcileBox(game.data.boxscore, currentScore(game.data, game.phase), period);
   const [pick, setPick] = useState<number | null>(null);
   const picked = pick !== null && pick < flow.points.length ? flow.points[pick] : null;
   return (

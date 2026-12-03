@@ -509,6 +509,9 @@ function startPolling() {
     void poller.run().catch((e) => {
       log(`${timestamp()} POLLER STOPPED: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
       process.exitCode = 1;
+      // A 403/429 halt keeps serving its status; the exit code still reports the failure when the service stops.
+      if (poller?.halt) return;
+      void shutdown();
     });
   }
 }
