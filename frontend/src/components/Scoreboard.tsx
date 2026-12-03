@@ -300,7 +300,8 @@ export function Scoreboard({
         className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-6 sm:gap-6 sm:px-6 sm:py-8 ${fill ? "min-h-0 flex-1 lg:grid-cols-[minmax(5.5rem,1fr)_minmax(0,auto)_minmax(5.5rem,1fr)] lg:gap-4 lg:py-1 2xl:py-2" : ""}`}
       >
         <Team side="home" code={codes?.[0]} name={names?.[0]} short={shortName(game.schedule, 0)} crest={crestUrl(game.schedule, 0)} compact={fill} />
-        <div className="text-center" data-testid="score">
+        {/* Capped on phones so a wrapping start line cannot widen the middle column over the teams. */}
+        <div className="max-w-[10.5rem] text-center sm:max-w-none" data-testid="score">
           <strong
             className={`block whitespace-nowrap stat-value text-4xl leading-none tracking-tight sm:text-6xl ${fill ? "lg:text-5xl 2xl:text-6xl" : ""}`}
           >
@@ -336,12 +337,11 @@ export function Scoreboard({
           {fill &&
             (start ? (
               <p
-                className="mt-1 h-4 truncate text-xs font-semibold leading-4 text-base-content/80"
+                className="mt-1 text-xs font-semibold leading-4 text-balance text-base-content/80 lg:h-4 lg:truncate"
                 title={start.starts}
                 data-testid="starts-at"
               >
                 {start.starts}
-                {!h && planned?.venue ? ` · ${planned.venue}` : ""}
               </p>
             ) : (
               <p
@@ -352,9 +352,8 @@ export function Scoreboard({
               </p>
             ))}
           {start && !fill && (
-            <div className="mt-2 text-xs font-semibold text-base-content/80 sm:text-sm" data-testid="starts-at">
+            <div className="mt-2 text-xs font-semibold text-balance text-base-content/80 sm:text-sm" data-testid="starts-at">
               {start.starts}
-              {!h && planned?.venue ? ` · ${planned.venue}` : ""}
             </div>
           )}
           {!fill && statusChip}
