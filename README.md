@@ -105,8 +105,8 @@ The page combines these itself (key players, zones, runs, rotations), but nothin
 ### 1. Install
 
 ```powershell
-git clone https://github.com/JHN30/jmp-euroleague-live-demo.git
-cd jmp-euroleague-live-demo
+git clone https://github.com/JHN30/jmp-euroleague-live.git
+cd jmp-euroleague-live
 npm ci
 ```
 
