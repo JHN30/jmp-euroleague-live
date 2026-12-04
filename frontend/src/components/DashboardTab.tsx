@@ -281,38 +281,17 @@ export function DashboardTab({
   reference,
   stale,
   onOpen,
-  onScoreboardOut,
 }: {
   game: GameState;
   plays: Play[];
   reference: number;
   stale: boolean;
   onOpen: Open;
-  /** Below a desktop: whether the scoreboard has scrolled away under the sticky page header. */
-  onScoreboardOut: (out: boolean) => void;
 }) {
   // Both Shooting panels show the same view; another game starts again from the heat map.
   const [shooting, setShooting] = useGameChoice<ShootingView>(game.key, "zones");
   const lag = lagNotes(game.data, game.phase);
   const desktop = useMediaQuery("(min-width: 64rem)");
-  const board = useRef<HTMLDivElement>(null);
-  // Below a desktop the page header is sticky: the scoreboard is out once it is wholly above the header's bottom edge
-  // (the mini score sits below the header, so the header's height does not change). On a desktop the header scrolls
-  // away with the page, so it never is.
-  useEffect(() => {
-    const el = board.current;
-    if (desktop || !el) return;
-    const top = document.querySelector("header")?.offsetHeight ?? 0;
-    const observer = new IntersectionObserver(
-      ([entry]) => onScoreboardOut(!entry.isIntersecting && entry.boundingClientRect.top < top),
-      { rootMargin: `-${top}px 0px 0px 0px` },
-    );
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      onScoreboardOut(false);
-    };
-  }, [desktop, onScoreboardOut]);
   const grid = useRef<HTMLDivElement>(null);
   // Only when the dashboard opens: later renders must not move the page.
   useEffect(() => {
@@ -367,7 +346,7 @@ export function DashboardTab({
   }, []);
   const header = (
     // On a desktop the scoreboard takes its natural height; Score evolution takes the rest of the centre column.
-    <div ref={board} className="min-h-0 lg:flex-none" data-testid="dashboard-header">
+    <div className="min-h-0 lg:flex-none" data-testid="dashboard-header">
       <Scoreboard
         game={game}
         plays={plays}

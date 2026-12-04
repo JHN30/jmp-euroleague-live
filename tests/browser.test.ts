@@ -1284,6 +1284,29 @@ test('below a desktop the dashboard is one card per topic with both teams: leade
    await tab(browser,'Dashboard');
    await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'dashboard');
   }
+  // Every tab pins the score: on Box score the bar shows once its scoreboard has scrolled away, and a tap brings the
+  // scoreboard back below the header and focuses it.
+  await tab(browser,'Box score');
+  await waitFor<boolean>(browser,`!document.querySelector('[data-testid=dashboard]')&&!!document.querySelector('[data-testid=scoreboard]')`,v=>v,5000,'the Box score tab');
+  await browser.evaluate(`scrollTo(0,0),true`);
+  await settleFrames(browser);
+  assert.equal(await browser.evaluate<string>(mini),'');
+  await browser.evaluate(`scrollBy(0,document.querySelector('[data-testid=scoreboard]').getBoundingClientRect().bottom+200),true`);
+  assert.match(await waitFor<string>(browser,mini,v=>v!=='',5000,'the mini score on Box score'),/^PAR85–82CZV· Final$/);
+  await browser.evaluate(`document.querySelector('[data-testid=mini-score]').click(),true`);
+  await waitFor<string>(browser,mini,v=>v==='',5000,'the mini score to go on Box score');
+  assert.equal(await browser.evaluate<string>(`document.activeElement.dataset.testid`),'scoreboard');
+  assert.equal(await browser.evaluate<boolean>(`(()=>{const b=document.querySelector('[data-testid=scoreboard]').getBoundingClientRect(),h=document.querySelector('header').getBoundingClientRect();return b.top>=h.bottom-1&&b.top<innerHeight})()`),true,'the Box score scoreboard back in view below the header');
+  // Play-by-play adds the newest play as a second line, and the period heading being read sticks below the bar.
+  await tab(browser,'Play-by-play');
+  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=pbp-period]').length`,n=>n>0,5000,'the play-by-play periods');
+  await browser.evaluate(`scrollBy(0,document.querySelector('[data-testid=scoreboard]').getBoundingClientRect().bottom+600),true`);
+  const latest=await waitFor<string>(browser,`(()=>{const l=document.querySelector('[data-testid=mini-latest]');return l?.checkVisibility({visibilityProperty:true})?l.textContent:''})()`,v=>v!=='',5000,'the latest play in the bar');
+  assert.match(latest,/^(Q\d|OT\d) · /);
+  await settleFrames(browser);
+  assert.equal(await browser.evaluate<boolean>(`(()=>{const b=document.querySelector('[data-testid=mini-score-bar]').getBoundingClientRect();return !!document.elementFromPoint(innerWidth/2,b.bottom+4)?.closest('[data-testid=pbp-period]')})()`),true,'a period heading just below the bar');
+  await tab(browser,'Dashboard');
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,5000,'dashboard');
   // A tablet shows both courts side by side, without the team switch; a desktop keeps the team columns.
   await size(768);
   await waitFor<string[]>(browser,courts,v=>v.join()==='home,away',5000,'both courts at 768 px');

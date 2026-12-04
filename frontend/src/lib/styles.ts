@@ -4,6 +4,9 @@ import type { StatusTone } from "./moments.ts";
 export const selectClass =
   "rounded-field border border-base-300 bg-base-100 px-3 py-2 text-sm text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
+/** The game's scoreboard on every tab: the page watches it scroll away, and the pinned mini score scrolls back to it. */
+export const SCOREBOARD_ID = "game-scoreboard";
+
 export const tableClass = "w-full border-collapse whitespace-nowrap text-xs sm:text-sm";
 const thBase =
   "border-b border-base-300 text-right text-[0.7rem] font-extrabold uppercase tracking-wider text-base-content/60 first:text-left";

@@ -6,7 +6,8 @@ import {loadRecording} from '../backend/src/recordings.ts';
 import {normalize} from '../backend/src/adapters.ts';
 import {gameCounts} from '../frontend/src/lib/events.ts';
 import {keyMoments} from '../frontend/src/lib/moments.ts';
-import {filterPbpRows,pbpRows,periodDividers,shortClock,type Part,type PbpRow} from '../frontend/src/lib/pbp.ts';
+import {filterPbpRows,latestPlayText,pbpRows,periodDividers,shortClock,type Part,type PbpRow} from '../frontend/src/lib/pbp.ts';
+import {tvCode} from '../frontend/src/lib/teams.ts';
 import type {Header,Play} from '../shared/model.ts';
 const dir=fileURLToPath(new URL('../backend/data/',import.meta.url));
 const games=readdirSync(dir).filter(f=>f.endsWith('.json.gz')).map(f=>{
@@ -115,4 +116,12 @@ test('play-by-play filters keep rows by kind, team, and search, on game 66',()=>
  // Choices combine.
  const both=filterPbpRows(g.rows,{show:'Scoring',team:g.header.homeCode,search:'three'});
  assert.ok(both.length>0&&both.every(r=>r.level==='score'&&r.team===g.header.homeCode&&/three/.test(text(r.parts))));
+});
+
+test('the latest play line reads the newest row with period, clock, team TV code, sentence, and detail',()=>{
+ const g=games.find(x=>x.game==='87')!;
+ const code=(c:string)=>tvCode(g.header,c);
+ assert.equal(latestPlayText(g.plays,code),'Q4 · End of game','a game event has no clock or team');
+ assert.equal(latestPlayText(g.plays.slice(0,40),code),'Q1 · 6:19 · BAR · J. Parra hits a three · assist K. Punter · 3 pts · 1/1 3PT · 1st assist');
+ assert.equal(latestPlayText([],code),null,'nothing before the first play');
 });

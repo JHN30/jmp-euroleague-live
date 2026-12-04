@@ -72,18 +72,22 @@ function Pick({
  * team, and search choices that combine, one order button, and the count of rows shown out of the whole game. It opens
  * on Key moments. Below `lg` the choices fold behind a Filters button (the three choices as dropdowns) and the toolbar
  * scrolls away. The heading of the period being read sticks under
- * the toolbar (under the site header below `lg`). "Latest" returns to the newest play from far down the list.
+ * the toolbar (under the site header below `lg`, and under the pinned score bar while it shows). "Latest" returns to
+ * the newest play from far down the list.
  */
 export function PlayByPlayTab({
   game,
   revealed,
   filter,
   onFilter,
+  pinned = false,
 }: {
   game: GameState;
   revealed: RevealedPlays;
   filter: PbpFilter;
   onFilter: (filter: PbpFilter) => void;
+  /** Below `lg`: the pinned score bar shows under the site header, so the period headings stick below it. */
+  pinned?: boolean;
 }) {
   const h = game.data.header;
   const plays = revealed.plays;
@@ -130,16 +134,20 @@ export function PlayByPlayTab({
   const bar = useRef<HTMLDivElement>(null);
   const [barHeight, setBarHeight] = useState(0);
   const [siteHeader, setSiteHeader] = useState(SITE_HEADER);
+  const [miniHeight, setMiniHeight] = useState(0);
   useEffect(() => {
     const el = bar.current,
-      site = document.querySelector("header");
+      site = document.querySelector("header"),
+      mini = document.querySelector<HTMLElement>("[data-testid=mini-score-bar]");
     if (!el) return;
     const observer = new ResizeObserver(() => {
       setBarHeight(el.offsetHeight);
       if (site) setSiteHeader(site.offsetHeight);
+      if (mini) setMiniHeight(mini.offsetHeight);
     });
     observer.observe(el);
     if (site) observer.observe(site);
+    if (mini) observer.observe(mini);
     return () => observer.disconnect();
   }, []);
 
@@ -190,7 +198,7 @@ export function PlayByPlayTab({
   );
   return (
     <Panel>
-      <div ref={list} style={{ "--pbp-head": `${siteHeader}px`, "--pbp-head-lg": `${siteHeader + barHeight}px` } as CSSProperties}>
+      <div ref={list} style={{ "--pbp-head": `${siteHeader + (pinned ? miniHeight : 0)}px`, "--pbp-head-lg": `${siteHeader + barHeight}px` } as CSSProperties}>
         <div
           ref={bar}
           className="-mx-3 -mt-3 mb-1 rounded-t-box border-b border-base-300/60 bg-base-100 px-3 py-2 lg:sticky lg:z-20"

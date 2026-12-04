@@ -20,8 +20,10 @@ import { GameStrip } from "./components/GameStrip.tsx";
 import { NextGameDay } from "./components/NextGameDay.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
 import { dataChecks, problemCount } from "./lib/health.ts";
-import { NO_PBP_FILTER, type PbpFilter } from "./lib/pbp.ts";
-import { alertClass, focusRing } from "./lib/styles.ts";
+import { latestPlayText, NO_PBP_FILTER, type PbpFilter } from "./lib/pbp.ts";
+import { alertClass, focusRing, SCOREBOARD_ID } from "./lib/styles.ts";
+import { tvCode } from "./lib/teams.ts";
+import { useMediaQuery } from "./media.ts";
 import { pageHeading } from "./lib/heading.ts";
 import { NO_GAMES, serviceMessage } from "./lib/status.ts";
 
@@ -58,8 +60,9 @@ export function App() {
   const [shooting, setShooting] = useState<ShootingTabView>("Zones");
   const [pbpFilter, setPbpFilter] = useState<PbpFilter>(NO_PBP_FILTER);
   const [now, setNow] = useState(Date.now());
-  // Whether the dashboard's scoreboard has scrolled away under the page header (phone and tablet only).
+  // Whether the scoreboard has scrolled away under the page header (phone and tablet only), on any tab.
   const [scoreOut, setScoreOut] = useState(false);
+  const desktop = useMediaQuery("(min-width: 64rem)");
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -80,6 +83,30 @@ export function App() {
   const stale = !!headerValidAt && reference - Date.parse(headerValidAt) > STALE_MS;
   const checks = useMemo(() => (import.meta.env.DEV && game ? dataChecks(game) : []), [game]);
   const problems = import.meta.env.DEV && game ? problemCount(game, reference, checks) : 0;
+  const shown = !!game;
+  // Below a desktop the page header is sticky: the scoreboard (the dashboard's, or the one above the other tabs) is out
+  // once it is wholly above the header's bottom edge. The mini score sits below the header, so the header's height does
+  // not change. On a desktop the bar never shows. A new tab or game renders a new scoreboard, so the watch starts again.
+  useEffect(() => {
+    const el = document.getElementById(SCOREBOARD_ID);
+    if (desktop || !shown || !el) return;
+    const top = document.querySelector("header")?.offsetHeight ?? 0;
+    const observer = new IntersectionObserver(
+      ([entry]) => setScoreOut(!entry.isIntersecting && entry.boundingClientRect.top < top),
+      { rootMargin: `-${top}px 0px 0px 0px` },
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      setScoreOut(false);
+    };
+  }, [desktop, shown, view, key]);
+  // On Play-by-play the pinned bar also carries the newest revealed play.
+  const header = game?.data.header;
+  const latest = useMemo(
+    () => (view === "Play-by-play" ? latestPlayText(revealed.plays, (club) => tvCode(header, club)) : null),
+    [view, revealed.plays, header],
+  );
 
   return (
     <div className="app-shell">
@@ -89,8 +116,8 @@ export function App() {
         start={game?.schedule?.start ?? null}
         playback={playback.active}
         dashboard={dashboard}
-        score={dashboard && game ? <MiniScore game={game} plays={game.data.playbyplay?.plays ?? []} /> : null}
-        scoreShown={dashboard && scoreOut}
+        score={game ? <MiniScore game={game} plays={game.data.playbyplay?.plays ?? []} latest={latest} /> : null}
+        scoreShown={!!game && scoreOut}
       />
       <main
         className="mx-auto flex w-full min-w-0 flex-col gap-6 p-3 sm:p-5 lg:px-6 lg:py-8"
@@ -153,7 +180,6 @@ export function App() {
                     reference={reference}
                     stale={stale}
                     onOpen={openTab}
-                    onScoreboardOut={setScoreOut}
                   />
                 )}
                 {view === "Overview" && (
@@ -177,6 +203,7 @@ export function App() {
                     game={game}
                     filter={pbpFilter}
                     onFilter={setPbpFilter}
+                    pinned={scoreOut}
                   />
                 )}
                 {import.meta.env.DEV && view === "Source health" && (

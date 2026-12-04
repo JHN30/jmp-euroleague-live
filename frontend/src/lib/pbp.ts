@@ -312,6 +312,18 @@ const kindOf: Partial<Record<PbpShow, (r: PbpRow) => boolean>> = {
 export const pbpText = (r: PbpRow) => `${r.parts.map((p) => (typeof p === "string" ? p : p.name)).join("")} ${r.detail}`;
 
 /**
+ * The newest play as one line for the pinned score bar, "Q4 · 3:12 · RMB · Llull 3PT made · 15 pts": the last readable
+ * row (so a basket and its assist read as one), its period, short clock, team (shown through `team`, for TV codes),
+ * and text. Null before the first play.
+ */
+export function latestPlayText(plays: Play[], team: (club: string) => string): string | null {
+  const r = pbpRows(plays, []).at(-1);
+  if (!r) return null;
+  const sentence = r.parts.map((p) => (typeof p === "string" ? p : p.name)).join("");
+  return [r.period, shortClock(r.clock), r.team && team(r.team), sentence, r.detail].filter(Boolean).join(" · ");
+}
+
+/**
  * Rows kept by a Show choice, a team (club code; empty for both, and game events with no team always stay), and a
  * search over sentence and detail, ignoring case. No choice keeps every row.
  */

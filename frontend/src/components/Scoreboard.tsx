@@ -6,7 +6,7 @@ import { useScoreGains, type Gain } from "../score-gains.ts";
 import { PENALTY_FOULS, periodColumns, periodFouls, periodNumber, periodPlayed, timeoutLimit, timeoutsLeft } from "../lib/quarters.ts";
 import { currentPeriod, currentRun, currentScore, reconcileBox, RUN_POINTS } from "../lib/scoring.ts";
 import { crestUrl, shortName, sideCodes, teamName } from "../lib/teams.ts";
-import { focusRing, statusTone } from "../lib/styles.ts";
+import { focusRing, SCOREBOARD_ID, statusTone } from "../lib/styles.ts";
 import { Dot } from "./ui.tsx";
 
 /**
@@ -174,15 +174,13 @@ function Team({
 }
 
 const modeLabels: Record<GameState["mode"], string> = { live: "Live", playback: "Playback" };
-// The dashboard's scoreboard, which the mini score scrolls back to; its scroll margin clears the sticky page header.
-const SCOREBOARD_ID = "dashboard-scoreboard";
-
 /**
- * The phone dashboard's pinned score, shown below the page header once the scoreboard has scrolled away: codes,
- * score, and the period and clock. A tap brings the scoreboard back and focuses its Summary button (this row then goes
- * away).
+ * The pinned score below the page header on phones and tablets, shown on every tab once the scoreboard has scrolled
+ * away: codes, score, and the period and clock, plus `latest` (the newest play) as a second line when given. A tap
+ * brings the scoreboard back and focuses its Details button on the dashboard, else the scoreboard itself (this row then
+ * goes away).
  */
-export function MiniScore({ game, plays }: { game: GameState; plays: Play[] }) {
+export function MiniScore({ game, plays, latest = null }: { game: GameState; plays: Play[]; latest?: string | null }) {
   const h = game.data.header;
   const score = currentScore(game.data, game.phase);
   const codes = h ? sideCodes(h) : game.schedule?.tvCodes;
@@ -190,22 +188,29 @@ export function MiniScore({ game, plays }: { game: GameState; plays: Play[] }) {
   const back = () => {
     const board = document.getElementById(SCOREBOARD_ID);
     board?.scrollIntoView({ block: "start" });
-    board?.querySelector<HTMLElement>("[data-testid=detail-open]")?.focus({ preventScroll: true });
+    (board?.querySelector<HTMLElement>("[data-testid=detail-open]") ?? board)?.focus({ preventScroll: true });
   };
   return (
     <button
       type="button"
       onClick={back}
-      className={`flex min-h-10 w-full items-center justify-center gap-2 px-3 text-sm font-extrabold tracking-wide ${focusRing}`}
-      aria-label={`Back to the scoreboard: ${codes?.[0] ?? "Home"} ${score?.[0] ?? "-"}, ${codes?.[1] ?? "Away"} ${score?.[1] ?? "-"}${when ? `, ${when}` : ""}`}
+      className={`flex min-h-10 w-full flex-col items-center justify-center px-3 py-1 ${focusRing}`}
+      aria-label={`Back to the scoreboard: ${codes?.[0] ?? "Home"} ${score?.[0] ?? "-"}, ${codes?.[1] ?? "Away"} ${score?.[1] ?? "-"}${when ? `, ${when}` : ""}${latest ? `. Latest: ${latest}` : ""}`}
       data-testid="mini-score"
     >
-      <span className="text-primary">{codes?.[0] ?? "Home"}</span>
-      <span className="stat-value text-lg leading-none tabular-nums">
-        {score?.[0] ?? "-"}–{score?.[1] ?? "-"}
+      <span className="flex items-center gap-2 text-sm font-extrabold tracking-wide">
+        <span className="text-primary">{codes?.[0] ?? "Home"}</span>
+        <span className="stat-value text-lg leading-none tabular-nums">
+          {score?.[0] ?? "-"}–{score?.[1] ?? "-"}
+        </span>
+        <span className="text-secondary">{codes?.[1] ?? "Away"}</span>
+        {when && <span className="text-xs font-bold tracking-normal text-base-content/70">· {when}</span>}
       </span>
-      <span className="text-secondary">{codes?.[1] ?? "Away"}</span>
-      {when && <span className="text-xs font-bold tracking-normal text-base-content/70">· {when}</span>}
+      {latest && (
+        <span className="w-full truncate text-center text-xs font-semibold text-base-content/70" data-testid="mini-latest">
+          {latest}
+        </span>
+      )}
     </button>
   );
 }
@@ -276,10 +281,11 @@ export function Scoreboard({
   );
   return (
     <section
-      id={fill ? SCOREBOARD_ID : undefined}
+      id={SCOREBOARD_ID}
+      tabIndex={-1}
       data-testid="scoreboard"
       data-game={game.game}
-      className={`panel overflow-hidden ${fill ? "flex h-full scroll-mt-[4.5rem] flex-col lg:scroll-mt-0" : ""}`}
+      className={`panel overflow-hidden outline-none ${fill ? "flex h-full scroll-mt-[4.5rem] flex-col lg:scroll-mt-0" : "scroll-mt-[4.5rem]"}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3 sm:px-5">
         <span
