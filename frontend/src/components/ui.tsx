@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 /** A team name: the full one from 640 px (sm) up, the clubs list's short one below it, when there is one. */
 export function TeamName({ full, short }: { full: string; short: string | null }) {
@@ -12,6 +12,26 @@ export function TeamName({ full, short }: { full: string; short: string | null }
 }
 import type { TabName } from "./Tabs.tsx";
 import { focusRing } from "../lib/styles.ts";
+
+/**
+ * A club's crest, or a badge in the side's colour with `code` when there is none or it fails to load (a different URL
+ * shows again). `className` sets the size and text.
+ */
+export function Crest({ crest, code, home, className }: { crest: string | null; code: string; home: boolean; className: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const showCrest = !!crest && failed !== crest;
+  return (
+    <span
+      className={`grid shrink-0 place-items-center rounded-box font-extrabold ${className} ${showCrest ? "" : home ? "border border-primary/40 bg-primary/10 text-primary" : "border border-secondary/40 bg-secondary/10 text-secondary"}`}
+    >
+      {showCrest ? (
+        <img src={crest} alt="" referrerPolicy="no-referrer" className="size-full object-contain" onError={() => setFailed(crest)} />
+      ) : (
+        code
+      )}
+    </span>
+  );
+}
 
 export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={`panel min-w-0 p-3 ${className}`}>{children}</section>;

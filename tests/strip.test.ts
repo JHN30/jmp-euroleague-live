@@ -55,3 +55,18 @@ test('a game waiting for a slot and a stopped game say so, keep their place, and
  assert.deepEqual([tiles[1].status,tiles[1].live],['Q1 · 03:08',true]);
  assert.equal(tiles[2].status,'Not followed live');
 });
+
+test('tiles carry their group, names from the Header then the schedule in title case, short names, and https crests',()=>{
+ const tiles=gameTiles([
+  g('61',{phase:'in-progress',header:header({home:'REAL MADRID',away:'FC BARCELONA'}),schedule:{...sched('2026-10-22T18:05:00Z','MAD','BAR'),names:['Real Madrid','FC Barcelona'],shortNames:['Real','Barça'],crests:['https://img/mad.png','http://img/bar.png']}}),
+  g('62',{schedule:{...sched('2026-10-22T19:05:00Z','TEL','PAN'),names:['Maccabi Tel Aviv','Panathinaikos']}}),
+  g('48',{mode:'playback',phase:'final',header:header({})}),
+ ]);
+ assert.deepEqual(tiles.map(t=>t.group),['live','upcoming','finished']);
+ assert.deepEqual(tiles[0].names,['Real Madrid','FC Barcelona']);
+ assert.deepEqual(tiles[0].shortNames,['Real','Barça']);
+ assert.deepEqual(tiles[0].crests,['https://img/mad.png',null],'only https crests');
+ assert.deepEqual(tiles[1].names,['Maccabi Tel Aviv','Panathinaikos']);
+ assert.deepEqual([tiles[1].shortNames,tiles[1].crests],[[null,null],[null,null]]);
+ assert.equal(tiles[2].names,null,'no names without a Header or schedule names');
+});

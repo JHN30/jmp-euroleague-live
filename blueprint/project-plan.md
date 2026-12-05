@@ -48,7 +48,8 @@ Already working (build-plan items 1 to 35, apart from 19 and 28):
   - box score, play-by-play with burst reveal and key moments, top performers;
   - shot chart and zone heat maps, score evolution;
   - source health (dev build only, from 38);
-  - a live games strip.
+  - a games home screen listing every game, each opening its own game view (from 41;
+    replaces the live games strip).
 - **Operations:** request and resource logging, research-monitor recordings, a strict
   command line, an endpoint data inventory, and a test suite (unit, transport, mocked
   live transport, headless browser).

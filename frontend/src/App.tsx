@@ -16,7 +16,7 @@ import { PlayByPlayTab } from "./components/PlayByPlayTab.tsx";
 import { ReplayLab } from "./components/ReplayLab.tsx";
 import { MiniScore, Scoreboard } from "./components/Scoreboard.tsx";
 import { SourceHealthTab } from "./components/SourceHealthTab.tsx";
-import { GameStrip } from "./components/GameStrip.tsx";
+import { GamesHome } from "./components/GamesHome.tsx";
 import { NextGameDay } from "./components/NextGameDay.tsx";
 import { TabPanel, Tabs, type TabName } from "./components/Tabs.tsx";
 import { dataChecks, problemCount } from "./lib/health.ts";
@@ -32,7 +32,7 @@ const STALE_MS = 90_000;
 // literal false in a production build, so the bundler drops them), never behind a runtime switch.
 export function App() {
   const feed = useGameFeed();
-  const { games, key, select, connected, link } = feed;
+  const { games, key, select, back, connected, link } = feed;
   const playback = usePlayback(feed.listing);
   const game = playback.active ? playback.game : feed.game;
   const error = playback.active ? playback.error || feed.error : feed.error;
@@ -42,6 +42,24 @@ export function App() {
   const revealed = useRevealedPlays(game);
   const [tab, setTab] = useState<TabName>("Dashboard");
   const chooseTab = (name: TabName) => setTab(name);
+  // A game opens on its Dashboard however it opens (a card, a link, browser Forward); set while rendering, so the
+  // previous game's tab never shows.
+  const [tabGame, setTabGame] = useState(key);
+  if (tabGame !== key) {
+    setTabGame(key);
+    if (key) setTab("Dashboard");
+  }
+  // A game opens at the top of the page; back on the list, the top too, with focus on the card of the game just left.
+  const left = useRef("");
+  useEffect(() => {
+    scrollTo(0, 0);
+    if (key) {
+      left.current = key;
+      return;
+    }
+    if (left.current)
+      document.querySelector<HTMLElement>(`[data-testid=game-tile][data-key="${CSS.escape(left.current)}"]`)?.focus({ preventScroll: true });
+  }, [key]);
   // A dashboard panel's button opens its full tab: the tab strip scrolls into view below the sticky header, and the
   // chosen tab takes focus, so keyboard and screen-reader users land on it.
   const tabs = useRef<HTMLDivElement>(null);
@@ -118,6 +136,7 @@ export function App() {
         dashboard={dashboard}
         score={game ? <MiniScore game={game} plays={game.data.playbyplay?.plays ?? []} latest={latest} /> : null}
         scoreShown={!!game && scoreOut}
+        onBack={key ? back : undefined}
       />
       <main
         className="mx-auto flex w-full min-w-0 flex-col gap-6 p-3 sm:p-5 lg:px-6 lg:py-8"
@@ -152,16 +171,26 @@ export function App() {
             {service.alert.text}
           </p>
         )}
-        {games.length > 1 && <GameStrip games={games} selected={key} onSelect={select} />}
-        {!game ? (
-          !(playback.active && playback.error) &&
-          (service.panel === NO_GAMES && feed.status?.next?.length ? (
-            <NextGameDay games={feed.status.next} now={now} />
-          ) : (
+        {!key ? (
+          <GamesHome
+            games={games}
+            loading={feed.listed === null}
+            notice={feed.notice}
+            onOpen={select}
+            empty={
+              service.panel === NO_GAMES && feed.status?.next?.length ? (
+                <NextGameDay games={feed.status.next} now={now} />
+              ) : (
+                <section className="panel p-8 text-center text-sm text-base-content/60">{service.panel ?? "Loading games…"}</section>
+              )
+            }
+          />
+        ) : !game ? (
+          !(playback.active && playback.error) && (
             <section className="panel p-8 text-center text-sm text-base-content/60">
-              {service.panel ?? (import.meta.env.DEV && playback.loading ? "Downloading game timeline…" : "Loading game state…")}
+              {import.meta.env.DEV && playback.loading ? "Downloading game timeline…" : "Loading game state…"}
             </section>
-          ))
+          )
         ) : (
           <>
             {!dashboard && (

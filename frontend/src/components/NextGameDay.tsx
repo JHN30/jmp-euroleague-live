@@ -1,13 +1,13 @@
-import { useState } from "react";
 import type { NextGame } from "../../../shared/model.ts";
 import { countdown, dayLabel } from "../lib/heading.ts";
 import { hourMinute } from "../lib/status.ts";
 import { crestUrl } from "../lib/teams.ts";
+import { Crest } from "./ui.tsx";
 
 /**
  * The no-games panel in `--auto`: the next round, a countdown to its first tip-off (by the minute), and its games under
  * each local day, one row per game with its local time and both clubs (without a round: the first game's day as the
- * title). Below 640 px the clubs show their TV codes, as the game strip does.
+ * title). Below 640 px the clubs show their TV codes.
  */
 export function NextGameDay({ games, now }: { games: NextGame[]; now: number }) {
   const first = games[0].schedule;
@@ -70,21 +70,10 @@ export function NextGameDay({ games, now }: { games: NextGame[]; now: number }) 
 /** One club: the crest (or a badge in the side's colour) beside the name, the TV code below 640 px; home faces "vs". */
 function Club({ side, code, name, crest }: { side: 0 | 1; code?: string; name?: string; crest: string | null }) {
   const home = side === 0;
-  // A crest that fails to load falls back to the badge.
-  const [failed, setFailed] = useState<string | null>(null);
-  const showCrest = !!crest && failed !== crest;
   const fallback = home ? "Home" : "Away";
   return (
     <span className={`flex min-w-0 items-center gap-2 ${home ? "flex-row-reverse text-right" : ""}`}>
-      <span
-        className={`grid size-8 shrink-0 place-items-center rounded-box text-[0.6rem] font-extrabold ${showCrest ? "" : home ? "border border-primary/40 bg-primary/10 text-primary" : "border border-secondary/40 bg-secondary/10 text-secondary"}`}
-      >
-        {showCrest ? (
-          <img src={crest} alt="" referrerPolicy="no-referrer" className="size-full object-contain" onError={() => setFailed(crest)} />
-        ) : (
-          (code ?? (home ? "A" : "B"))
-        )}
-      </span>
+      <Crest crest={crest} code={code ?? (home ? "A" : "B")} home={home} className="size-8 text-[0.6rem]" />
       <span className="min-w-0 text-sm font-semibold leading-tight">
         <span className="sm:hidden" data-testid="next-code">
           {code ?? name ?? fallback}

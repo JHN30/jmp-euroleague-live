@@ -62,7 +62,7 @@ The main capabilities are:
 
 - **Dashboard:** the scoreboard, key players, key plays, shooting, and score evolution on one screen; each panel opens its full view.
 - **Overview, Box score, Game flow, Rotations, Team comparison, Shooting, Play-by-play:** the detail views. Play-by-play reveals simultaneous events one at a time and writes them in plain words.
-- **Game strip:** every listed game with its score or start time, live games first.
+- **Games home screen:** the page opens on every listed game, grouped Live, Upcoming, and Finished, each card with crests, names, and the score or start time. A card opens that game alone, at `?game=<season>-<code>` (for example `/?game=E2026-54`); the header's Games control or the browser's Back returns to the list. A `?game` link opens that game directly. While the list shows, no event stream is open and the list is read again every 15 s.
 - **Developer views:** Source health (per-endpoint status, timing, errors) and the Replay lab exist only in the dev build (`npm run dev`). The production build does not contain them.
 
 The look follows the main JMP app: Tailwind with daisyUI and its dark (default) and light themes, switched from the header and remembered in the browser.
@@ -73,7 +73,7 @@ Every number on the page comes from the seven `live.euroleague.net/api/` endpoin
 
 | Endpoint | Supplies | Shown in |
 | --- | --- | --- |
-| **Header** | Teams, score, period, clock, venue, round, and whether the game is live | Scoreboard, game strip |
+| **Header** | Teams, score, period, clock, venue, round, and whether the game is live | Scoreboard, games home screen |
 | **BoxScore** | Every player's line, team totals, and quarter scores | Key players, Box score, Overview, Rotations |
 | **PlaybyPlay** | Every event in order, with its team, player, clock, and running score | Key plays, Play-by-play, Game flow, Rotations |
 | **Points** | Every shot, with its action, zone, and court coordinates | Shooting panel, heat map, shot chart, Team comparison |
@@ -144,7 +144,7 @@ npm test
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Plays game 66 from `backend/data/`. |
-| `npm run dev -- --games 86` | Plays game 86; `--games 86,87,88` offers those three in the game strip. |
+| `npm run dev -- --games 86` | Plays game 86; `--games 86,87,88` lists those three on the games home screen. |
 | `npm run dev -- --games all` | Lists every recording in `backend/data/`, in game order. |
 
 Only the chosen files are read, and an unknown code stops startup with the list of available games. Outside `--live`, nodemon restarts the backend when `backend/src/` or `shared/` changes, and the page reconnects on its own.
@@ -168,7 +168,7 @@ Before a live run:
 - **Check the game codes.** `E2026` is the 2026-27 season and a game code is the game's number in the schedule (`54`). Verify it against the fixture list; a wrong code polls a game that is not on.
 - **Keep the default interval.** Intervals are experimental, not a statement of permitted upstream rates. The minimum is 3 seconds; raise rates gradually, and follow one or a few games at a time.
 - **Stop on a 403 or 429.** Polling halts for every game and does not resume on its own. Find the reason before restarting.
-- **Read the game states.** Each game is `scheduled`, `collecting`, `excluded` (waiting for one of the 10 slots), `finished`, or `expired` (no final within `--max-tracking` hours). The game strip shows waiting and stopped games, and Source health in the dev page lists the collection state with each endpoint's status.
+- **Read the game states.** Each game is `scheduled`, `collecting`, `excluded` (waiting for one of the 10 slots), `finished`, or `expired` (no final within `--max-tracking` hours). The games home screen shows waiting and stopped games, and Source health in the dev page lists the collection state with each endpoint's status.
 
 ### Data tools (offline)
 

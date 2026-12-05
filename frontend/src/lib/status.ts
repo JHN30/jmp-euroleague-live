@@ -1,7 +1,7 @@
 import type { ServiceStatus } from "../../../shared/model.ts";
 
 export type ServiceMessage = {
-  /** Shown above the game strip, with or without a selected game. */
+  /** Shown above the games list or the open game. */
   alert: { tone: "error" | "warning"; text: string } | null;
   /** Replaces the "Loading game state…" panel while there are no games. */
   panel: string | null;

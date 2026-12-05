@@ -15,14 +15,6 @@
 **Suggested fix:** Bound the per-viewer queue or disconnect slow streams so the client can reconnect and receive a current snapshot.
 **Resolution:**
 
-### F-08 [P2] open - Delayed HTTP responses can overwrite newer stream status
-
-**File:** frontend/src/feed.ts:60
-**Found:** 2026-12-03 by /audit (scope: full, lens: quality)
-**Why it matters:** An HTTP refresh started while a stream is ended can complete after the same effect reconnects. Its older list or status can replace a newer SSE event, briefly bringing back obsolete games or clearing a restriction warning until another refresh.
-**Suggested fix:** Cancel pending refreshes on connection changes or discard results older than the latest stream or refresh generation.
-**Resolution:**
-
 ### F-09 [P2] open - Duplicate game codes create conflicting game stores
 
 **File:** backend/src/options.ts:185
@@ -37,7 +29,7 @@
 **Found:** 2026-12-03 by /audit (scope: full, lens: quality)
 **Why it matters:** The old snapshot or timeline remains eligible to render until an effect clears it. A new selection can briefly display the previous game's score and teams.
 **Suggested fix:** Return a snapshot or timeline only if its game key matches the current selection.
-**Resolution:**
+**Resolution:** Re-examined on 2026-12-04. Live snapshots are now filtered by the selected key. Opening a different playback game through the list gives the timeline cleanup an intervening render. Playback still clears its timeline in an effect, so the existing finding remains open.
 
 ### F-11 [P3] open - Game tabs omit arrow-key navigation
 
@@ -86,3 +78,11 @@
 **Why it matters:** The final Header score now wins even when lower than the box score. The period table assigns the whole difference to the current or last period, although the Header gives only the total. A direct check changed a reported Q4 score of 22 to 20 when the final total dropped from 82 to 80. If the correction belongs to an earlier quarter, the table shows an incorrect Q4 until the box score catches up. The displayed final score was correct in the check.
 **Suggested fix:** When a final Header disagrees with the period breakdown, show the confirmed final and preserve the reported quarter values with an indication that they are awaiting reconciliation.
 **Resolution:**
+
+### F-24 [P2] open - Forward can discard a valid game before the first list loads
+
+**File:** frontend/src/feed.ts:114
+**Found:** 2026-12-04 by /audit (scope: current; lens: quality and tests)
+**Why it matters:** Open a game from its card, go Back, reload the list, then go Forward while the initial list request is pending. The popstate handler checks the game against the empty list ref, treats the game as unavailable, and goes Back. The game still appears in the eventual list, but the navigation target has already been cleared.
+**Suggested fix:** Keep a syntactically valid game requested by popstate pending until the first usable list arrives. Use the existing unavailable path after a known list excludes it.
+**Resolution:** Reproduced in Chrome on 2026-12-04. The valid game never opened after the held initial response was released.

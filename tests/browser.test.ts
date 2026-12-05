@@ -18,6 +18,13 @@ import {PENALTY_FOULS,periodFouls,timeoutLimit,timeoutsLeft} from '../frontend/s
 const chrome=findChrome();
 const skip=chrome?false:'Chrome/Edge/Chromium not found (set CHROME_PATH)';
 type Row={checked:string;valid:string;changed:string;next:string};
+// Back to the games list with the header's Games control, then open the game `key` from its card.
+const openFromList=async(b:Browser,key:string)=>{
+ await b.evaluate(`document.querySelector('[data-testid=games-back]').click(),true`);
+ await waitFor<boolean>(b,`!!document.querySelector('[data-testid=game-tile][data-key="${key}"]')`,v=>v,10000,'the games list');
+ await b.evaluate(`document.querySelector('[data-testid=game-tile][data-key="${key}"]').click(),true`);
+ await waitFor<boolean>(b,`!!document.querySelector('[data-testid=tabs]')&&new URLSearchParams(location.search).get('game')===${JSON.stringify(key.replace(':','-'))}`,v=>v,20000,`game ${key}`);
+};
 const tab=(b:Browser,name:string)=>b.evaluate(`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].find(b=>b.textContent.startsWith(${JSON.stringify(name)})).click(),true`);
 // A dashboard panel's button (found by its panel, `from`) opens a tab, which is then chosen and focused.
 const openTab=async(b:Browser,from:string,name:string)=>{
@@ -39,7 +46,7 @@ test('dev React app updates every tab and Source health from live polling withou
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_UPSTREAM_PATTERN:'change,same'}});
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-48`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   const loads=browser.state.navigations;
   // The dashboard is the default view: its header carries the scoreboard.
@@ -80,7 +87,7 @@ test('a game that has not opened shows its start without polling times, and Sour
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":1500}',MOCK_UPSTREAM_PATTERN:'change'}});
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-48`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=starts-at]')`,v=>v,30000,'the start time to render');
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=starts-at]').textContent`),/^Starts \w{3},? \d{1,2} \w{3},? \d\d:\d\d/);
   // Fans see when the game starts, never when collection opens.
@@ -114,7 +121,7 @@ test('in pregame the dashboard start time sits under the period line, clear of t
   for(const [width,height] of [[1536,700],[1024,700],[1366,768],[1600,900]]){
    await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
    if(width===1536){
-    await browser.send('Page.navigate',{url:`${await server.page()}/`});
+    await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
     await waitFor<number|null>(browser,gap,v=>v!==null,30000,'the start time and period table in pregame');
     assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=dashboard-header]').textContent`),/Pregame/);
     assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=starts-at]').textContent`),/^Starts \w{3},? \d{1,2} \w{3},? \d\d:\d\d/);
@@ -129,27 +136,157 @@ test('in pregame the dashboard start time sits under the period line, clear of t
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('a page on a game that has not opened holds no stream, yet the strip keeps following a game that is live',{skip,timeout:120000},async()=>{
+test('the games home screen: no stream while it shows, re-read every 15 s; a card opens one game, and Games or Back returns to the list',{skip,timeout:120000},async()=>{
  // Game 48 opens in 25 minutes; game 49 is not in the mocked schedule, so it is polled at once.
  const server=await startServer(['--live','--no-log','--no-record','--games','48,49','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":1500}',MOCK_UPSTREAM_PATTERN:'change'}});
  const browser=await launchBrowser(chrome!);
+ const groups=`[...document.querySelectorAll('[data-testid=games-group]')].map(g=>g.dataset.group+':'+[...g.querySelectorAll('[data-testid=game-tile]')].map(t=>t.dataset.key).join())`;
+ const tile=(key:string)=>`document.querySelector('[data-testid=game-tile][data-key="${key}"]')`;
+ const address=`location.search`;
  try{
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
-  // The page opens the game in progress, not the first listed; the visitor then picks the game that has not opened.
-  const current=`document.querySelector('[data-testid=game-tile][aria-current=true]')?.dataset.key??null`;
-  await waitFor<string|null>(browser,current,v=>v==='E2026:49',30000,'the game in progress selected');
-  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:48"]').click(),true`);
-  await waitFor<string>(browser,`document.querySelector('[data-testid=connection]')?.textContent??''`,v=>/^Starts \d\d:\d\d$/.test(v),30000,'game 48 waiting for its opening');
+  // The list, not a game: the game in progress first, under Live, with its LIVE chip; game 48 under Upcoming.
+  await waitFor<string[]>(browser,groups,v=>v.join()==='live:E2026:49,upcoming:E2026:48',30000,'both groups');
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=tabs]')`),false,'no game view');
+  assert.equal(await browser.evaluate<boolean>(`!!${tile('E2026:49')}.dataset.live`),true);
+  assert.match(await browser.evaluate<string>(`${tile('E2026:48')}.querySelector('[data-testid=tile-status]').textContent`),/\d\d:\d\d/,'the start time');
+  assert.equal(await browser.evaluate<number>(`${tile('E2026:49')}.querySelectorAll('[data-testid=tile-team]').length`),2);
+  await waitFor<string>(browser,`document.querySelector('[data-testid=connection]').textContent`,v=>v==='Live',10000,'Live in the header while a game is live');
+  // No event stream while the list shows, yet the live card follows its game: the list is read again every 15 s.
   const loads=browser.state.navigations;
-  assert.equal(await browser.evaluate<string|null>(current),'E2026:48');
-  const tile=`document.querySelector('[data-testid=game-tile][data-key="E2026:49"]')?.textContent??''`;
-  await waitFor<string>(browser,tile,v=>v.length>0,10000,'game 49 tile');
-  // The list is read again every 30 s while the selected game has no stream.
-  await changes(browser,tile,1,45000,'game 49 tile');
-  assert.doesNotMatch(server.output(),/stream \d+ opened E2026:48/);
+  await changes(browser,`${tile('E2026:49')}.textContent`,1,30000,'game 49 card');
+  assert.doesNotMatch(server.output(),/stream \d+ opened/);
+  // A card opens that game alone, with its address.
+  await browser.evaluate(`${tile('E2026:48')}.click(),true`);
+  await waitFor<string>(browser,`document.querySelector('[data-testid=connection]')?.textContent??''`,v=>/^Starts \d\d:\d\d$/.test(v),30000,'game 48 waiting for its opening');
+  assert.equal(await browser.evaluate<string>(address),'?game=E2026-48');
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=game-tile]').length`),0,'no list beside the game');
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[role=tab][aria-selected=true]').textContent`),'Dashboard');
+  // Another tab before leaving: the game reopens on its Dashboard however it opens.
+  await tab(browser,'Box score');
+  await waitFor<string>(browser,`document.querySelector('[role=tab][aria-selected=true]').textContent`,v=>v.startsWith('Box score'),5000,'the Box score tab');
+  // The Games control returns to the list (a history step), with focus on the card just left.
+  await browser.evaluate(`document.querySelector('[data-testid=games-back]').click(),true`);
+  await waitFor<string>(browser,address,v=>v==='',10000,'the list address');
+  await waitFor<string>(browser,`document.activeElement?.dataset.key??''`,v=>v==='E2026:48',5000,'focus on the card just left');
+  // Browser Forward opens the game again, Back returns to the list.
+  await browser.evaluate(`history.forward(),true`);
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,20000,'the game again');
+  assert.equal(await browser.evaluate<string>(address),'?game=E2026-48');
+  // The view may pass through its loading state while the stream reconnects; whenever tabs show, Dashboard is chosen.
+  assert.equal(await waitFor<string>(browser,`document.querySelector('[role=tab][aria-selected=true]')?.textContent??''`,v=>v!=='',20000,'the chosen tab'),'Dashboard','Forward opens on the Dashboard');
+  assert.equal(await browser.evaluate<number>(`scrollY`),0);
+  await browser.evaluate(`history.back(),true`);
+  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=game-tile]').length`,n=>n===2,10000,'the list again');
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=tabs]')`),false);
+  assert.doesNotMatch(server.output(),/stream \d+ opened E2026:48/,'game 48 has not opened, so it never streamed');
   assert.equal(browser.state.navigations,loads,'page must not reload');
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('a game link opens that game directly; Games then replaces the address; an unknown or malformed game shows the list with a note',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record','--games','66,86']);
+ const browser=await launchBrowser(chrome!);
+ const page=await server.page();
+ const notice=`document.querySelector('[data-testid=games-notice]')?.textContent??''`;
+ try{
+  await browser.send('Page.navigate',{url:`${page}/?game=E2026-86&keep=1#here`});
+  await waitFor<string>(browser,`document.querySelector('[data-testid=scoreboard]')?.dataset.game??''`,v=>v==='86',30000,'game 86 from the link');
+  const length=await browser.evaluate<number>(`history.length`);
+  // Opened from a link: the control replaces the address, so it never leaves the site; other parameters stay.
+  await browser.evaluate(`document.querySelector('[data-testid=games-back]').click(),true`);
+  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=game-tile]').length`,n=>n===2,10000,'the list');
+  assert.equal(await browser.evaluate<string>(`location.search+location.hash`),'?keep=1#here');
+  assert.equal(await browser.evaluate<number>(`history.length`),length,'no new history entry');
+  assert.equal(await browser.evaluate<string>(`document.activeElement?.dataset.key??''`),'E2026:86');
+  assert.equal(await browser.evaluate<string>(notice),'');
+  // A game that is not listed, a malformed or empty value, and an encoded parameter name: the list, a note, and a clean
+  // address.
+  for(const query of ['?game=E2026-99','?game=nonsense','?game=','?%67ame=nonsense']){
+   await browser.send('Page.navigate',{url:`${page}/${query}`});
+   await waitFor<string>(browser,notice,v=>v==="That game isn't available. Choose one below.",30000,`the note for ${query}`);
+   assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=game-tile]').length`),2);
+   assert.equal(await browser.evaluate<string>(`location.search`),'');
+   assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=games-notice]').getAttribute('role')`),'status');
+  }
+  // Opening a game clears the note.
+  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:66"]').click(),true`);
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,20000,'game 66');
+  await browser.evaluate(`history.back(),true`);
+  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=game-tile]').length`,n=>n===2,10000,'the list');
+  assert.equal(await browser.evaluate<string>(notice),'');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('an older game list answering late neither closes the game opened since nor changes the address',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ try{
+  // The page's first list reads (two under StrictMode) are held; the 15 s re-read passes. Released, they answer with an
+  // empty list, as a list from before game 66 was listed would.
+  await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const real=fetch,held=[];let first;
+   window.fetch=(input,init)=>{const url=new URL(String(input instanceof Request?input.url:input),location.href);
+    if(url.pathname==='/api/games'){first??=performance.now();if(performance.now()-first<5000)return new Promise(r=>held.push(r));}
+    return real(input,init);};
+   window.releaseLists=()=>{for(const r of held)r(new Response('[]',{headers:{'content-type':'application/json'}}));return held.length;};})()`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  const card=`document.querySelector('[data-testid=game-tile][data-key="E2026:66"]')`;
+  await waitFor<boolean>(browser,`!!${card}`,v=>v,40000,'the re-read list');
+  await browser.evaluate(`${card}.click(),true`);
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,20000,'game 66');
+  const length=await browser.evaluate<number>(`history.length`);
+  assert.ok(await browser.evaluate<number>(`releaseLists()`)>=1,'the first read was held');
+  await browser.evaluate(`new Promise(r=>setTimeout(()=>r(true),1500))`);
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=tabs]')`),true,'game 66 stays open');
+  assert.equal(await browser.evaluate<string>(`location.search`),'?game=E2026-66');
+  assert.equal(await browser.evaluate<number>(`history.length`),length);
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=games-notice]')?.textContent??''`),'');
+  assert.deepEqual(browser.state.exceptions,[]);
+  assert.deepEqual(browser.state.errors,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('a failed re-read before the first list answers shows the retry alert, and the first list still shows when it answers',{skip,timeout:90000},async()=>{
+ const server=await startServer(['--no-log','--no-record']);
+ const browser=await launchBrowser(chrome!);
+ try{
+  // The first list reads (two under StrictMode) are held; after 5 s every list and status read answers 503, so the
+  // 15 s re-read fails first. Released, the held reads answer with the server's real list.
+  await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const real=fetch,held=[];let first;
+   window.fetch=(input,init)=>{const url=new URL(String(input instanceof Request?input.url:input),location.href);
+    if(url.pathname==='/api/games'||url.pathname==='/api/status'){first??=performance.now();
+     if(performance.now()-first>=5000)return Promise.resolve(new Response('down',{status:503}));
+     if(url.pathname==='/api/games')return new Promise(r=>held.push(r));}
+    return real(input,init);};
+   window.releaseLists=async()=>{const body=await (await real('/api/games')).text();for(const r of held)r(new Response(body,{headers:{'content-type':'application/json'}}));return held.length;};})()`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  const alert=`document.querySelector('[role=alert]')?.textContent??''`;
+  await waitFor<string>(browser,alert,v=>v.includes("Can't reach the live service. Retrying…"),40000,'the retry alert after the failed re-read');
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=connection]').textContent`),'Reconnecting…');
+  assert.ok(await browser.evaluate<number>(`releaseLists()`)>=1,'the first read was held');
+  // The first list was asked for before any other list answered, so it shows, and the alert goes.
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=game-tile][data-key="E2026:66"]')`,v=>v,10000,'the first list');
+  assert.equal(await browser.evaluate<string>(alert),'');
+  assert.doesNotMatch(await browser.evaluate<string>(`document.querySelector('[data-testid=games-home]').textContent`),/Loading games/);
+  assert.deepEqual(browser.state.exceptions,[]);
+ }finally{await browser.close();await server.stop();}
+});
+test('cards for games with no team data yet name their game numbers',{skip,timeout:60000},async()=>{
+ // No schedule (503) and a feed slower than the test: the list has neither names nor codes.
+ const server=await startServer(['--live','--no-log','--no-record','--games','48,49','--interval','3'],{env:{MOCK_UPSTREAM_DELAY_MS:'120000'}});
+ const browser=await launchBrowser(chrome!);
+ try{
+  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  const cards=`[...document.querySelectorAll('[data-testid=game-tile]')].map(t=>t.dataset.key+'|'+t.querySelector('[data-testid=tile-status]').textContent+'|'+t.querySelectorAll('button').length)`;
+  const seen=await waitFor<string[]>(browser,cards,v=>v.length===2,30000,'both cards');
+  assert.deepEqual(seen.map(c=>c.split('|')[0]).sort(),['E2026:48','E2026:49']);
+  for(const c of seen){
+   const [key,status,nested]=c.split('|');
+   assert.match(status,new RegExp(`^Game ${key.split(':')[1]} · `),c);
+   assert.equal(nested,'0','one button per card');
+  }
+  assert.notEqual(seen[0].split('|')[1],seen[1].split('|')[1]);
  }finally{await browser.close();await server.stop();}
 });
 test('a finished game downloads once and plays in the browser without an event stream',{skip,timeout:90000},async()=>{
@@ -159,7 +296,7 @@ test('a finished game downloads once and plays in the browser without an event s
  try{
   // The desktop dashboard's team columns; the phone and tablet cards have their own test.
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   const loads=browser.state.navigations;
   const text=(selector:string)=>`document.querySelector('${selector}')?.textContent??''`;
@@ -378,7 +515,7 @@ test('a finished game downloads once and plays in the browser without an event s
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('an open page follows a server restart with a different game, without a refresh',{skip:skip||(!existsSync(join(root,'frontend/dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
+test('an open page follows a server restart with a different game, back to the list with a note, without a refresh',{skip:skip||(!existsSync(join(root,'frontend/dist/index.html'))&&'run npm run build first'),timeout:90000},async()=>{
  // Production mode: no Vite client, which would otherwise reload the page on restart and hide this path.
  const port=randomPort(),args=['--live','--no-log','--no-record','--interval','3','--production'];
  // Both games started 10 minutes ago, so a readable schedule leaves no service alert.
@@ -388,6 +525,9 @@ test('an open page follows a server restart with a different game, without a ref
  try{
   // The production page is the fan page: no developer views, even when the address asks for debug mode.
   await browser.send('Page.navigate',{url:`http://localhost:${port}/?debug`});
+  // Game 48 opened from the list, so its history entry follows the list's.
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=game-tile][data-key="E2026:48"]')`,v=>v,20000,'the games list');
+  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:48"]').click(),true`);
   // The score header names the round and date only; the game shown is on its data-game.
   const shown=`document.querySelector('[data-testid=scoreboard]')?.dataset.game??''`;
   await waitFor<string>(browser,shown,v=>v==='48',20000,'game 48');
@@ -413,7 +553,23 @@ test('an open page follows a server restart with a different game, without a ref
   await server.stop();
   await waitFor<string>(browser,`document.querySelector('[data-testid=connection]').textContent`,v=>v.startsWith('Reconnecting'),10000,'disconnect');
   server=await startServer([...args,'--games','49'],{port,env:{MOCK_UPSTREAM_PATTERN:'change,same',MOCK_SCHEDULE:schedule}});
-  await waitFor<string>(browser,shown,v=>v==='49',20000,'switch to game 49');
+  // Game 48 has left the list: the page returns to the list, says so, and drops it from the address.
+  await waitFor<string>(browser,`document.querySelector('[data-testid=games-notice]')?.textContent??''`,v=>v==="That game isn't available. Choose one below.",30000,'back on the list');
+  assert.equal(await browser.evaluate<string>(`location.search`),'?debug');
+  // It stepped back to the list's own entry: no second list entry sits before it, so the next Back leaves the page.
+  const history=await browser.send('Page.getNavigationHistory') as {currentIndex:number;entries:{url:string}[]};
+  const origin=`http://localhost:${port}/`;
+  assert.equal(history.entries[history.currentIndex].url,`${origin}?debug`);
+  assert.ok(!history.entries.slice(0,history.currentIndex).some(e=>e.url.startsWith(origin)),`one list entry: ${history.entries.map(e=>e.url).join(' ')}`);
+  // Forward to the removed game steps back the same way: still one list entry, with the note.
+  await browser.evaluate(`window.pops=0,addEventListener('popstate',()=>pops++),history.forward(),true`);
+  await waitFor<boolean>(browser,`pops>=2&&location.search==='?debug'`,v=>v,10000,'the step back from the removed game');
+  const after=await browser.send('Page.getNavigationHistory') as {currentIndex:number;entries:{url:string}[]};
+  assert.equal(after.currentIndex,history.currentIndex);
+  assert.deepEqual(after.entries.map(e=>e.url),history.entries.map(e=>e.url));
+  assert.equal(await browser.evaluate<string>(`document.querySelector('[data-testid=games-notice]').textContent`),"That game isn't available. Choose one below.");
+  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:49"]').click(),true`);
+  await waitFor<string>(browser,shown,v=>v==='49',20000,'game 49 from its card');
   assert.equal(await browser.evaluate<string|null>(`document.querySelector('[role=alert]')?.textContent??null`),null);
   assert.equal(browser.state.navigations,loads,'page must not reload');
  }finally{await browser.close();await server.stop();}
@@ -423,7 +579,7 @@ test('Source health in the dev build: one history mark per check, response times
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-48`});
   await waitFor<boolean>(browser,`!!document.querySelector('#tab-source-health')`,v=>v,30000,'the Source health tab');
   await tab(browser,'Source health');
   const header=`document.querySelector('[data-testid=sources-table] tr[data-endpoint=header]')`;
@@ -463,12 +619,13 @@ test('playback offers every recorded game, and choosing one opens it paused at i
   const store=new GameStore(other.season,other.game,'playback');for(const e of other.events)store.apply(e);
   const header=store.state.data.header!;
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
-  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
-  // The games strip lists every recorded game as a finished tile, game 66 first and selected.
-  const tiles=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=game-tile]')].map(b=>b.dataset.key+'|'+b.textContent+'|'+(b.getAttribute('aria-current')??''))`);
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=game-tile]')`,v=>v,30000,'the games list');
+  // The home screen lists every recorded game under Finished, game 66 first, and no game is open yet.
+  const tiles=await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=game-tile]')].map(b=>b.dataset.key+'|'+b.querySelector('[data-testid=tile-status]').textContent+'|'+b.textContent)`);
   assert.deepEqual(tiles.map(t=>t.split('|')[0]),['E2026:66',...extra.map(r=>`${r.season}:${r.game}`)]);
-  assert.ok(tiles.every(t=>t.split('|')[1].endsWith('Final')&&!t.includes('LIVE')),'finished tiles, no LIVE in playback');
-  assert.equal(tiles[0].split('|')[2],'true');
+  assert.ok(tiles.every(t=>t.split('|')[1]==='Final'&&!t.includes('LIVE')),'finished cards, no LIVE in playback');
+  assert.deepEqual(await browser.evaluate<string[]>(`[...document.querySelectorAll('[data-testid=games-group]')].map(g=>g.dataset.group)`),['finished']);
+  assert.equal(await browser.evaluate<boolean>(`!!document.querySelector('[data-testid=tabs]')`),false);
   await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="${other.season}:${other.game}"]').click(),true`);
   const lab=`[...document.querySelectorAll('section')].find(x=>x.textContent.includes('Replay lab'))?.textContent??''`;
   const text=await waitFor<string>(browser,lab,v=>v.includes(header.home),20000,`${other.game}'s Replay lab`);
@@ -485,11 +642,13 @@ test('playback offers every recorded game, and choosing one opens it paused at i
   assert.deepEqual(browser.state.errors,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('an old detail-view address opens the page on the dashboard',{skip,timeout:90000},async()=>{
+test('an old detail-view address opens the games list, and a game from it on the dashboard',{skip,timeout:90000},async()=>{
  const server=await startServer(['--no-log','--no-record']);
  const browser=await launchBrowser(chrome!);
  try{
   await browser.send('Page.navigate',{url:`${await server.page()}/#/dashboard/players`});
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=game-tile][data-key="E2026:66"]')`,v=>v,30000,'the games list');
+  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:66"]').click(),true`);
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'the dashboard');
   assert.equal(await browser.evaluate<string>(`document.querySelector('[role=tab][aria-selected=true]').textContent`),'Dashboard');
   assert.deepEqual(browser.state.exceptions,[]);
@@ -507,7 +666,7 @@ test('the Overview tab fits one screen: game facts, period table, teams, officia
  const clipped=`[...document.querySelectorAll('[data-testid=compare-row]')].filter(r=>r.scrollWidth>r.clientWidth+1).length`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Overview');
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=referees]')`,v=>v,10000,'the Overview');
@@ -650,7 +809,7 @@ test('the Game flow tab shows one summary strip, time leading, and a lead tracke
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Game flow');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
@@ -739,7 +898,7 @@ test('the Play-by-play tab: one-line rows, team sides, a toolbar that stays in v
  type Fit={tall:string;rows:number;max:number;oneLine:number;period:number;tab:number};
  try{
   await size(1600,900);
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Play-by-play');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
@@ -853,7 +1012,8 @@ test('the Play-by-play tab: one-line rows, team sides, a toolbar that stays in v
   await size(1600,900);
   // Another game resets every choice.
   await chip('shows','Fouls');await search('foul');
-  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:86"]').click(),true`);
+  await openFromList(browser,'E2026:86');
+  await tab(browser,'Play-by-play');
   await waitFor<boolean>(browser,`document.querySelector('[data-testid=pbp-search]')?.value===''&&document.querySelector('[data-testid=pbp-order]')?.textContent==='↓ Newest'&&[...document.querySelectorAll('[data-testid=pbp-shows] [aria-pressed=true]')].map(b=>b.textContent).join()==='Key moments'`,v=>v,10000,'choices reset to Key moments on another game');
   assert.deepEqual(browser.state.exceptions,[]);
   assert.deepEqual(browser.state.errors,[]);
@@ -865,7 +1025,7 @@ test('the Rotations tab shows both teams on one screen: starters then bench, sti
  const scroll=`document.documentElement.scrollWidth-document.documentElement.clientWidth`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Rotations');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
@@ -939,11 +1099,10 @@ test('team codes show as TV codes on every tab while plays and shots still attac
  const text=`document.body.innerText`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
   await waitFor<string>(browser,text,v=>/\bCZV\b/.test(v),10000,'CZV on the dashboard');
-  assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=game-strip]').textContent`),/PAR – CZV/);
   // Crvena zvezda's panels still have its key plays and shots, matched by the club code.
   assert.ok(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=key-plays]')[1].children.length`)>1);
   assert.ok(!(await browser.evaluate<string>(`document.querySelectorAll('[data-testid=shooting-panel]')[1].textContent`)).includes('Shots appear once'));
@@ -972,7 +1131,7 @@ test('the box score shows both teams on one desktop screen in both views, one te
  const advanced=['MIN','FG','FG%','eFG%','TS%','USG%','AST/TO','BLKA','FD','PIR'];
  try{
   await size(1600,900);
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state')).click(),true`);
   await tab(browser,'Box score');
@@ -1071,7 +1230,7 @@ test('on a desktop a stopped scroll with the dashboard nearly in place settles i
  const wheel=(deltaY:number)=>browser.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:720,y:450,deltaX:0,deltaY});
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<number>(browser,`document.querySelector('[data-testid=dashboard]')?${top}:-1`,v=>Math.abs(v-12)<=1,30000,'the dashboard at rest');
   // snapDelta accepts a 1px rest tolerance, including browser scroll rounding.
   // A wheel nudge of 8% either way settles back to rest.
@@ -1091,7 +1250,7 @@ test('on the narrowest and a wide desktop the longest team names stay whole insi
  const server=await startServer(['--no-log','--no-record','--games','66']);
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   for(const [width,height] of [[1024,672],[1880,900]]){
    await browser.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
    await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard-header] [data-testid=period-scores]')&&innerWidth===${width}`,v=>v,30000,`the dashboard scoreboard at ${width}px`);
@@ -1117,7 +1276,7 @@ test('an unreadable schedule shows the schedule warning above the game',{skip,ti
  const server=await startServer(['--live','--no-log','--no-record','--games','48','--interval','3'],{env:{MOCK_SCHEDULE:'fail',MOCK_UPSTREAM_PATTERN:'change,same'}});
  const browser=await launchBrowser(chrome!);
  try{
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-48`});
   const text=await waitFor<string>(browser,`document.querySelector('[data-testid=service-alert]')?.textContent??''`,v=>v.length>0,30000,'the schedule warning');
   assert.equal(text,"Today's games can't be loaded right now.");
   assert.match(await browser.evaluate<string>(`document.querySelector('[data-testid=service-alert]').className`),/text-warning/);
@@ -1137,7 +1296,7 @@ test('a 429 on the schedule shows the halt in plain words, with no game data',{s
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });
-test('--auto with no game in the window shows the next round, "No live games", and no strip',{skip,timeout:90000},async()=>{
+test('--auto with no game in the window shows the next round, "No live games", and no game cards',{skip,timeout:90000},async()=>{
  // Games 60 and 61 (round 9, as every mock game) start about 2.3 and 3.5 days on, so on two days; the clubs list gives
  // them TV codes (CZV, BAY) and crests. The mock's 2027 game has no round in this round.
  const server=await startServer(['--live','--auto','--no-log','--no-record','--interval','3'],{env:{MOCK_SCHEDULE:'{"60":200000,"61":300000}',MOCK_CLUBS:'list'}});
@@ -1167,7 +1326,7 @@ test('--auto with no game in the window shows the next round, "No live games", a
   await waitFor<string>(browser,`[...document.querySelectorAll('[data-testid=next-code]')].filter(n=>n.offsetWidth).map(n=>n.textContent).join()`,v=>v==='CZV,BAY,CZV,BAY',5000,'TV codes on a phone');
   await browser.send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:2,mobile:true});
   await waitFor<number>(browser,`document.documentElement.scrollWidth-document.documentElement.clientWidth`,v=>v<=0,5000,'no sideways scroll at 320 px');
-  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=game-strip],[data-testid=service-alert]').length`),0);
+  assert.equal(await browser.evaluate<number>(`document.querySelectorAll('[data-testid=game-tile],[data-testid=service-alert]').length`),0);
   assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });
@@ -1180,7 +1339,7 @@ test('team column headings keep all detail actions and recording metadata follow
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   // The dev build lists Source health last (the production page never has it: see the restart test).
   const tabNames=`[...document.querySelectorAll('[data-testid=tabs] [role=tab]')].map(t=>t.firstChild.textContent)`;
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('#tab-source-health')`,v=>v,30000,'the Source health tab');
   assert.equal((await browser.evaluate<string[]>(tabNames)).at(-1),'Source health');
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
@@ -1227,7 +1386,7 @@ test('below a desktop the dashboard is one card per topic with both teams: leade
  const settleFrames=(b:Browser)=>b.evaluate(`new Promise(r=>setTimeout(()=>r(true),300))`);
  try{
   await size(390);
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Final state').click(),true`);
   await waitFor<string>(browser,`document.querySelector('[data-testid=score]').textContent`,v=>v.startsWith('85:82'),10000,'the final score');
@@ -1329,7 +1488,7 @@ test('on a desktop the away court is turned with upright labels, and Key plays r
  const directions=(side:string)=>`[...document.querySelectorAll('[data-panel=${side}-shooting] svg text')].map(t=>{const m=t.getScreenCTM();return [Math.round(m.a/Math.hypot(m.a,m.b)),Math.round(m.b/Math.hypot(m.a,m.b))].join()})`;
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-panel=away-shooting] [data-testid=zone-court]')`,v=>v,30000,'the dashboard courts');
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Final state').click(),true`);
   await waitFor<number>(browser,`document.querySelectorAll('[data-panel=away-shooting] svg text').length`,n=>n>2,10000,'zone labels');
@@ -1398,7 +1557,7 @@ test('the Shooting tab fits one screen with a centre column, and its period and 
  const click=(selector:string,label:string)=>browser.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>b.textContent===${JSON.stringify(label)}).click(),true`);
  try{
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
   await tab(browser,'Shooting');
   // Before tip-off: only the empty panel, no sections and no stray "0" beneath it.
@@ -1509,7 +1668,8 @@ test('the Shooting tab fits one screen with a centre column, and its period and 
   await browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:900,deviceScaleFactor:1,mobile:false});
   await click('[data-testid=shooting-periods] button','Q1');
   await waitFor<string>(browser,`document.querySelector('[data-testid=shooting-periods] [aria-pressed=true]').textContent`,v=>v==='Q1',5000,'Q1 chosen');
-  await browser.evaluate(`document.querySelector('[data-testid=game-tile][data-key="E2026:86"]').click(),true`);
+  await openFromList(browser,'E2026:86');
+  await tab(browser,'Shooting');
   const finalState=`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Final state'))`;
   await waitFor<boolean>(browser,`!!${finalState}`,v=>v,20000,'game 86 to load');
   await browser.evaluate(`${finalState}.click(),true`);
@@ -1530,7 +1690,7 @@ test('the header toggle switches between the dark and light themes, and the choi
  // A flag on the old page, so a reload is only ready once the new page has rendered.
  const reload=async()=>{await browser.evaluate(`window.reloading=true`);await browser.send('Page.reload');await ready();};
  try{
-  await browser.send('Page.navigate',{url:`${await server.page()}/`});
+  await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
   await ready();
   // Nothing stored: the dark default, with no attribute, and the toggle offers light.
   assert.equal(await browser.evaluate<string>(theme),'');
@@ -1563,7 +1723,7 @@ test('?theme=light or ?theme=dark from the main site applies and stores the them
  const theme=`document.documentElement.dataset.theme??''`;
  const label=`document.querySelector('[data-testid=theme-toggle]').getAttribute('aria-label')`;
  const stored=`localStorage.getItem('jmp-live-theme')`;
- const ready=async()=>waitFor<boolean>(browser,`!window.reloading&&!!document.querySelector('[data-testid=theme-toggle]')&&!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'the page and its theme toggle');
+ const ready=async()=>waitFor<boolean>(browser,`!window.reloading&&!!document.querySelector('[data-testid=theme-toggle]')&&!!document.querySelector('[data-testid=tabs],[data-testid=game-tile]')`,v=>v,30000,'the page and its theme toggle');
  const open=async(path:string)=>{await browser.evaluate(`window.reloading=true`);await browser.send('Page.navigate',{url:`${page}${path}`});await ready();};
  const reload=async()=>{await browser.evaluate(`window.reloading=true`);await browser.send('Page.reload');await ready();};
  const page=await server.page();
@@ -1608,7 +1768,7 @@ test('below 640 px the score header shows the TV codes; from 640 px the clubs li
   const browser=await launchBrowser(chrome!);
   try{
    await browser.send('Emulation.setDeviceMetricsOverride',{width:375,height:800,deviceScaleFactor:1,mobile:true});
-   await browser.send('Page.navigate',{url:`${await server.page()}/`});
+   await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-48`});
    const narrow=await waitFor<string[]>(browser,names,v=>v.length===2&&v.every(Boolean),30000,'both team names');
    assert.deepEqual(narrow,await waitFor<string[]>(browser,codes,v=>v.length===2,30000,'the period table codes'),'the TV codes on a phone');
    await browser.send('Emulation.setDeviceMetricsOverride',{width:1024,height:800,deviceScaleFactor:1,mobile:false});
@@ -1675,7 +1835,7 @@ test('no view shows an em dash: empty and not-yet-known values read as a plain "
  try{
   for(const width of [1440,390]){
    await browser.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<1024});
-   await browser.send('Page.navigate',{url:`${await server.page()}/`});
+   await browser.send('Page.navigate',{url:`${await server.page()}/?game=E2026-66`});
    await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=tabs]')`,v=>v,30000,'app to render');
    for(const moment of ['Pregame','Final state']){
     await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='${moment}').click(),true`);
@@ -1699,7 +1859,7 @@ test('small screens: every fan view at 320, 375, 425, 768, and 1024 px has no si
  try{
   await setWidth(browser,1024);
   const page=await server.page();
-  await browser.send('Page.navigate',{url:`${page}/`});
+  await browser.send('Page.navigate',{url:`${page}/?game=E2026-66`});
   await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=dashboard]')`,v=>v,30000,'dashboard');
   // The final state, so every panel, table, and chart is full.
   await browser.evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent==='Final state').click(),true`);
@@ -1726,22 +1886,32 @@ test('small screens: every fan view at 320, 375, 425, 768, and 1024 px has no si
   assert.deepEqual(found,[],`${found.length} layout violations:\n${found.join('\n')}`);
  }finally{await browser.close();await server.stop();}
 });
-test('small screens: the games strip on a phone scrolls in its own box, its tiles are whole tap targets, and their status wraps',{skip,timeout:120000},async()=>{
- const server=await startServer(['--live','--no-log','--no-record','--games','48,49,50','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":-600,"49":-300,"50":1500}',MOCK_UPSTREAM_PATTERN:'change'}});
+test('small screens: the games list at 320, 375, 768, and 1440 px has no sideways scroll, no cut text, and whole cards as 40 px tap targets',{skip,timeout:120000},async()=>{
+ const server=await startServer(['--live','--no-log','--no-record','--games','48,49,50','--interval','3'],{env:{MOCK_SCHEDULE:'{"48":-600,"49":-300,"50":1500}',MOCK_UPSTREAM_PATTERN:'change',MOCK_CLUBS:'list'}});
  const browser=await launchBrowser(chrome!);
  const found:string[]=[];
  try{
   await setWidth(browser,320);
   await browser.send('Page.navigate',{url:`${await server.page()}/`});
-  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=game-tile]').length`,n=>n===3,30000,'three game tiles');
+  await waitFor<number>(browser,`document.querySelectorAll('[data-testid=game-tile]').length`,n=>n===3,30000,'three game cards');
   await settle();
-  for(const width of [320,375]){
+  for(const width of [320,375,768,1440]){
    await setWidth(browser,width);
    await settle();
-   for(const v of await browser.evaluate<string[]>(layoutViolations))found.push(`${width} · strip page · ${v}`);
-   const strip=await browser.evaluate<{scroll:string;wider:boolean}>(`(()=>{const s=document.querySelector('[data-testid=game-strip]');return {scroll:getComputedStyle(s).overflowX,wider:s.scrollWidth>s.clientWidth};})()`);
-   assert.match(strip.scroll,/auto|scroll/,`${width}: the strip scrolls in its own box`);
+   for(const v of await browser.evaluate<string[]>(layoutViolations))found.push(`${width} · games list · ${v}`);
+   const short=await browser.evaluate<number>(`[...document.querySelectorAll('[data-testid=game-tile]')].filter(t=>t.getBoundingClientRect().height<40).length`);
+   assert.equal(short,0,`${width}: cards at least 40 px tall`);
   }
+  // With a game open on a phone, the Games control is a 40 px icon button named for screen readers.
+  await setWidth(browser,320);
+  await browser.evaluate(`document.querySelector('[data-testid=game-tile]').click(),true`);
+  await waitFor<boolean>(browser,`!!document.querySelector('[data-testid=games-back]')`,v=>v,20000,'the Games control');
+  const back=await browser.evaluate<{label:string;w:number;h:number}>(`(()=>{const b=document.querySelector('[data-testid=games-back]'),r=b.getBoundingClientRect();return {label:b.getAttribute('aria-label'),w:r.width,h:r.height}})()`);
+  assert.equal(back.label,'All games');
+  assert.ok(back.w>=40&&back.h>=40,`${back.w}×${back.h}`);
+  await settle();
+  for(const v of await browser.evaluate<string[]>(layoutViolations))found.push(`320 · game header · ${v}`);
   assert.deepEqual(found,[],`${found.length} layout violations:\n${found.join('\n')}`);
+  assert.deepEqual(browser.state.exceptions,[]);
  }finally{await browser.close();await server.stop();}
 });

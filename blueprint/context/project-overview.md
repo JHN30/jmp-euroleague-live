@@ -1,6 +1,6 @@
 # JMP Live EuroLeague demo - Project Overview
 
-<!-- blueprint:source-hash 772c7699535d6bc75aacecd9c64e9011f6ad225fd02c12e52067a3d6edc03241 -->
+<!-- blueprint:source-hash 2209f2f8c98983bf3b3559fd39893fcf5bf33968d536da0a5938172ef5fb24fb -->
 
 > The JMP live EuroLeague service: one server polls the official live feed and pushes game state over Server-Sent Events. A separate app from the main JMP repository for now, hosted on its own and consumed by the main app later; its page is the proving ground for presentation.
 
@@ -69,16 +69,17 @@ Shipped, in build-plan order (1 to 9 adopted from existing code):
 
 Next, in build-plan order:
 
-37. **Cloudflare in front of staging** - once the user has a domain in Cloudflare: a proxied hostname for the Render service and SSE validated through it (deferred from 28).
-38. **Production page** - Source health and the playback tools (Replay lab, playback chips and messages) exist only in the dev build (`npm run dev`; `?debug` removed), and browser tests needing them move there; fan-facing wording replaces internal terms (polling, feed, endpoint names, HTTP codes, "last valid response", raw errors, reconciliation tooltips); a plain footer without demo, season, and game code; honest states kept in plain words (data delayed, no games today, live data unavailable); Render runs with `NODE_ENV=production`, dev dependencies still installed for the build and migrations.
+37. **Cloudflare in front of staging** - once the user has a Cloudflare domain: a proxied hostname for the Render service, SSE validated through it (deferred from 28).
+38. **Production page** - Source health and playback tools (Replay lab, playback chips) only in the dev build, with their browser tests; fan-facing wording instead of internal terms (polling, feed, endpoints, HTTP codes, raw errors); a plain footer; honest states in plain words (data delayed, no games today, live data unavailable); Render runs with `NODE_ENV=production`, dev dependencies still installed for build and migrations.
 39. **Club names** - live runs take each club's `tvCode` and `abbreviatedName` (e.g. EFS, "Anadolu Efes") from the clubs list, joined on club code; the page uses the short name where the full name does not fit; playback and a failed clubs read keep today's names and codes.
 40. **Small screens** - every view usable from 320 px, checked at 320, 375, 425, 768, and 1024 px: no page-level sideways scroll, wrapping instead of cut-off text, tap targets at least 40 px, wide tables scrolling in their own box with the name column visible, the games strip working on a phone.
+41. **Games home screen** - opens on a list of every game (live, upcoming, finished), replacing the strip; a game opens alone with `?game=<season>-<code>`; Back (browser, phone, on-page) returns to the list; `?game` links open it; no stream on the list, re-read every 15 s; also in playback.
 
 > Delivery: live games use SSE (22), finished games a cached download (21). Plain HTTP/1.1 allows about 6 connections per site (about 5 live tabs locally); HTTPS (HTTP/2) lifts it.
 
 ## Data model
 
-Live state is in memory per server process. With a database (32 to 35) a live run also writes it to Postgres and a restart restores it from there; without one it is rebuilt from the feed after a restart. Per game: normalized endpoint data, source health, and collection state. Per service: the cached schedule, schedule and collection status, and any restriction. Types live in `shared/model.ts`, shared by server and client; extend them there rather than duplicating.
+Live state is in memory per server process. With a database (32 to 35) a live run also writes it to Postgres and a restart restores it from there; without one it is rebuilt from the feed after a restart. Per game: normalized endpoint data, source health, and collection state. Per service: the cached schedule, schedule and collection status, and any restriction. Types live in `shared/model.ts`, shared by server and client; extend them there.
 
 ### GameState (one per game; sent whole as a `snapshot`)
 
@@ -130,7 +131,7 @@ One row set per game, keyed by `(season, game)`; the feed's arrays hold flat row
 
 ### Schedule (read-only, not stored)
 
-From the v2 games endpoint (`data[]`, 380 regular-season games), observed rather than a published contract: `gameCode` (same code as the live endpoints and `--games`), `utcDate`, `localDate`, `localTimeZone`, `confirmedDate`, `confirmedHour`, `played`, `gameStatus`, `local`/`road.club.code` and `.name`, `round`, `venue.name`, `venue.capacity`. The live Header is empty until about 8 minutes before the start, so it cannot supply the start time.
+From the v2 games endpoint (`data[]`, 380 regular-season games), observed rather than a published contract: `gameCode` (same code as the live endpoints and `--games`), `utcDate`, `localDate`, `localTimeZone`, `confirmedDate`, `confirmedHour`, `played`, `gameStatus`, `local`/`road.club.code` and `.name`, `round`, `venue.name`, `venue.capacity`. The live Header is empty until about 8 minutes before the start, so cannot supply it.
 
 From the v2 clubs endpoint (36; `data[]`, 20 clubs observed): `code` (club code, the join key), `name`, `tvCode`, `abbreviatedName`, `editorialName`, `images.crest` (an absolute image URL on the image server). The crest link is used; from 39 also `tvCode` and `abbreviatedName`.
 
@@ -160,7 +161,7 @@ Not applicable; neither the demo nor the production project makes money at prese
 
 Visual first: charts and graphics wherever they read better than numbers. Dark, broadcast-style ("The game, as it happens") with orange/blue team accents; from 31 the main project's daisyUI theme so both apps look the same. Clock and scores shown exactly as reported, never simulated. Source conditions and service state (schedule loading or retrying, polling halted, no games) shown honestly. Users must never miss events when several arrive at once.
 
-Single page at `/` with the games strip, Scoreboard, and tabs: **Dashboard** (each panel's button opens its full tab: Overview, Box score, Play-by-play, Shooting, Game flow), **Box score**, **Play-by-play**. Developer views - **Source health** and the **Replay lab** playback controls - exist only in the dev build from 38, so fans never see diagnostics or internal wording.
+Single page at `/`: a games home screen (41), each game opening its own view (`?game=`) with the Scoreboard and tabs: **Dashboard** (each panel's button opens its full tab: Overview, Box score, Play-by-play, Shooting, Game flow), **Box score**, **Play-by-play**. Developer views - **Source health** and the **Replay lab** playback controls - exist only in the dev build from 38, so fans never see diagnostics or internal wording.
 
 The dashboard fits one desktop screen on load (sketch: `blueprint/reference/main-dashboard-layout.png`):
 
@@ -170,7 +171,7 @@ The dashboard fits one desktop screen on load (sketch: `blueprint/reference/main
 | Key plays | | Key plays |
 | Shooting (heat map, click for shot chart) | Score evolution | Shooting |
 
-Updates animate. Every view works on phones from 320 px wide, checked at 320, 375, 425, 768, and 1024 px like the main project (40). Crests come from the clubs list in live runs (36); playback, a missing crest, or an image that fails to load shows the placeholder. Player photos are initials: no endpoint used supplies them.
+Updates animate. Every view works on phones from 320 px wide (40). Crests come from the clubs list in live runs (36); playback, a missing crest, or an image that fails to load shows the placeholder. Player photos are initials: no endpoint used supplies them.
 
 ## Deployment
 
@@ -188,4 +189,4 @@ Hosted (28, built last): one Render web service on the **free** instance type fo
 - SSE validated on the Render URL; Cloudflare waits for a domain (37)
 - From 38: `NODE_ENV=production` on Render, with dev dependencies still installed for the build and migrations
 
-Milestones after 27, in order: (1) project structure (29 to 31); (2) durable live state (32 to 35); (3) hosted staging release (28); (4) warehouse handoff - live data removed only after permanent statistics, play-by-play, and shots are published and validated; (5) main-app integration - its React/TanStack Query frontend consumes SSE, then finalized data. Milestones 1 to 4 are built here; 5 is built in the main app, which keeps its own deployment.
+Milestones after 27, in order: (1) project structure (29 to 31); (2) durable live state (32 to 35); (3) hosted staging release (28); (4) warehouse handoff - live data removed only after permanent statistics, play-by-play, and shots are published and validated; (5) main-app integration - its React/TanStack Query frontend consumes SSE, then finalized data. 1 to 4 are built here; 5 in the main app (own deployment).

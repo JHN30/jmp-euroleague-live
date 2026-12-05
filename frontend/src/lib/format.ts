@@ -1,4 +1,4 @@
-import type { GameListing, GameSchedule, GameState } from "../../../shared/model.ts";
+import type { GameSchedule, GameState } from "../../../shared/model.ts";
 
 export const phaseLabels: Record<GameState["phase"], string> = {
   waiting: "Upcoming",
@@ -33,26 +33,6 @@ export const relative = (time: string | null, now: number) => {
   const seconds = Math.round((Date.parse(time) - now) / 1000);
   return seconds > 0 ? `in ${seconds}s` : seconds < 0 ? `${-seconds}s ago` : "now";
 };
-
-type Pickable = Pick<GameListing, "key" | "game" | "phase" | "schedule">;
-
-// A game without a schedule sorts last; Infinity - Infinity is NaN, which falls through to the game code.
-const startOf = (g: Pickable) => (g.schedule ? Date.parse(g.schedule.start) : Infinity);
-const earliest = (games: Pickable[]) =>
-  [...games].sort((a, b) => startOf(a) - startOf(b) || Number(a.game) - Number(b.game))[0];
-
-/**
- * The game to show: the visitor's `chosen` one while it is listed, else the first-started game in progress, else the
- * next to start (not final), else the earliest of all.
- */
-export const pick = (list: Pickable[], chosen: string) =>
-  chosen && list.some((g) => g.key === chosen)
-    ? chosen
-    : ((
-        earliest(list.filter((g) => g.phase === "in-progress")) ??
-        earliest(list.filter((g) => g.phase !== "final")) ??
-        earliest(list)
-      )?.key ?? "");
 
 /** Seconds of game time as minutes and seconds, "22:10". */
 export const gameTime = (seconds: number) =>

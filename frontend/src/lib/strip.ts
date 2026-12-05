@@ -1,15 +1,25 @@
 import type { GameListing } from "../../../shared/model.ts";
 import { phaseLabels, startText } from "./format.ts";
 import { breakLabel } from "./moments.ts";
+import { crestUrl, shortName, teamName } from "./teams.ts";
+
+/** Where a game is listed on the games home screen. */
+export type GameGroup = "live" | "upcoming" | "finished";
 
 /**
- * One game in the games strip. `codes` is null when neither the Header nor the schedule names both teams. `score` is
- * the Header's, shown once the game is under way; `start` the start time of an upcoming game; `status` the period and
- * clock, a break, Finalizing, Final, or the waiting phase.
+ * One game on the games home screen. `codes` is null when neither the Header nor the schedule names both teams;
+ * `names` are the Header's, else the schedule's, title case (null when neither has them); `shortNames` and `crests`
+ * come from the clubs list (null each when missing). `score` is the Header's, shown once the game is under way;
+ * `start` the start time of an upcoming game; `status` the period and clock, a break, Finalizing, Final, or the
+ * waiting phase.
  */
 export type GameTile = {
   key: string;
+  group: GameGroup;
   codes: [string, string] | null;
+  names: [string, string] | null;
+  shortNames: [string | null, string | null];
+  crests: [string | null, string | null];
   title: string;
   score: [number, number] | null;
   start: string | null;
@@ -20,6 +30,7 @@ export type GameTile = {
 // Live and finalizing first, then upcoming, then finished.
 const group = (phase: GameListing["phase"]) =>
   phase === "in-progress" || phase === "finalizing" ? 0 : phase === "final" ? 2 : 1;
+const groups: GameGroup[] = ["live", "upcoming", "finished"];
 
 function status(g: GameListing) {
   const h = g.header;
@@ -40,7 +51,7 @@ function status(g: GameListing) {
 }
 
 /**
- * The strip's tiles in display order: live games first, then upcoming ones by start time (those without one after),
+ * The home screen's tiles in display order: live games first, then upcoming ones by start time (those without one after),
  * then finished ones; within a group the list keeps its own order. Only a live-mode game in play is `live`.
  */
 export function gameTiles(games: GameListing[]): GameTile[] {
@@ -62,9 +73,14 @@ export function gameTiles(games: GameListing[]): GameTile[] {
       const home = h?.tvCodes?.[0] || h?.homeCode || g.schedule?.tvCodes?.[0] || g.schedule?.home,
         away = h?.tvCodes?.[1] || h?.awayCode || g.schedule?.tvCodes?.[1] || g.schedule?.away;
       const codes: [string, string] | null = home && away ? [home, away] : null;
+      const named = h?.home && h.away ? [h.home, h.away] : g.schedule?.names;
       return {
         key: g.key,
+        group: groups[group(g.phase)],
         codes,
+        names: named?.[0] && named[1] ? [teamName(named[0]), teamName(named[1])] : null,
+        shortNames: [shortName(g.schedule, 0), shortName(g.schedule, 1)],
+        crests: [crestUrl(g.schedule, 0), crestUrl(g.schedule, 1)],
         title: codes ? `${codes[0]} – ${codes[1]}` : `Game ${g.game}`,
         score: !upcoming && h ? h.score : null,
         start: upcoming && g.schedule ? startText(g.schedule) : null,

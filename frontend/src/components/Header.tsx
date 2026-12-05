@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { IconMoon, IconSun } from "@tabler/icons-react";
+import { IconChevronLeft, IconMoon, IconSun } from "@tabler/icons-react";
 import type { StreamEnd } from "../../../shared/model.ts";
 import type { Link } from "../feed.ts";
 import type { PageHeadingText } from "../lib/heading.ts";
@@ -23,6 +23,7 @@ export function Header({
   dashboard = false,
   score = null,
   scoreShown = false,
+  onBack,
 }: {
   link: Link;
   /** The server ended the stream: the game is final, or collection has not opened yet. */
@@ -35,8 +36,10 @@ export function Header({
   dashboard?: boolean;
   /** Below a desktop, the dashboard's pinned score, in a row just below the header. */
   score?: ReactNode;
-  /** Whether the pinned score shows: once the dashboard's scoreboard has scrolled away. */
+  /** Whether the pinned score shows: once the scoreboard has scrolled away. */
   scoreShown?: boolean;
+  /** With a game open: the control back to the games list. */
+  onBack?: () => void;
 }) {
   return (
     <header
@@ -45,10 +48,24 @@ export function Header({
       <div
         className="mx-auto flex w-full items-center justify-between gap-3 px-3 py-3 sm:px-5 lg:px-6"
       >
-        <a className={`flex min-h-10 items-center gap-3 ${focusRing}`} href="/" aria-label="JMP Live home">
-          <img className="h-8 w-auto" src="/jmp-live-512x171.png" alt="JMP Live" width={512} height={171} data-testid="logo" />
-          <small className="micro-label hidden border-l border-base-300 pl-3 sm:inline">EuroLeague</small>
-        </a>
+        <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="All games"
+              className={`-ml-2 inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-1 px-2 text-sm font-semibold text-base-content/70 transition-colors hover:text-base-content ${focusRing}`}
+              data-testid="games-back"
+            >
+              <IconChevronLeft size={18} aria-hidden />
+              <span className="hidden sm:inline">Games</span>
+            </button>
+          )}
+          <a className={`flex min-h-10 items-center gap-3 ${focusRing}`} href="/" aria-label="JMP Live home">
+            <img className="h-8 w-auto" src="/jmp-live-512x171.png" alt="JMP Live" width={512} height={171} data-testid="logo" />
+            <small className="micro-label hidden border-l border-base-300 pl-3 sm:inline">EuroLeague</small>
+          </a>
+        </div>
         <div className="flex items-center gap-3">
           <div
             className="flex items-center gap-2 text-right text-xs text-base-content/70"
